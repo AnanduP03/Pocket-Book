@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ALL_SCOPES } from "@/lib/api-tokens/registry";
 
 export const savingsGoalInputSchema = z.object({
   amountPaise: z.number().int().positive("Goal amount must be positive"),
@@ -72,3 +73,36 @@ export type SettingsInput = z.infer<typeof settingsInputSchema>;
 export type SavingsGoalInput = z.infer<typeof savingsGoalInputSchema>;
 export type NamedSavingsGoalInput = z.infer<typeof namedSavingsGoalInputSchema>;
 export type QuickPresetInput = z.infer<typeof quickPresetInputSchema>;
+
+/** GitHub-style expiry presets for Personal Access Tokens. */
+export const TOKEN_EXPIRY_PRESETS = [
+  "7d",
+  "30d",
+  "60d",
+  "90d",
+  "custom",
+  "never",
+] as const;
+export type TokenExpiryPreset = (typeof TOKEN_EXPIRY_PRESETS)[number];
+
+export const tokenInputSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(80),
+    scopes: z
+      .array(z.string())
+      .min(1, "Grant at least one permission")
+      .refine((s) => s.every((x) => ALL_SCOPES.includes(x)), "Unknown scope"),
+    expiry: z.enum(TOKEN_EXPIRY_PRESETS),
+    customDate: z.date().nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.expiry === "custom" && !val.customDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Pick an expiry date",
+        path: ["customDate"],
+      });
+    }
+  });
+
+export type TokenInput = z.infer<typeof tokenInputSchema>;

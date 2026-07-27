@@ -18,6 +18,8 @@ export const authConfig = {
 
       if (isApiAuth) return true;
 
+      if (pathname.startsWith("/api/v1")) return true;
+
       if (isAuthPage) {
         if (isLoggedIn) {
           return Response.redirect(new URL("/dashboard", nextUrl));
