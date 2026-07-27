@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import { AlertCircle, SkipForward } from "lucide-react";
 import { CollapsibleSection } from "@/features/variable/components/CollapsibleSection";
-import { FixedCardCompact, type CompactSection } from "./FixedCardCompact";
-import { FixedCardFull, type FullSection } from "./FixedCardFull";
+import { FixedCard, type FixedCardSection } from "./FixedCard";
 import type { StatusGroups } from "../lib/group-by-status";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainCategory } from "@/db/repositories/categories";
@@ -24,6 +24,8 @@ type Props = {
   busyId?: string | null;
   emptyMessage?: string;
 };
+
+type QuietRow = { item: PlainFixedExpense; section: FixedCardSection };
 
 export function FixedList({
   groups,
@@ -65,100 +67,196 @@ export function FixedList({
     );
   }
 
-  function renderFullSection(
-    title: string,
-    items: PlainFixedExpense[],
-    section: FullSection,
-  ) {
-    if (items.length === 0) return null;
-    return (
-      <section aria-labelledby={`status-${section}`}>
-        <h2
-          id={`status-${section}`}
-          className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-(--muted)"
-        >
-          {title} ({items.length})
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {items.map((f) => (
-            <FixedCardFull
-              key={f.id}
-              fixed={f}
-              category={categoryById.get(f.categoryId)}
-              section={section}
-              currency={currency}
-              locale={locale}
-              onEdit={onEdit}
-              onHistory={onHistory}
-              onMarkPaid={onMarkPaid}
-              onSkip={onSkip}
-              onUnskip={onUnskip}
-              onUnmarkPaid={onUnmarkPaid}
-              onToggleActive={onToggleActive}
-              onDelete={onDelete}
-              busy={busyId === f.id}
-            />
-          ))}
-        </ul>
-      </section>
-    );
-  }
+  const cardProps = {
+    categoryById,
+    currency,
+    locale,
+    onEdit,
+    onHistory,
+    onMarkPaid,
+    onUnmarkPaid,
+    onSkip,
+    onUnskip,
+    onToggleActive,
+    onDelete,
+    busyId,
+  };
 
-  function renderCompactSection(
-    title: string,
-    items: PlainFixedExpense[],
-    section: CompactSection,
-    expanded: boolean,
-  ) {
-    if (items.length === 0) return null;
-    const list = (
-      <ul className="flex flex-col gap-2">
-        {items.map((f) => (
-          <FixedCardCompact
-            key={f.id}
-            fixed={f}
-            category={categoryById.get(f.categoryId)}
-            section={section}
-            currency={currency}
-            locale={locale}
-            onEdit={onEdit}
-            onHistory={onHistory}
-            onUnmarkPaid={onUnmarkPaid}
-            onToggleActive={onToggleActive}
-            onDelete={onDelete}
-            busy={busyId === f.id}
-          />
-        ))}
-      </ul>
-    );
-    if (expanded) {
-      return (
-        <section aria-labelledby={`status-${section}`}>
-          <h2
-            id={`status-${section}`}
-            className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-(--muted)"
-          >
-            {title} ({items.length})
-          </h2>
-          {list}
-        </section>
-      );
-    }
-    return (
-      <CollapsibleSection title={`${title} (${items.length})`}>
-        {list}
-      </CollapsibleSection>
-    );
-  }
+  const quietRows: QuietRow[] = [
+    ...groups.paid.map((item) => ({
+      item,
+      section: "paid" as FixedCardSection,
+    })),
+    ...groups.paused.map((item) => ({
+      item,
+      section: "paused" as FixedCardSection,
+    })),
+    ...groups.ended.map((item) => ({
+      item,
+      section: "ended" as FixedCardSection,
+    })),
+  ];
+
+  const quietCount = quietRows.length;
+  const quietTrailing = [
+    groups.paid.length > 0 ? `Paid ${groups.paid.length}` : null,
+    groups.paused.length > 0 ? `Paused ${groups.paid.length}` : null,
+    groups.ended.length > 0 ? `Ended ${groups.ended.length}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="flex flex-col gap-5">
-      {renderFullSection("Overdue", groups.overdue, "overdue")}
-      {renderFullSection("Skipped", groups.skipped, "skipped")}
-      {renderCompactSection("Upcoming", groups.upcoming, "upcoming", true)}
-      {renderCompactSection("Paid", groups.paid, "paid", false)}
-      {renderCompactSection("Paused", groups.paused, "paused", false)}
-      {renderCompactSection("Ended", groups.ended, "ended", false)}
+      {groups.overdue.length > 0 ? (
+        <Section
+          id="status-overdue"
+          title="Overdue"
+          count={groups.overdue.length}
+          tone="danger"
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.overdue.map((f) => (
+              <Row key={f.id} fixed={f} section="overdue" {...cardProps} />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      {groups.skipped.length > 0 ? (
+        <Section
+          id="status-skipped"
+          title="Skipped"
+          count={groups.skipped.length}
+          tone="warning"
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.skipped.map((f) => (
+              <Row key={f.id} fixed={f} section="skipped" {...cardProps} />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      {groups.upcoming.length > 0 ? (
+        <Section
+          id="status-upcoming"
+          title="Upcoming"
+          count={groups.upcoming.length}
+          tone="muted"
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.upcoming.map((f) => (
+              <Row key={f.id} fixed={f} section="upcoming" {...cardProps} />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+
+      {quietCount > 0 ? (
+        <CollapsibleSection title="Quiet" trailing={quietTrailing}>
+          <ul className="flex flex-col gap-2">
+            {quietRows.map(({ item, section }) => (
+              <Row
+                key={item.id}
+                fixed={item}
+                section={section}
+                showStatusChip
+                {...cardProps}
+              />
+            ))}
+          </ul>
+        </CollapsibleSection>
+      ) : null}
     </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  count,
+  tone,
+  children,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  tone: "danger" | "warning" | "muted";
+  children: React.ReactNode;
+}) {
+  const toneClass =
+    tone === "danger"
+      ? "text-(--danger)"
+      : tone === "warning"
+        ? "text-(--warning)"
+        : "text-(--muted)";
+  const Icon =
+    tone === "danger" ? AlertCircle : tone === "warning" ? SkipForward : null;
+  return (
+    <section aria-labelledby={id}>
+      <h2
+        id={id}
+        className={`mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] ${toneClass}`}
+      >
+        {Icon ? <Icon className="h-3 w-3" aria-hidden /> : null}
+        {title} ({count})
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({
+  fixed,
+  section,
+  categoryById,
+  currency,
+  locale,
+  onEdit,
+  onHistory,
+  onMarkPaid,
+  onUnmarkPaid,
+  onSkip,
+  onUnskip,
+  onToggleActive,
+  onDelete,
+  busyId,
+  showStatusChip,
+}: {
+  fixed: PlainFixedExpense;
+  section: FixedCardSection;
+  categoryById: Map<string, PlainCategory>;
+  currency: string;
+  locale: string;
+  onEdit: (f: PlainFixedExpense) => void;
+  onHistory: (f: PlainFixedExpense) => void;
+  onMarkPaid: (f: PlainFixedExpense) => void;
+  onUnmarkPaid: (f: PlainFixedExpense) => void;
+  onSkip: (f: PlainFixedExpense) => void;
+  onUnskip: (f: PlainFixedExpense) => void;
+  onToggleActive: (f: PlainFixedExpense) => void;
+  onDelete: (f: PlainFixedExpense) => void;
+  busyId?: string | null | undefined;
+  showStatusChip?: boolean;
+}) {
+  return (
+    <FixedCard
+      fixed={fixed}
+      category={categoryById.get(fixed.categoryId)}
+      section={section}
+      currency={currency}
+      locale={locale}
+      onEdit={onEdit}
+      onHistory={onHistory}
+      onMarkPaid={onMarkPaid}
+      onUnmarkPaid={onUnmarkPaid}
+      onSkip={onSkip}
+      onUnskip={onUnskip}
+      onToggleActive={onToggleActive}
+      onDelete={onDelete}
+      busy={busyId === fixed.id}
+      showStatusChip={showStatusChip ?? false}
+    />
   );
 }
