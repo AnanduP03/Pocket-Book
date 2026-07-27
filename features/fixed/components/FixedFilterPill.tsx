@@ -22,7 +22,7 @@ type Props = {
 
 export function FixedFilterPill({ filters, onChange, categories }: Props) {
   const [open, setOpen] = useState(false);
-  const [searchOpenMobile, setSearchOpenMobile] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const panelId = useId();
 
   const fixedCats = useMemo(
@@ -30,13 +30,8 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
     [categories],
   );
 
-  const pillLabel =
-    filters.categoryIds.length === 0
-      ? "All categories"
-      : `${filters.categoryIds.length} ${filters.categoryIds.length === 1 ? "category" : "categories"}`;
-
-  const isDefaultState =
-    filters.categoryIds.length === 0 && filters.text.length === 0;
+  const catCount = filters.categoryIds.length;
+  const isDefaultState = catCount === 0 && filters.text.length === 0;
 
   function toggleCategory(id: string) {
     const set = new Set(filters.categoryIds);
@@ -52,6 +47,26 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
+        {mobileSearchOpen ? (
+          <div className="relative flex-1 sm:hidden">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--muted)"
+            />
+            <Input
+              id="fixed-filter-text-mobile"
+              aria-label="Search fixed expenses"
+              placeholder="Search bills..."
+              value={filters.text}
+              onChange={(e) => onChange({ ...filters, text: e.target.value })}
+              onBlur={() => {
+                if (filters.text.length === 0) setMobileSearchOpen(false);
+              }}
+              autoFocus
+              className="pl-8"
+            />
+          </div>
+        ) : null}
         <button
           type="button"
           aria-expanded={open}
@@ -63,9 +78,15 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border border-(--border) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
             open && "bg-(--surface-2)",
+            mobileSearchOpen && "sm:inline-flex hidden",
           )}
         >
-          <span>{pillLabel}</span>
+          <span>Categories</span>
+          {catCount > 0 ? (
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-(--accent)/30 px-1 text-[11px] font-semibold tabular-nums text-(--text)">
+              {catCount}
+            </span>
+          ) : null}
           <ChevronDown
             aria-hidden
             className={cn(
@@ -90,15 +111,17 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
           />
         </div>
 
-        <button
-          type="button"
-          aria-label={searchOpenMobile ? "Close search" : "Open search"}
-          aria-expanded={searchOpenMobile}
-          onClick={() => setSearchOpenMobile((o) => !o)}
-          className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) sm:hidden"
-        >
-          <Search aria-hidden className="h-4 w-4" />
-        </button>
+        {!mobileSearchOpen ? (
+          <button
+            type="button"
+            aria-label="Open Search"
+            aria-expanded={false}
+            onClick={() => setMobileSearchOpen(true)}
+            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) sm:hidden"
+          >
+            <Search aria-hidden className="h-4 w-4" />
+          </button>
+        ) : null}
 
         {!isDefaultState ? (
           <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
@@ -106,27 +129,6 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
           </Button>
         ) : null}
       </div>
-
-      {searchOpenMobile ? (
-        <div className="relative sm:hidden">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--muted)"
-          />
-          <Input
-            id="fixed-filter-text-mobile"
-            aria-label="Search fixed expenses"
-            placeholder="Search bills…"
-            value={filters.text}
-            onChange={(e) => onChange({ ...filters, text: e.target.value })}
-            onBlur={() => {
-              if (filters.text.length === 0) setSearchOpenMobile(false);
-            }}
-            autoFocus
-            className="pl-8"
-          />
-        </div>
-      ) : null}
 
       <div
         id={panelId}
@@ -154,7 +156,7 @@ export function FixedFilterPill({ filters, onChange, categories }: Props) {
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors",
                           selected
-                            ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                            ? "border-(--accent) bg-(--accent)/45 text-(--text) ring-1 ring-(--accent)"
                             : "border-(--border) bg-(--surface) text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
                         )}
                       >
