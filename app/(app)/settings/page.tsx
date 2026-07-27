@@ -1,27 +1,33 @@
+import {
+  Palette,
+  SlidersHorizontal,
+  Zap,
+  Target,
+  Download,
+  Upload,
+  KeyRound,
+  Info,
+} from "lucide-react";
 import { getSettings } from "@/db/repositories/settings";
-import { listCategories } from "@/db/repositories/categories";
-import { SettingsForm } from "@/features/settings/components/SettingsForm";
-import { ExportPanel } from "@/features/settings/components/ExportPanel";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { requireUser } from "@/lib/auth/server";
-import { headers } from "next/headers";
 import { listApiTokens } from "@/db/repositories/api-tokens";
-import { ApiTokensPanel } from "@/features/settings/components/ApiTokensPanel";
+import { requireUser } from "@/lib/auth/server";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { SettingsSection } from "@/features/settings/components/SettingsSection";
+import { SettingsRow } from "@/features/settings/components/SettingsRow";
+import { AppearanceValue } from "@/features/settings/components/AppearanceValue";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [settings, categories, tokens, headerList] = await Promise.all([
+  const [settings, tokens] = await Promise.all([
     getSettings(user.id),
-    listCategories(user.id),
     listApiTokens(user.id),
-    headers(),
   ]);
 
-  const host = headerList.get("host") ?? "localhost:3000";
-  const proto = headerList.get("x-forwarded-proto") ?? "http";
-  const baseUrl = `${proto}://${host}`;
+  const presetCount = settings.quickPresets.length;
+  const goalCount = settings.savingsGoals.length;
+  const tokenCount = tokens.length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -29,18 +35,70 @@ export default async function SettingsPage() {
         <PageHeader
           eyebrow="Preferences"
           title="Settings"
-          description="Tune the look, defaults, and starting day of your week. Changes save to your account and apply everywhere."
+          description="Personalize Pocketbook, manage your data, and control developer access."
         />
       </div>
 
-      <SettingsForm initial={settings} categories={categories} />
+      <div
+        className="rise-in flex flex-col gap-6"
+        style={{ animationDelay: "60ms" }}
+      >
+        <SettingsSection title="Preferences">
+          <SettingsRow
+            icon={<Palette className="h-4 w-4" />}
+            label="Appearance"
+            value={<AppearanceValue />}
+            href="/settings/appearance"
+          />
+          <SettingsRow
+            icon={<SlidersHorizontal className="h-4 w-4" />}
+            label="Defaults"
+            value={settings.defaultCurrency}
+            href="/settings/defaults"
+          />
+          <SettingsRow
+            icon={<Zap className="h-4 w-4" />}
+            label="Quick log presets"
+            value={`${presetCount} ${presetCount === 1 ? "preset" : "presets"}`}
+            href="/settings/presets"
+          />
+          <SettingsRow
+            icon={<Target className="h-4 w-4" />}
+            label="Savings goals"
+            value={`${goalCount} active`}
+            href="/savings/goals"
+          />
+        </SettingsSection>
 
-      <div className="rise-in" style={{ animationDelay: "120ms" }}>
-        <ExportPanel />
-      </div>
+        <SettingsSection title="Data">
+          <SettingsRow
+            icon={<Download className="h-4 w-4" />}
+            label="Export data"
+            href="/settings/export"
+          />
+          <SettingsRow
+            icon={<Upload className="h-4 w-4" />}
+            label="Import data"
+            value="Coming soon"
+          />
+        </SettingsSection>
 
-      <div className="rise-in" style={{ animationDelay: "180ms" }}>
-        <ApiTokensPanel initial={tokens} baseUrl={baseUrl} />
+        <SettingsSection title="Developer">
+          <SettingsRow
+            icon={<KeyRound className="h-4 w-4" />}
+            label="API tokens"
+            value={`${tokenCount} ${tokenCount === 1 ? "token" : "tokens"}`}
+            href="/settings/developer"
+          />
+        </SettingsSection>
+
+        <SettingsSection title="About">
+          <SettingsRow
+            icon={<Info className="h-4 w-4" />}
+            label="About"
+            href="/settings/about"
+          />
+        </SettingsSection>
       </div>
     </div>
   );

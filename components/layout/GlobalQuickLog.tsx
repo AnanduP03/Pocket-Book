@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Plus } from "lucide-react";
 import {
   Sheet,
@@ -13,6 +14,7 @@ import { VariableQuickAdd } from "@/features/variable/components/VariableQuickAd
 import { NumpadQuickLog } from "@/features/variable/components/NumpadQuickLog";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
+import { startsWith } from "zod";
 
 type Props = {
   categories: PlainCategory[];
@@ -28,6 +30,7 @@ export function GlobalQuickLog({
   presets,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   // Numpad on phone (thumb-reach optimized), keyboard form on desktop
   // (real keyboard available, mouse is bad at tapping huge numpad buttons).
   // Default to mobile so SSR matches the most common surface; switch on
@@ -40,7 +43,8 @@ export function GlobalQuickLog({
   useEffect(() => {
     const handler = () => setOpen(true);
     window.addEventListener("pocketbook:open-quick-log", handler);
-    return () => window.removeEventListener("pocketbook:open-quick-log", handler);
+    return () =>
+      window.removeEventListener("pocketbook:open-quick-log", handler);
   }, []);
 
   useEffect(() => {
@@ -48,8 +52,7 @@ export function GlobalQuickLog({
       setSelectMode((e as CustomEvent<boolean>).detail === true);
     };
     window.addEventListener("pocketbook:select-mode", onSelect);
-    return () =>
-      window.removeEventListener("pocketbook:select-mode", onSelect);
+    return () => window.removeEventListener("pocketbook:select-mode", onSelect);
   }, []);
 
   useEffect(() => {
@@ -60,6 +63,8 @@ export function GlobalQuickLog({
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+
+  if (pathname?.startsWith("/settings")) return null;
 
   return (
     <>
