@@ -4,6 +4,7 @@ import { Zap, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format/money";
 import type { HeroViewModel } from "../lib/hero-view-model";
+import { cn } from "@/lib/utils";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 
 type Props = {
@@ -39,15 +40,16 @@ export function FixedHeroCard({
         )
       : 0;
 
-  const heroNumberClass = thisMonth.allPaid
-    ? "font-display text-3xl tabular-nums tracking-tight text-(--success) sm:text-4xl"
-    : "font-display text-3xl tabular-nums tracking-tight text-(--text) sm:text-4xl";
+  const heroNumberClass = cn(
+    "font-display text-3xl tabular-nums tracking-tight sm:text-4xl",
+    thisMonth.allPaid ? "text-(--success)" : "text-(--text)",
+  );
 
   const caption = thisMonth.nothingDue
     ? "Nothing due this month"
     : thisMonth.allPaid
       ? "All paid for this month"
-      : "remaining";
+      : "Remaining this month";
 
   const pendingCount = pendingAutoDebit.length;
   const autoDebitTotal = pendingAutoDebit.reduce(
@@ -55,17 +57,19 @@ export function FixedHeroCard({
     0,
   );
   const showReview = pendingCount > 1;
-  const singleAutoDebitName =
-    pendingCount === 1 ? pendingAutoDebit[0]?.name : null;
+  const [firstPending] = pendingAutoDebit;
+  const singleAutoDebitName = pendingCount === 1 ? firstPending?.name : null;
 
   return (
     <section
       aria-label="This month summary"
-      aria-live="polite"
       className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface)"
     >
       <div className="flex flex-col gap-3 px-5 py-4">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div
+          aria-live="polite"
+          className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2"
+        >
           <div className="flex flex-col gap-1">
             <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
               This month
@@ -83,17 +87,17 @@ export function FixedHeroCard({
               </p>
               <div
                 role="progressbar"
+                aria-label="This month paid vs due"
                 aria-valuenow={progressPct}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 className="h-[2px] w-full max-w-[220px] overflow-hidden rounded-full bg-(--surface-2)"
               >
                 <div
-                  className={
-                    thisMonth.allPaid
-                      ? "h-full bg-(--success)"
-                      : "h-full bg-(--accent)"
-                  }
+                  className={cn(
+                    "h-full",
+                    thisMonth.allPaid ? "bg-(--success)" : "bg-(--accent)",
+                  )}
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -131,7 +135,7 @@ export function FixedHeroCard({
             <Zap aria-hidden className="h-4 w-4 shrink-0 text-(--text)" />
             <p className="min-w-0 text-sm text-(--text)">
               {pendingCount === 1
-                ? `Auto-debit to confirm — ${singleAutoDebitName ?? ""} · ${formatCurrency(autoDebitTotal, currency, locale)}`
+                ? `Auto-debit to confirm — ${singleAutoDebitName} · ${formatCurrency(autoDebitTotal, currency, locale)}`
                 : `${pendingCount} auto-debits to confirm · ${formatCurrency(autoDebitTotal, currency, locale)}`}
             </p>
           </div>
