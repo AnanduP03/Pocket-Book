@@ -73,6 +73,7 @@ export function AutoDebitReviewSheet({
               </div>
               <Button
                 type="button"
+                variant={"outline"}
                 size="sm"
                 onClick={() => mutation.mutate([f.id])}
                 disabled={mutation.isPending}
@@ -83,12 +84,13 @@ export function AutoDebitReviewSheet({
             </li>
           ))}
         </ul>
-        <div className="mt-4 flex justify-end">
+        <div className="mt-6 border-t border-(--border) pt-4">
           <Button
             type="button"
             size="sm"
             onClick={() => mutation.mutate(pending.map((f) => f.id))}
             disabled={mutation.isPending || pending.length === 0}
+            className="w-full"
           >
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             Confirm all

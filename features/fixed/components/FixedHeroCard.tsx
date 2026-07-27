@@ -65,48 +65,52 @@ export function FixedHeroCard({
       aria-label="This month summary"
       className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface)"
     >
-      <div className="flex flex-col gap-3 px-5 py-4">
-        <div
-          aria-live="polite"
-          className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2"
-        >
-          <div className="flex flex-col gap-1">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
-              This month
-            </p>
-            <p className={heroNumberClass}>
-              {formatCurrency(thisMonth.remainingPaise, currency, locale)}
-            </p>
-            <p className="text-xs text-(--muted)">{caption}</p>
-          </div>
-          {!thisMonth.nothingDue ? (
-            <div className="flex min-w-[140px] flex-col gap-1 sm:items-end">
-              <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
-                Paid {formatCurrency(thisMonth.paidPaise, currency, locale)} of{" "}
-                {formatCurrency(thisMonth.duePaise, currency, locale)}
+      <div className="flex flex-col gap-4 px-5 py-4">
+        <div aria-live="polite" className="flex flex-col gap-1">
+          <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            This month
+          </p>
+          <p className={heroNumberClass}>
+            {formatCurrency(thisMonth.remainingPaise, currency, locale)}
+          </p>
+          <p className="text-xs text-(--muted)">{caption}</p>
+        </div>
+        {!thisMonth.nothingDue ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-xs text-(--muted)">
+                Paid{" "}
+                <span className="tabular-nums text-(--text)">
+                  {formatCurrency(thisMonth.paidPaise, currency, locale)}
+                </span>
+                of
+                <span className="tabular-nums">
+                  {formatCurrency(thisMonth.duePaise, currency, locale)}
+                </span>
               </p>
-              <div
-                role="progressbar"
-                aria-label="This month paid vs due"
-                aria-valuenow={progressPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-[2px] w-full max-w-[220px] overflow-hidden rounded-full bg-(--surface-2)"
-              >
-                <div
-                  className={cn(
-                    "h-full",
-                    thisMonth.allPaid ? "bg-(--success)" : "bg-(--accent)",
-                  )}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-              <p className="text-[11px] tabular-nums text-(--muted)">
+
+              <p className="tabular-nums text-xs font-medium text-(--muted)">
                 {progressPct}%
               </p>
             </div>
-          ) : null}
-        </div>
+            <div
+              role="progressbar"
+              aria-label="This month paid vs due"
+              aria-valuenow={progressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-(--surface-2)"
+            >
+              <div
+                className={cn(
+                  "h-full transition-[width] duration-300 motion-reduce:transition-none",
+                  thisMonth.allPaid ? "bg-(--success)" : "bg-(--accent)",
+                )}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {annual.totalPaise > 0 ? (
