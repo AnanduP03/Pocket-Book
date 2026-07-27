@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { categoryInputSchema } from "./schema";
 import {
   createCategory,
@@ -38,7 +37,9 @@ function fromUnknown(err: unknown): Fail {
   return { ok: false, error: { code: "UNKNOWN", message } };
 }
 
-function fromValidation(error: { issues: { path: PropertyKey[]; message: string }[] }): Fail {
+function fromValidation(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}): Fail {
   const first = error.issues[0];
   return {
     ok: false,
@@ -63,8 +64,6 @@ export async function createCategoryAction(
   if (!parsed.success) return fromValidation(parsed.error);
   try {
     const created = await createCategory(user.id, parsed.data);
-    revalidatePath("/categories");
-    revalidatePath("/dashboard");
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -81,10 +80,11 @@ export async function updateCategoryAction(
   try {
     const updated = await updateCategory(user.id, id, parsed.data);
     if (!updated) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Category not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Category not found" },
+      };
     }
-    revalidatePath("/categories");
-    revalidatePath("/dashboard");
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -98,19 +98,24 @@ export async function deleteCategoryAction(
   try {
     const result = await deleteCategoryIfUnused(user.id, id);
     if (result.ok) {
-      revalidatePath("/categories");
-      revalidatePath("/dashboard");
       return { ok: true, data: { id } };
     }
     if (result.reason === "NOT_FOUND") {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Category not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Category not found" },
+      };
     }
     const { fixedExpenseCount, variableExpenseCount } = result.usage;
     const parts: string[] = [];
     if (fixedExpenseCount > 0)
-      parts.push(`${fixedExpenseCount} fixed expense${fixedExpenseCount === 1 ? "" : "s"}`);
+      parts.push(
+        `${fixedExpenseCount} fixed expense${fixedExpenseCount === 1 ? "" : "s"}`,
+      );
     if (variableExpenseCount > 0)
-      parts.push(`${variableExpenseCount} variable expense${variableExpenseCount === 1 ? "" : "s"}`);
+      parts.push(
+        `${variableExpenseCount} variable expense${variableExpenseCount === 1 ? "" : "s"}`,
+      );
     return {
       ok: false,
       error: {

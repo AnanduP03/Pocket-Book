@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { fixedInputSchema } from "./schema";
 import {
   addSkippedCycle,
@@ -44,7 +43,9 @@ function fromUnknown(err: unknown): Fail {
   return { ok: false, error: { code: "UNKNOWN", message } };
 }
 
-function fromValidation(error: { issues: { path: PropertyKey[]; message: string }[] }): Fail {
+function fromValidation(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}): Fail {
   const first = error.issues[0];
   return {
     ok: false,
@@ -54,11 +55,6 @@ function fromValidation(error: { issues: { path: PropertyKey[]; message: string 
       message: first?.message ?? "Invalid input",
     },
   };
-}
-
-function revalidateAll() {
-  revalidatePath("/fixed");
-  revalidatePath("/dashboard");
 }
 
 export async function fetchFixed(): Promise<PlainFixedExpense[]> {
@@ -88,8 +84,10 @@ export async function createFixedAction(
   const parsed = fixedInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    const created = await createFixed(user.id, { ...parsed.data, lastPaidDate: null });
-    revalidateAll();
+    const created = await createFixed(user.id, {
+      ...parsed.data,
+      lastPaidDate: null,
+    });
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -111,7 +109,6 @@ export async function updateFixedAction(
         error: { code: "NOT_FOUND", message: "Fixed expense not found" },
       };
     }
-    revalidateAll();
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -130,7 +127,6 @@ export async function deleteFixedAction(
         error: { code: "NOT_FOUND", message: "Fixed expense not found" },
       };
     }
-    revalidateAll();
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
@@ -150,7 +146,6 @@ export async function setActiveAction(
         error: { code: "NOT_FOUND", message: "Fixed expense not found" },
       };
     }
-    revalidateAll();
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -178,9 +173,11 @@ export async function markPaidAction(
     });
     const updated = await setLastPaidDate(user.id, id, today);
     if (!updated) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Fixed expense not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Fixed expense not found" },
+      };
     }
-    revalidateAll();
     return { ok: true, data: { fixed: updated, payment } };
   } catch (err) {
     return fromUnknown(err);
@@ -201,9 +198,11 @@ export async function unmarkPaidAction(
     }
     const updated = await getFixedById(user.id, id);
     if (!updated) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Fixed expense not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Fixed expense not found" },
+      };
     }
-    revalidateAll();
     return { ok: true, data: { fixed: updated } };
   } catch (err) {
     return fromUnknown(err);
@@ -244,7 +243,6 @@ export async function confirmAutoDebitAction(
       })),
       today,
     );
-    revalidateAll();
     return { ok: true, data: { confirmed: inserted } };
   } catch (err) {
     return fromUnknown(err);
@@ -275,7 +273,6 @@ export async function deletePaymentAction(
         error: { code: "NOT_FOUND", message: "Payment not found" },
       };
     }
-    revalidateAll();
     return {
       ok: true,
       data: { id: paymentId, lastPaidDate: nextPaidDate },
@@ -285,7 +282,9 @@ export async function deletePaymentAction(
   }
 }
 
-export async function fetchAutoDebitNeedsConfirm(): Promise<PlainFixedExpense[]> {
+export async function fetchAutoDebitNeedsConfirm(): Promise<
+  PlainFixedExpense[]
+> {
   const user = await requireUser();
   const all = await listFixed(user.id, { activeOnly: true });
   const now = new Date();
@@ -332,7 +331,6 @@ export async function skipCycleAction(
         error: { code: "NOT_FOUND", message: "Fixed expense not found" },
       };
     }
-    revalidateAll();
     return { ok: true, data: { fixed: updated, cycleStart: bounds.start } };
   } catch (err) {
     return fromUnknown(err);
@@ -369,7 +367,6 @@ export async function unskipCycleAction(
         error: { code: "NOT_FOUND", message: "Fixed expense not found" },
       };
     }
-    revalidateAll();
     return { ok: true, data: { fixed: updated, cycleStart: bounds.start } };
   } catch (err) {
     return fromUnknown(err);
@@ -393,8 +390,6 @@ export async function setPaymentUsageAction(
         error: { code: "NOT_FOUND", message: "Payment not found" },
       };
     }
-    revalidatePath("/dashboard");
-    revalidatePath("/fixed");
     return { ok: true, data: { payment: updated } };
   } catch (err) {
     return fromUnknown(err);

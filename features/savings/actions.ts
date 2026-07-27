@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { savingsInputSchema } from "./schema";
 import {
   createSavings,
@@ -50,11 +49,6 @@ function fromValidation(error: {
       message: first?.message ?? "Invalid input",
     },
   };
-}
-
-function revalidateAll() {
-  revalidatePath("/savings");
-  revalidatePath("/dashboard");
 }
 
 function ruleOf(f: PlainFixedExpense): Rule {
@@ -119,7 +113,6 @@ export async function createDepositAction(
       kind: "manual_deposit",
       goalId: parsed.data.goalId,
     });
-    revalidateAll();
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -158,7 +151,6 @@ export async function createWithdrawalAction(
       kind: "manual_withdrawal",
       goalId: parsed.data.goalId,
     });
-    revalidateAll();
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -172,9 +164,11 @@ export async function deleteSavingsAction(
   try {
     const ok = await deleteSavings(user.id, id);
     if (!ok) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Entry not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Entry not found" },
+      };
     }
-    revalidateAll();
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
@@ -301,7 +295,6 @@ export async function sweepMonthSurplusAction(
         });
         entries.push(entry);
       }
-      revalidateAll();
       return { ok: true, data: { entries } };
     }
 
@@ -311,7 +304,6 @@ export async function sweepMonthSurplusAction(
       note: `Month-end sweep — ${pending.monthLabel}`,
       kind: "month_surplus",
     });
-    revalidateAll();
     return { ok: true, data: { entries: [created] } };
   } catch (err) {
     return fromUnknown(err);
@@ -402,7 +394,6 @@ export async function coverMonthShortfallAction(
       note: "Cover for projected shortfall this month",
       kind: "month_cover",
     });
-    revalidateAll();
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);

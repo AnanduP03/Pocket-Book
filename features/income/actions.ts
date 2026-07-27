@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { incomeInputSchema } from "./schema";
 import {
   createIncome,
@@ -23,7 +22,9 @@ function fromUnknown(err: unknown): Fail {
   return { ok: false, error: { code: "UNKNOWN", message } };
 }
 
-function fromValidation(error: { issues: { path: PropertyKey[]; message: string }[] }): Fail {
+function fromValidation(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}): Fail {
   const first = error.issues[0];
   return {
     ok: false,
@@ -48,8 +49,6 @@ export async function createIncomeAction(
   if (!parsed.success) return fromValidation(parsed.error);
   try {
     const created = await createIncome(user.id, parsed.data);
-    revalidatePath("/income");
-    revalidatePath("/dashboard");
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -66,10 +65,11 @@ export async function updateIncomeAction(
   try {
     const updated = await updateIncome(user.id, id, parsed.data);
     if (!updated) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Entry not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Entry not found" },
+      };
     }
-    revalidatePath("/income");
-    revalidatePath("/dashboard");
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -83,10 +83,11 @@ export async function deleteIncomeAction(
   try {
     const ok = await deleteIncome(user.id, id);
     if (!ok) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Entry not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Entry not found" },
+      };
     }
-    revalidatePath("/income");
-    revalidatePath("/dashboard");
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
