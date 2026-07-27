@@ -11,7 +11,12 @@ import {
   HandCoins,
   Zap,
 } from "lucide-react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Confetti } from "@/components/ui/confetti";
 import { confirmAutoDebitAction } from "@/features/fixed/actions";
@@ -26,10 +31,7 @@ import { cn } from "@/lib/utils";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
 import type { FixedStatusCounts } from "../queries";
-import type {
-  PendingSweep,
-  ShortfallHint,
-} from "../queries";
+import type { PendingSweep, ShortfallHint } from "../queries";
 
 type Props = {
   currency: string;
@@ -105,7 +107,9 @@ export function ActionInboxCard({
       setSweepDialogOpen(false);
       setCelebrate((n) => n + 1);
       await queryClient.invalidateQueries({ queryKey: ["savings"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     },
   });
 
@@ -249,7 +253,8 @@ export function ActionInboxCard({
         <div>
           <CardTitle>Inbox</CardTitle>
           <CardDescription>
-            {items.length} {items.length === 1 ? "thing needs" : "things need"} your attention
+            {items.length} {items.length === 1 ? "thing needs" : "things need"}{" "}
+            your attention
           </CardDescription>
         </div>
       </CardHeader>
@@ -284,7 +289,9 @@ export function ActionInboxCard({
                   <p className="truncate text-xs text-(--muted)">{it.detail}</p>
                 </div>
               </div>
-              <div className="flex shrink-0 justify-end pl-11 sm:pl-0">{it.action}</div>
+              <div className="flex shrink-0 justify-end pl-11 sm:pl-0">
+                {it.action}
+              </div>
             </li>
           );
         })}

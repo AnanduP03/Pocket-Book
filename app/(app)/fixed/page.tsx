@@ -12,13 +12,14 @@ export const dynamic = "force-dynamic";
 
 export default async function FixedPage() {
   const user = await requireUser();
-  const items = await listFixed(user.id);
-  const [autoDebit, categories, settings, monthPayments] = await Promise.all([
+  const [items, autoDebit, categories, settings] = await Promise.all([
+    listFixed(user.id),
     fetchAutoDebitNeedsConfirm(),
     listCategories(user.id),
     getSettings(user.id),
-    fetchFixedMonthPayments(items.map((f) => f.id)),
   ]);
+
+  const monthPayments = await fetchFixedMonthPayments(items.map((f) => f.id));
 
   return (
     <FixedListView

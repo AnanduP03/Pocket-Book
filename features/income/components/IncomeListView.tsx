@@ -72,7 +72,9 @@ export function IncomeListView({
         toast.error(res.error.message);
       }
       await queryClient.invalidateQueries({ queryKey: ["income"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     }, 6000);
 
     toast("Income entry deleted", {
@@ -123,13 +125,20 @@ export function IncomeListView({
             }
           >
             {active
-              ? formatCurrency(active.amountPaise, defaultCurrency, defaultLocale)
+              ? formatCurrency(
+                  active.amountPaise,
+                  defaultCurrency,
+                  defaultLocale,
+                )
               : "—"}
           </p>
         </Card>
       </div>
 
-      <section className="rise-in flex flex-col gap-3" style={{ animationDelay: "120ms" }}>
+      <section
+        className="rise-in flex flex-col gap-3"
+        style={{ animationDelay: "120ms" }}
+      >
         <SectionLabel>History</SectionLabel>
         <IncomeList
           entries={entries}

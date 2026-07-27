@@ -47,8 +47,8 @@ export function SavingsList({
     return (
       <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
         <p className="text-sm text-(--muted)">
-          Savings is quiet. Once you sweep a surplus or log a deposit, this
-          list fills up on its own.
+          Savings is quiet. Once you sweep a surplus or log a deposit, this list
+          fills up on its own.
         </p>
       </div>
     );
@@ -67,13 +67,16 @@ export function SavingsList({
           >
             <span
               aria-hidden
-              className={
-                credit
-                  ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--success)/30 text-(--text)"
-                  : "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--warning)/30 text-(--text)"
-              }
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)"
             >
-              <Icon className="h-4 w-4" />
+              <Icon
+                className={
+                  credit
+                    ? "h-4 w-4 text-(--success)"
+                    : "h-4 w-4 text-(--warning)"
+                }
+                strokeWidth={2.25}
+              />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

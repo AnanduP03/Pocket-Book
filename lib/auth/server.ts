@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { cache } from "react";
 
 export type CurrentUser = {
   id: string;
@@ -8,7 +9,7 @@ export type CurrentUser = {
   name: string;
 };
 
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
   return {
@@ -16,7 +17,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     email: session.user.email,
     name: session.user.name,
   };
-}
+});
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();

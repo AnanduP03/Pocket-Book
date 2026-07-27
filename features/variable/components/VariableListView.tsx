@@ -157,7 +157,9 @@ export function VariableListView({
         toast.error(res.error.message);
       }
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     }, 6000);
 
     toast("Expense deleted", {
@@ -183,10 +185,7 @@ export function VariableListView({
     if (next.categoryIds.length > 0)
       params.set("cat", next.categoryIds.join(","));
     if (next.text) params.set("q", next.text);
-    if (
-      next.start &&
-      next.start.getTime() !== initialFilterStart.getTime()
-    ) {
+    if (next.start && next.start.getTime() !== initialFilterStart.getTime()) {
       params.set("start", next.start.toISOString().slice(0, 10));
     }
     if (next.end && next.end.getTime() !== initialFilterEnd.getTime()) {
@@ -289,7 +288,10 @@ export function VariableListView({
         />
       </div>
 
-      <div className="rise-in flex items-center justify-between text-xs text-(--muted)" style={{ animationDelay: "150ms" }}>
+      <div
+        className="rise-in flex items-center justify-between text-xs text-(--muted)"
+        style={{ animationDelay: "150ms" }}
+      >
         <span>
           {data.total === 0
             ? "No matches"
@@ -349,7 +351,10 @@ export function VariableListView({
         </div>
       ) : null}
 
-      <div className="rise-in flex flex-col gap-3" style={{ animationDelay: "260ms" }}>
+      <div
+        className="rise-in flex flex-col gap-3"
+        style={{ animationDelay: "260ms" }}
+      >
         <CollapsibleSection
           title="Patterns this month"
           hidden={tagInsights.length === 0}
@@ -363,10 +368,7 @@ export function VariableListView({
           />
         </CollapsibleSection>
 
-        <CollapsibleSection
-          title="Your usuals"
-          hidden={rituals.length === 0}
-        >
+        <CollapsibleSection title="Your usuals" hidden={rituals.length === 0}>
           <RitualChips
             items={data.items}
             categories={categories}

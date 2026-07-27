@@ -70,7 +70,9 @@ export function VariableQuickAdd({
       // Always reconcile with server. Invalidates both the variable list
       // and the dashboard so today's spend / heatmap pick up the new entry.
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     },
     onSuccess: async (res) => {
       if (!res.ok) {

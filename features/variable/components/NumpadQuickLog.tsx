@@ -144,7 +144,9 @@ export function NumpadQuickLog({
       }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     },
     onSuccess: (res, vars) => {
       if (!res.ok) {

@@ -5,6 +5,7 @@ import {
   type ThemeMode,
 } from "@/db/models/Settings";
 import { connectDb } from "@/db/client";
+import { cache } from "react";
 
 export type PlainSavingsGoal = {
   amountPaise: number;
@@ -100,22 +101,24 @@ function toPlain(d: SettingsDoc): PlainSettings {
   };
 }
 
-export async function getSettings(userId: string): Promise<PlainSettings> {
-  await connectDb();
-  const doc = await Settings.findOneAndUpdate(
-    { userId },
-    { $setOnInsert: { userId } },
-    {
-      upsert: true,
-      returnDocument: "after",
-      setDefaultsOnInsert: true,
-      runValidators: true,
-    },
-  )
-    .lean<SettingsDoc>()
-    .exec();
-  return toPlain(doc);
-}
+export const getSettings = cache(
+  async (userId: string): Promise<PlainSettings> => {
+    await connectDb();
+    const doc = await Settings.findOneAndUpdate(
+      { userId },
+      { $setOnInsert: { userId } },
+      {
+        upsert: true,
+        returnDocument: "after",
+        setDefaultsOnInsert: true,
+        runValidators: true,
+      },
+    )
+      .lean<SettingsDoc>()
+      .exec();
+    return toPlain(doc);
+  },
+);
 
 export type SettingsPatch = Partial<Omit<PlainSettings, "updatedAt">>;
 

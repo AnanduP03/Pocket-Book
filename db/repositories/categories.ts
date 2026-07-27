@@ -1,5 +1,10 @@
 import "server-only";
-import { Category, type CategoryDoc, type CategoryType } from "@/db/models/Category";
+import {
+  Category,
+  type CategoryDoc,
+  type CategoryType,
+} from "@/db/models/Category";
+import { cache } from "react";
 import { FixedExpense } from "@/db/models/FixedExpense";
 import { VariableExpense } from "@/db/models/VariableExpense";
 import { connectDb } from "@/db/client";
@@ -30,26 +35,30 @@ function toPlain(c: Lean): PlainCategory {
 
 export type ListCategoriesOptions = { type?: CategoryType };
 
-export async function listCategories(
-  userId: string,
-  opts: ListCategoriesOptions = {},
-): Promise<PlainCategory[]> {
-  await connectDb();
-  const filter: Record<string, unknown> = { userId };
-  if (opts.type) filter.type = opts.type;
-  const docs = await Category.find(filter)
-    .sort({ type: 1, name: 1 })
-    .lean<Lean[]>()
-    .exec();
-  return docs.map(toPlain);
-}
+export const listCategories = cache(
+  async (
+    userId: string,
+    opts: ListCategoriesOptions = {},
+  ): Promise<PlainCategory[]> => {
+    await connectDb();
+    const filter: Record<string, unknown> = { userId };
+    if (opts.type) filter.type = opts.type;
+    const docs = await Category.find(filter)
+      .sort({ type: 1, name: 1 })
+      .lean<Lean[]>()
+      .exec();
+    return docs.map(toPlain);
+  },
+);
 
 export async function getCategoryById(
   userId: string,
   id: string,
 ): Promise<PlainCategory | null> {
   await connectDb();
-  const doc = await Category.findOne({ _id: id, userId }).lean<Lean | null>().exec();
+  const doc = await Category.findOne({ _id: id, userId })
+    .lean<Lean | null>()
+    .exec();
   return doc ? toPlain(doc) : null;
 }
 
@@ -153,10 +162,14 @@ export async function deleteCategoryIfUnused(
         };
         return;
       }
-      const res = await Category.deleteOne({ _id: id, userId }, { session }).exec();
-      result = res.deletedCount === 1
-        ? { ok: true }
-        : { ok: false, reason: "NOT_FOUND" };
+      const res = await Category.deleteOne(
+        { _id: id, userId },
+        { session },
+      ).exec();
+      result =
+        res.deletedCount === 1
+          ? { ok: true }
+          : { ok: false, reason: "NOT_FOUND" };
     });
     return result;
   } finally {

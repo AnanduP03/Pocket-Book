@@ -13,10 +13,7 @@ import { FixedForm } from "./FixedForm";
 import { FixedList } from "./FixedList";
 import { FixedHistorySheet } from "./FixedHistorySheet";
 import { FixedAnchorBar } from "./FixedAnchorBar";
-import {
-  FixedFilterPill,
-  type FixedFiltersState,
-} from "./FixedFilterPill";
+import { FixedFilterPill, type FixedFiltersState } from "./FixedFilterPill";
 import { AutoDebitBanner } from "./AutoDebitBanner";
 import {
   deleteFixedAction,
@@ -214,13 +211,16 @@ export function FixedListView({
       const res = await deleteFixedAction(item.id);
       if (!res.ok) {
         if (prevFixed) queryClient.setQueryData(["fixed"], prevFixed);
-        if (prevAutoDebit) queryClient.setQueryData(["auto-debit"], prevAutoDebit);
+        if (prevAutoDebit)
+          queryClient.setQueryData(["auto-debit"], prevAutoDebit);
         toast.error(res.error.message);
       }
       await queryClient.invalidateQueries({ queryKey: ["fixed"] });
       await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
       await queryClient.invalidateQueries({ queryKey: ["fixed-payments"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     }, 6000);
 
     toast(`Deleted "${item.name}"`, {
@@ -328,7 +328,10 @@ export function FixedListView({
         />
       </div>
 
-      <div className="rise-in flex flex-col gap-3" style={{ animationDelay: "240ms" }}>
+      <div
+        className="rise-in flex flex-col gap-3"
+        style={{ animationDelay: "240ms" }}
+      >
         <CollapsibleSection
           title="Annual outlay"
           hidden={annualOutlay.totalAnnualPaise === 0}
@@ -357,7 +360,9 @@ export function FixedListView({
           </div>
           <p className="mt-1 text-[11px] text-(--muted)">
             {annualOutlay.subscriptions}{" "}
-            {annualOutlay.subscriptions === 1 ? "subscription" : "subscriptions"}
+            {annualOutlay.subscriptions === 1
+              ? "subscription"
+              : "subscriptions"}
             {" · "}
             {annualOutlay.monthlyBills}{" "}
             {annualOutlay.monthlyBills === 1 ? "monthly bill" : "monthly bills"}

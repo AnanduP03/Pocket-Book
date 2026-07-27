@@ -40,7 +40,9 @@ export function SavingsListView({
   defaultLocale,
 }: Props) {
   const queryClient = useQueryClient();
-  const [creating, setCreating] = useState<"deposit" | "withdrawal" | null>(null);
+  const [creating, setCreating] = useState<"deposit" | "withdrawal" | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState<PlainSavingsEntry | null>(null);
 
   const { data: entries = initialEntries } = useQuery<PlainSavingsEntry[]>({
@@ -86,7 +88,9 @@ export function SavingsListView({
         toast.error(res.error.message);
       }
       await queryClient.invalidateQueries({ queryKey: ["savings"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["dashboard", "charts"],
+      });
     }, 6000);
 
     toast("Entry deleted", {
