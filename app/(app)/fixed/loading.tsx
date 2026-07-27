@@ -11,10 +11,11 @@ export default function FixedLoading() {
         </div>
         <Skeleton className="h-9 w-24" />
       </div>
-      <Skeleton className="h-[130px] w-full rounded-[var(--radius-card)]" />
+
+      <Skeleton className="h-[196px] w-full rounded-[var(--radius-card)]" />
 
       <div className="flex items-center gap-2">
-        <Skeleton className="h-9 w-32 rounded-full" />
+        <Skeleton className="h-9 w-28 rounded-full" />
         <Skeleton className="h-9 flex-1 rounded-[var(--radius-input)]" />
       </div>
 
@@ -23,10 +24,12 @@ export default function FixedLoading() {
         {Array.from({ length: 3 }).map((_, i) => (
           <Skeleton
             key={i}
-            className="h-14 w-full rounded-[var(--radius-card)]"
+            className="h-[76px] w-full rounded-[var(--radius-card)]"
           />
         ))}
       </div>
+
+      <Skeleton className="h-[180px] w-full rounded-[var(--radius-card)]" />
     </div>
   );
 }

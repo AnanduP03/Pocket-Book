@@ -1,47 +1,37 @@
 "use client";
 
 import { useMemo } from "react";
-import { AlertCircle, SkipForward } from "lucide-react";
-import { CollapsibleSection } from "@/features/variable/components/CollapsibleSection";
-import { FixedCard, type FixedCardSection } from "./FixedCard";
+import { UpcomingBillCard } from "./UpcomingBillCard";
+import { CompactBillCard } from "./CompactBillCard";
+import { BillSection } from "./BillSection";
+import type { BillCardActions } from "./BillCardMenu";
 import type { StatusGroups } from "../lib/group-by-status";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainCategory } from "@/db/repositories/categories";
 
-type Props = {
+type Props = BillCardActions & {
   groups: StatusGroups;
   categories: PlainCategory[];
   currency: string;
   locale: string;
-  onEdit: (f: PlainFixedExpense) => void;
-  onHistory: (f: PlainFixedExpense) => void;
-  onMarkPaid: (f: PlainFixedExpense) => void;
-  onUnmarkPaid: (f: PlainFixedExpense) => void;
-  onSkip: (f: PlainFixedExpense) => void;
-  onUnskip: (f: PlainFixedExpense) => void;
-  onToggleActive: (f: PlainFixedExpense) => void;
-  onDelete: (f: PlainFixedExpense) => void;
   busyId?: string | null;
   emptyMessage?: string;
 };
 
-type QuietRow = { item: PlainFixedExpense; section: FixedCardSection };
-
+/**
+ * Renders the bills list in priority order: the bills that still need
+ * attention first (Overdue → Upcoming → Skipped, as prominent cards), then
+ * the settled ones behind collapsible headers (Paid, then Paused & ended)
+ * as dense compact cards.
+ */
 export function FixedList({
   groups,
   categories,
   currency,
   locale,
-  onEdit,
-  onHistory,
-  onMarkPaid,
-  onUnmarkPaid,
-  onSkip,
-  onUnskip,
-  onToggleActive,
-  onDelete,
   busyId,
   emptyMessage,
+  ...actions
 }: Props) {
   const categoryById = useMemo(() => {
     const m = new Map<string, PlainCategory>();
@@ -67,79 +57,42 @@ export function FixedList({
     );
   }
 
-  const cardProps = {
-    categoryById,
-    currency,
-    locale,
-    onEdit,
-    onHistory,
-    onMarkPaid,
-    onUnmarkPaid,
-    onSkip,
-    onUnskip,
-    onToggleActive,
-    onDelete,
-    busyId,
-  };
+  const shared = { currency, locale, ...actions };
+  const cat = (f: PlainFixedExpense) => categoryById.get(f.categoryId);
 
-  const quietRows: QuietRow[] = [
-    ...groups.paid.map((item) => ({
-      item,
-      section: "paid" as FixedCardSection,
-    })),
-    ...groups.paused.map((item) => ({
-      item,
-      section: "paused" as FixedCardSection,
-    })),
-    ...groups.ended.map((item) => ({
-      item,
-      section: "ended" as FixedCardSection,
-    })),
-  ];
-
-  const quietCount = quietRows.length;
-  const quietTrailing = [
-    groups.paid.length > 0 ? `Paid ${groups.paid.length}` : null,
-    groups.paused.length > 0 ? `Paused ${groups.paid.length}` : null,
-    groups.ended.length > 0 ? `Ended ${groups.ended.length}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const settledTitle =
+    groups.paused.length > 0 && groups.ended.length > 0
+      ? "Paused & ended"
+      : groups.ended.length > 0
+        ? "Ended"
+        : "Paused";
 
   return (
     <div className="flex flex-col gap-5">
       {groups.overdue.length > 0 ? (
-        <Section
+        <BillSection
           id="status-overdue"
-          title="Overdue"
+          title="Due now"
           count={groups.overdue.length}
           tone="danger"
         >
           <ul className="flex flex-col gap-2">
             {groups.overdue.map((f) => (
-              <Row key={f.id} fixed={f} section="overdue" {...cardProps} />
+              <UpcomingBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="overdue"
+                busy={busyId === f.id}
+                {...shared}
+              />
             ))}
           </ul>
-        </Section>
-      ) : null}
-
-      {groups.skipped.length > 0 ? (
-        <Section
-          id="status-skipped"
-          title="Skipped"
-          count={groups.skipped.length}
-          tone="warning"
-        >
-          <ul className="flex flex-col gap-2">
-            {groups.skipped.map((f) => (
-              <Row key={f.id} fixed={f} section="skipped" {...cardProps} />
-            ))}
-          </ul>
-        </Section>
+        </BillSection>
       ) : null}
 
       {groups.upcoming.length > 0 ? (
-        <Section
+        <BillSection
           id="status-upcoming"
           title="Upcoming"
           count={groups.upcoming.length}
@@ -147,116 +100,94 @@ export function FixedList({
         >
           <ul className="flex flex-col gap-2">
             {groups.upcoming.map((f) => (
-              <Row key={f.id} fixed={f} section="upcoming" {...cardProps} />
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-
-      {quietCount > 0 ? (
-        <CollapsibleSection title="Quiet" trailing={quietTrailing}>
-          <ul className="flex flex-col gap-2">
-            {quietRows.map(({ item, section }) => (
-              <Row
-                key={item.id}
-                fixed={item}
-                section={section}
-                showStatusChip
-                {...cardProps}
+              <UpcomingBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="upcoming"
+                busy={busyId === f.id}
+                {...shared}
               />
             ))}
           </ul>
-        </CollapsibleSection>
+        </BillSection>
+      ) : null}
+
+      {groups.skipped.length > 0 ? (
+        <BillSection
+          id="status-skipped"
+          title="Skipped"
+          count={groups.skipped.length}
+          tone="warning"
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.skipped.map((f) => (
+              <UpcomingBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="skipped"
+                busy={busyId === f.id}
+                {...shared}
+              />
+            ))}
+          </ul>
+        </BillSection>
+      ) : null}
+
+      {groups.paid.length > 0 ? (
+        <BillSection
+          id="status-paid"
+          title="Paid"
+          count={groups.paid.length}
+          collapsible
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.paid.map((f) => (
+              <CompactBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="paid"
+                busy={busyId === f.id}
+                {...shared}
+              />
+            ))}
+          </ul>
+        </BillSection>
+      ) : null}
+
+      {groups.paused.length + groups.ended.length > 0 ? (
+        <BillSection
+          id="status-settled"
+          title={settledTitle}
+          count={groups.paused.length + groups.ended.length}
+          collapsible
+        >
+          <ul className="flex flex-col gap-2">
+            {groups.paused.map((f) => (
+              <CompactBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="paused"
+                busy={busyId === f.id}
+                {...shared}
+              />
+            ))}
+            {groups.ended.map((f) => (
+              <CompactBillCard
+                key={f.id}
+                fixed={f}
+                category={cat(f)}
+                section="ended"
+                busy={busyId === f.id}
+                {...shared}
+              />
+            ))}
+          </ul>
+        </BillSection>
       ) : null}
     </div>
-  );
-}
-
-function Section({
-  id,
-  title,
-  count,
-  tone,
-  children,
-}: {
-  id: string;
-  title: string;
-  count: number;
-  tone: "danger" | "warning" | "muted";
-  children: React.ReactNode;
-}) {
-  const toneClass =
-    tone === "danger"
-      ? "text-(--danger)"
-      : tone === "warning"
-        ? "text-(--warning)"
-        : "text-(--muted)";
-  const Icon =
-    tone === "danger" ? AlertCircle : tone === "warning" ? SkipForward : null;
-  return (
-    <section aria-labelledby={id}>
-      <h2
-        id={id}
-        className={`mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] ${toneClass}`}
-      >
-        {Icon ? <Icon className="h-3 w-3" aria-hidden /> : null}
-        {title} ({count})
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Row({
-  fixed,
-  section,
-  categoryById,
-  currency,
-  locale,
-  onEdit,
-  onHistory,
-  onMarkPaid,
-  onUnmarkPaid,
-  onSkip,
-  onUnskip,
-  onToggleActive,
-  onDelete,
-  busyId,
-  showStatusChip,
-}: {
-  fixed: PlainFixedExpense;
-  section: FixedCardSection;
-  categoryById: Map<string, PlainCategory>;
-  currency: string;
-  locale: string;
-  onEdit: (f: PlainFixedExpense) => void;
-  onHistory: (f: PlainFixedExpense) => void;
-  onMarkPaid: (f: PlainFixedExpense) => void;
-  onUnmarkPaid: (f: PlainFixedExpense) => void;
-  onSkip: (f: PlainFixedExpense) => void;
-  onUnskip: (f: PlainFixedExpense) => void;
-  onToggleActive: (f: PlainFixedExpense) => void;
-  onDelete: (f: PlainFixedExpense) => void;
-  busyId?: string | null | undefined;
-  showStatusChip?: boolean;
-}) {
-  return (
-    <FixedCard
-      fixed={fixed}
-      category={categoryById.get(fixed.categoryId)}
-      section={section}
-      currency={currency}
-      locale={locale}
-      onEdit={onEdit}
-      onHistory={onHistory}
-      onMarkPaid={onMarkPaid}
-      onUnmarkPaid={onUnmarkPaid}
-      onSkip={onSkip}
-      onUnskip={onUnskip}
-      onToggleActive={onToggleActive}
-      onDelete={onDelete}
-      busy={busyId === fixed.id}
-      showStatusChip={showStatusChip ?? false}
-    />
   );
 }
