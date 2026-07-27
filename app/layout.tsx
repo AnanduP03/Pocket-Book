@@ -3,6 +3,7 @@ import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 import "./globals.css";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const fontDisplay = Fraunces({
   subsets: ["latin"],
@@ -87,6 +88,7 @@ export default function RootLayout({
       <body>
         <Providers>{children}</Providers>
         <ServiceWorkerRegister />
+        <SpeedInsights />
       </body>
     </html>
   );
