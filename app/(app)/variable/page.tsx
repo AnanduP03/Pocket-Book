@@ -27,7 +27,7 @@ export default async function VariablePage() {
       skip: 0,
     }),
     getSettings(user.id),
-    variableRangeSummary(user.id, now),
+    variableRangeSummary(user.id, { start: monthStart, end: monthEnd }),
   ]);
 
   return (
@@ -37,10 +37,8 @@ export default async function VariablePage() {
         total: page.total,
         page: 1,
         pageSize: PAGE_SIZE,
-        monthTotalPaise: summary.monthTotalPaise,
-        todayTotalPaise: summary.todayTotalPaise,
-        todayCount: summary.todayCount,
       }}
+      initialSummary={summary}
       initialFilterStart={monthStart}
       initialFilterEnd={monthEnd}
       categories={categories}
