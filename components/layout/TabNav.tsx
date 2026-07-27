@@ -8,6 +8,7 @@ import {
   Repeat,
   Receipt,
   PiggyBank,
+  HandCoins,
   Tags,
   Settings,
   type LucideIcon,
@@ -20,6 +21,7 @@ const ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/fixed", label: "Fixed", icon: Repeat },
   { href: "/variable", label: "Variable", icon: Receipt },
   { href: "/savings", label: "Savings", icon: PiggyBank },
+  { href: "/receivables", label: "Receivables", icon: HandCoins },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

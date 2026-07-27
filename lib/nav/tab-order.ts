@@ -17,6 +17,7 @@ export const TAB_ORDER: { prefix: string; index: number }[] = [
   { prefix: "/variable", index: 2 },
   { prefix: "/income", index: 3 },
   { prefix: "/savings", index: 4 },
+  { prefix: "/receivables", index: 4 },
   { prefix: "/categories", index: 4 },
   { prefix: "/settings", index: 4 },
 ];

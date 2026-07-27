@@ -34,6 +34,7 @@ const TABS: Tab[] = [
     isMore: true,
     matches: (p) =>
       p.startsWith("/savings") ||
+      p.startsWith("/receivables") ||
       p.startsWith("/categories") ||
       p.startsWith("/settings"),
   },
@@ -53,8 +54,7 @@ export function MobileTabBar({ user }: Props) {
       setSelectMode((e as CustomEvent<boolean>).detail === true);
     };
     window.addEventListener("pocketbook:select-mode", onSelect);
-    return () =>
-      window.removeEventListener("pocketbook:select-mode", onSelect);
+    return () => window.removeEventListener("pocketbook:select-mode", onSelect);
   }, []);
 
   if (selectMode) return null;

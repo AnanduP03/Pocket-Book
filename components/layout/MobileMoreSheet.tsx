@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ChevronRight,
   EyeOff,
+  HandCoins,
   LayoutGrid,
   LogOut,
   PiggyBank,
@@ -39,6 +40,7 @@ type Props = {
 
 const ITEMS = [
   { href: "/savings", label: "Savings", icon: PiggyBank },
+  { href: "/receivables", label: "Receivables", icon: HandCoins },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -62,8 +64,7 @@ export function MobileMoreSheet({ open, onOpenChange, user }: Props) {
 
         <ul className="flex flex-col gap-1">
           {ITEMS.map(({ href, label, icon: Icon }) => {
-            const active =
-              href === pathname || pathname.startsWith(`${href}/`);
+            const active = href === pathname || pathname.startsWith(`${href}/`);
             const dir = directionFromTo(pathname, href);
             return (
               <li key={href}>
@@ -80,7 +81,10 @@ export function MobileMoreSheet({ open, onOpenChange, user }: Props) {
                 >
                   <Icon className="h-4 w-4 text-(--muted)" aria-hidden />
                   <span className="flex-1">{label}</span>
-                  <ChevronRight className="h-4 w-4 text-(--muted)" aria-hidden />
+                  <ChevronRight
+                    className="h-4 w-4 text-(--muted)"
+                    aria-hidden
+                  />
                 </Link>
               </li>
             );
