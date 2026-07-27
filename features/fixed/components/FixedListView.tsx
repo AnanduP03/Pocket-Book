@@ -8,14 +8,14 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
-import { CollapsibleSection } from "@/features/variable/components/CollapsibleSection";
 import { FixedForm } from "./FixedForm";
 import { FixedList } from "./FixedList";
 import { FixedHistorySheet } from "./FixedHistorySheet";
-import { FixedAnchorBar } from "./FixedAnchorBar";
+import { FixedHeroCard } from "./FixedHeroCard";
+import { AutoDebitReviewSheet } from "./AutoDebitReviewSheet";
 import { FixedFilterPill, type FixedFiltersState } from "./FixedFilterPill";
-import { AutoDebitBanner } from "./AutoDebitBanner";
 import {
+  confirmAutoDebitAction,
   deleteFixedAction,
   fetchAutoDebitNeedsConfirm,
   fetchFixed,
@@ -28,10 +28,8 @@ import {
 } from "../actions";
 import { useFixedOptimisticMutation } from "../hooks/use-fixed-optimistic-mutation";
 import { groupByStatus } from "../lib/group-by-status";
-import { thisMonthSummary } from "../lib/this-month-summary";
-import { annualOccurrences, ruleOf } from "../lib/billing";
+import { heroViewModel } from "../lib/hero-view-model";
 import { utcMidnight } from "@/lib/format/date";
-import { formatCurrency } from "@/lib/format/money";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainPayment } from "@/db/repositories/payments";
@@ -45,6 +43,11 @@ type Props = {
   defaultLocale: string;
 };
 
+type FormState =
+  | { mode: "create" }
+  | { mode: "edit"; fixed: PlainFixedExpense }
+  | null;
+
 export function FixedListView({
   initial,
   initialAutoDebit,
@@ -54,10 +57,10 @@ export function FixedListView({
   defaultLocale,
 }: Props) {
   const queryClient = useQueryClient();
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<PlainFixedExpense | null>(null);
+  const [formState, setFormState] = useState<FormState | null>(null);
   const [history, setHistory] = useState<PlainFixedExpense | null>(null);
   const [deleting, setDeleting] = useState<PlainFixedExpense | null>(null);
+  const [autoDebitReviewOpen, setAutoDebitReviewOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const router = useRouter();
@@ -116,30 +119,26 @@ export function FixedListView({
 
   const groups = useMemo(() => groupByStatus(filtered), [filtered]);
 
-  const summary = useMemo(
-    () => thisMonthSummary(items, monthPayments),
+  const vm = useMemo(
+    () => heroViewModel(items, monthPayments),
     [items, monthPayments],
   );
 
-  const annualOutlay = useMemo(() => {
-    const now = new Date();
-    let totalAnnualPaise = 0;
-    let monthlyBills = 0;
-    let subscriptions = 0;
-    for (const f of items) {
-      if (!f.isActive) continue;
-      const occ = annualOccurrences(ruleOf(f), now);
-      totalAnnualPaise += Math.round(occ * f.amountPaise);
-      if (f.intervalUnit === "month" && f.intervalValue === 1) monthlyBills++;
-      else subscriptions++;
-    }
-    return {
-      totalAnnualPaise,
-      monthlyEquivPaise: Math.round(totalAnnualPaise / 12),
-      monthlyBills,
-      subscriptions,
-    };
-  }, [items]);
+  const confirmAutoDebitMutation = useMutation({
+    mutationFn: (ids: string[]) => confirmAutoDebitAction(ids),
+    onSuccess: async (res) => {
+      if (!res.ok) {
+        toast.error(res.error.message);
+        return;
+      }
+
+      toast.success(
+        `Confirmed ${res.data.confirmed} auto-debit${res.data.confirmed === 1 ? "" : "s"}`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
+      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
+    },
+  });
 
   const markPaidMutation = useFixedOptimisticMutation(
     {
@@ -256,6 +255,13 @@ export function FixedListView({
     },
   });
 
+  const hasNoFixedCategories =
+    categories.filter((c) => c.type === "Fixed").length === 0;
+  const showEmptyPageCta =
+    items.length === 0 &&
+    filters.categoryIds.length === 0 &&
+    filters.text.length === 0;
+
   return (
     <div className="flex flex-col gap-6 pb-20">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
@@ -265,10 +271,8 @@ export function FixedListView({
           description="Recurring bills, subscriptions, and rent. Mark them paid each cycle so the dashboard knows what's still owed."
           action={
             <Button
-              onClick={() => setCreating(true)}
-              disabled={
-                categories.filter((c) => c.type === "Fixed").length === 0
-              }
+              onClick={() => setFormState({ mode: "create" })}
+              disabled={hasNoFixedCategories}
             >
               <Plus className="h-4 w-4" aria-hidden /> New
             </Button>
@@ -277,25 +281,20 @@ export function FixedListView({
       </div>
 
       <div className="rise-in" style={{ animationDelay: "30ms" }}>
-        <AutoDebitBanner
-          pending={pendingAutoDebit}
+        <FixedHeroCard
+          vm={vm}
+          pendingAutoDebit={pendingAutoDebit}
+          autoDebitBusy={confirmAutoDebitMutation.isPending}
+          onConfirmAutoDebit={() =>
+            confirmAutoDebitMutation.mutate(pendingAutoDebit.map((f) => f.id))
+          }
+          onReviewAutoDebit={() => setAutoDebitReviewOpen(true)}
           currency={defaultCurrency}
           locale={defaultLocale}
         />
       </div>
 
-      <div className="rise-in" style={{ animationDelay: "60ms" }}>
-        <FixedAnchorBar
-          duePaise={summary.duePaise}
-          paidPaise={summary.paidPaise}
-          remainingPaise={summary.remainingPaise}
-          overdueCount={summary.overdueCount}
-          currency={defaultCurrency}
-          locale={defaultLocale}
-        />
-      </div>
-
-      <div className="rise-in" style={{ animationDelay: "120ms" }}>
+      <div className="rise-in" style={{ animationDelay: "90ms" }}>
         <FixedFilterPill
           filters={filters}
           onChange={setFilters}
@@ -303,13 +302,13 @@ export function FixedListView({
         />
       </div>
 
-      <div className="rise-in" style={{ animationDelay: "180ms" }}>
+      <div className="rise-in" style={{ animationDelay: "150ms" }}>
         <FixedList
           groups={groups}
           categories={categories}
           currency={defaultCurrency}
           locale={defaultLocale}
-          onEdit={(f) => setEditing(f)}
+          onEdit={(f) => setFormState({ mode: "edit", fixed: f })}
           onHistory={(f) => setHistory(f)}
           onMarkPaid={(f) => markPaidMutation.mutate(f.id)}
           onUnmarkPaid={(f) => unmarkPaidMutation.mutate(f.id)}
@@ -328,64 +327,27 @@ export function FixedListView({
         />
       </div>
 
-      <div
-        className="rise-in flex flex-col gap-3"
-        style={{ animationDelay: "240ms" }}
-      >
-        <CollapsibleSection
-          title="Annual outlay"
-          hidden={annualOutlay.totalAnnualPaise === 0}
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <p className="font-display text-2xl tabular-nums tracking-tight text-(--text)">
-              ≈{" "}
-              {formatCurrency(
-                annualOutlay.totalAnnualPaise,
-                defaultCurrency,
-                defaultLocale,
-              )}
-              <span className="ml-1 text-sm font-normal text-(--muted)">
-                / year
-              </span>
-            </p>
-            <p className="tabular-nums text-sm text-(--muted)">
-              ≈{" "}
-              {formatCurrency(
-                annualOutlay.monthlyEquivPaise,
-                defaultCurrency,
-                defaultLocale,
-              )}{" "}
-              / month
-            </p>
-          </div>
-          <p className="mt-1 text-[11px] text-(--muted)">
-            {annualOutlay.subscriptions}{" "}
-            {annualOutlay.subscriptions === 1
-              ? "subscription"
-              : "subscriptions"}
-            {" · "}
-            {annualOutlay.monthlyBills}{" "}
-            {annualOutlay.monthlyBills === 1 ? "monthly bill" : "monthly bills"}
-          </p>
-        </CollapsibleSection>
-      </div>
+      {showEmptyPageCta ? (
+        <div className="flex justify-center">
+          <Button
+            type="button"
+            onClick={() => setFormState({ mode: "create" })}
+            disabled={hasNoFixedCategories}
+          >
+            <Plus className="h-4 w-4" aria-hidden /> Add your first bill
+          </Button>
+        </div>
+      ) : null}
 
       <FixedForm
-        open={creating}
-        onOpenChange={setCreating}
-        categories={categories}
-        defaultCurrency={defaultCurrency}
-        defaultLocale={defaultLocale}
-      />
-      <FixedForm
-        open={Boolean(editing)}
+        open={formState !== null}
         onOpenChange={(open) => {
-          if (!open) setEditing(null);
+          if (!open) setFormState(null);
         }}
         categories={categories}
         defaultCurrency={defaultCurrency}
         defaultLocale={defaultLocale}
-        {...(editing ? { fixed: editing } : {})}
+        {...(formState?.mode === "edit" ? { fixed: formState.fixed } : {})}
       />
 
       <FixedHistorySheet
@@ -394,6 +356,14 @@ export function FixedListView({
           if (!open) setHistory(null);
         }}
         fixed={history}
+        currency={defaultCurrency}
+        locale={defaultLocale}
+      />
+
+      <AutoDebitReviewSheet
+        open={autoDebitReviewOpen}
+        onOpenChange={setAutoDebitReviewOpen}
+        pending={pendingAutoDebit}
         currency={defaultCurrency}
         locale={defaultLocale}
       />
