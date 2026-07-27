@@ -1,9 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, PiggyBank } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  PiggyBank,
+  Target,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -108,6 +115,13 @@ export function SavingsListView({
     });
   };
 
+  const goalCount = goals.length;
+  const totalTargetPaise = goals.reduce((s, g) => s + g.amountPaise, 0);
+  const goalsSavedPaise = goals.reduce(
+    (s, g) => s + (initialBalanceByGoal[g.id] ?? 0),
+    0,
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
@@ -157,6 +171,40 @@ export function SavingsListView({
           </p>
         </Card>
       </div>
+
+      <section
+        className="rise-in flex flex-col gap-3"
+        style={{ animationDelay: "90ms" }}
+      >
+        <SectionLabel>Goals</SectionLabel>
+        <Link
+          href="/savings/goals"
+          className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        >
+          <span
+            aria-hidden
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
+          >
+            <Target className="h-4 w-4 text-(--text)" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-(--text)">
+              {goalCount > 0
+                ? `${goalCount} ${goalCount === 1 ? "goal" : "goals"}`
+                : "Set savings goals"}
+            </p>
+            <p className="truncate text-xs text-(--muted)">
+              {goalCount > 0
+                ? `${formatCurrency(goalsSavedPaise, defaultCurrency, defaultLocale)} of ${formatCurrency(totalTargetPaise, defaultCurrency, defaultLocale)} saved`
+                : "Name what you're saving for and split sweeps by share"}
+            </p>
+          </div>
+          <ChevronRight
+            className="h-4 w-4 shrink-0 text-(--muted)"
+            aria-hidden
+          />
+        </Link>
+      </section>
 
       <section
         className="rise-in flex flex-col gap-3"
