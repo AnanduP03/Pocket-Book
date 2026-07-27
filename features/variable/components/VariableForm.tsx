@@ -183,6 +183,9 @@ export function VariableForm({
         return;
       }
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["variable-range-summary"],
+      });
       toast.success(editing ? "Expense updated" : "Expense logged");
       onOpenChange(false);
       form.reset();

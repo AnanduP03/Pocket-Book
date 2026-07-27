@@ -17,7 +17,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { VariableForm } from "./VariableForm";
 import { VariableList } from "./VariableList";
-import { VariableAnchorBar } from "./VariableAnchorBar";
+import { VariableRangeSummary } from "./VariableRangeSummary";
+import { VariableTimeChart } from "./VariableTimeChart";
 import { VariableFilterPill } from "./VariableFilterPill";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { TagReflection } from "./TagReflection";
@@ -31,16 +32,21 @@ import {
   bulkSetCategoryAction,
   deleteVariableAction,
   fetchVariable,
+  fetchVariableRangeSummary,
   type VariablePage,
 } from "../actions";
 import { formatCurrency } from "@/lib/format/money";
 import type { PlainCategory } from "@/db/repositories/categories";
-import type { PlainVariable } from "@/db/repositories/variable";
+import type {
+  PlainVariable,
+  VariableRangeSummary as VariableRangeSummaryData,
+} from "@/db/repositories/variable";
 
 const PAGE_SIZE = 20;
 
 type Props = {
   initial: VariablePage;
+  initialSummary: VariableRangeSummaryData;
   initialFilterStart: Date;
   initialFilterEnd: Date;
   categories: PlainCategory[];
@@ -50,6 +56,7 @@ type Props = {
 
 export function VariableListView({
   initial,
+  initialSummary,
   initialFilterStart,
   initialFilterEnd,
   categories,
@@ -120,6 +127,33 @@ export function VariableListView({
 
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
 
+  const isInitialFilterKey =
+    filters.start?.getTime() === initialFilterStart.getTime() &&
+    filters.end?.getTime() === initialFilterEnd.getTime() &&
+    filters.categoryIds.length === 0 &&
+    filters.text === "";
+
+  const { data: summary = initialSummary, isFetching: isSummaryFetching } =
+    useQuery<VariableRangeSummaryData>({
+      queryKey: [
+        "variable-range-summary",
+        {
+          start: filters.start?.toISOString() ?? null,
+          end: filters.end?.toISOString() ?? null,
+          categoryIds: filters.categoryIds,
+          text: filters.text,
+        },
+      ],
+      queryFn: () =>
+        fetchVariableRangeSummary({
+          start: filters.start?.toISOString() ?? null,
+          end: filters.end?.toISOString() ?? null,
+          categoryIds: filters.categoryIds,
+          text: filters.text,
+        }),
+      ...(isInitialFilterKey ? { initialData: initialSummary } : {}),
+    });
+
   // Precompute insights/rituals once so the wrapping collapsibles can
   // auto-hide when they'd render nothing. Both helpers are pure, so
   // useMemo is correctness-preserving (cheap on item-count changes).
@@ -132,6 +166,7 @@ export function VariableListView({
   const deleteWithUndo = (item: PlainVariable) => {
     // Optimistically remove from every cached page that contains this id.
     queryClient.cancelQueries({ queryKey: ["variable"] });
+    queryClient.cancelQueries({ queryKey: ["variable-range-summary"] });
     const snapshot = queryClient.getQueriesData<VariablePage>({
       queryKey: ["variable"],
     });
@@ -157,6 +192,9 @@ export function VariableListView({
         toast.error(res.error.message);
       }
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["variable-range-summary"],
+      });
       await queryClient.invalidateQueries({
         queryKey: ["dashboard", "charts"],
       });
@@ -236,6 +274,9 @@ export function VariableListView({
     exitSelectMode();
     setConfirmingBulkDelete(false);
     await queryClient.invalidateQueries({ queryKey: ["variable"] });
+    await queryClient.invalidateQueries({
+      queryKey: ["variable-range-summary"],
+    });
     await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   }
 
@@ -252,6 +293,9 @@ export function VariableListView({
     );
     exitSelectMode();
     await queryClient.invalidateQueries({ queryKey: ["variable"] });
+    await queryClient.invalidateQueries({
+      queryKey: ["variable-range-summary"],
+    });
     await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   }
 
@@ -271,12 +315,15 @@ export function VariableListView({
       </div>
 
       <div className="rise-in" style={{ animationDelay: "60ms" }}>
-        <VariableAnchorBar
-          monthTotalPaise={data.monthTotalPaise}
-          todayTotalPaise={data.todayTotalPaise}
-          todayCount={data.todayCount}
+        <VariableRangeSummary
+          totalPaise={summary.totalPaise}
+          count={summary.count}
+          rangeStart={summary.rangeStart}
+          rangeEnd={summary.rangeEnd}
+          previousPeriodTotalPaise={summary.previousPeriodTotalPaise}
           currency={defaultCurrency}
           locale={defaultLocale}
+          isFetching={isSummaryFetching}
         />
       </div>
 
@@ -288,9 +335,19 @@ export function VariableListView({
         />
       </div>
 
+      <div className="rise-in" style={{ animationDelay: "150ms" }}>
+        <VariableTimeChart
+          buckets={summary.buckets}
+          bucketUnit={summary.bucketUnit}
+          currency={defaultCurrency}
+          locale={defaultLocale}
+          isFetching={isSummaryFetching}
+        />
+      </div>
+
       <div
         className="rise-in flex items-center justify-between text-xs text-(--muted)"
-        style={{ animationDelay: "150ms" }}
+        style={{ animationDelay: "180ms" }}
       >
         <span>
           {data.total === 0
@@ -356,7 +413,7 @@ export function VariableListView({
         style={{ animationDelay: "260ms" }}
       >
         <CollapsibleSection
-          title="Patterns this month"
+          title="Patterns in this range"
           hidden={tagInsights.length === 0}
         >
           <TagReflection

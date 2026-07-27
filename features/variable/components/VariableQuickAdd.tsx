@@ -71,6 +71,9 @@ export function VariableQuickAdd({
       // and the dashboard so today's spend / heatmap pick up the new entry.
       await queryClient.invalidateQueries({ queryKey: ["variable"] });
       await queryClient.invalidateQueries({
+        queryKey: ["variable-range-summary"],
+      });
+      await queryClient.invalidateQueries({
         queryKey: ["dashboard", "charts"],
       });
     },

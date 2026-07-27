@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { variableInputSchema } from "./schema";
 import {
@@ -11,8 +10,9 @@ import {
   listVariable,
   listVariableWithCount,
   updateVariable,
-  variableSummary,
+  variableRangeSummary,
   type PlainVariable,
+  type VariableRangeSummary,
 } from "@/db/repositories/variable";
 import { getCategoryById, listCategories } from "@/db/repositories/categories";
 import { requireUser } from "@/lib/auth/server";
@@ -29,7 +29,9 @@ function fromUnknown(err: unknown): Fail {
   return { ok: false, error: { code: "UNKNOWN", message } };
 }
 
-function fromValidation(error: { issues: { path: PropertyKey[]; message: string }[] }): Fail {
+function fromValidation(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}): Fail {
   const first = error.issues[0];
   return {
     ok: false,
@@ -55,9 +57,6 @@ export type VariablePage = {
   total: number;
   page: number;
   pageSize: number;
-  monthTotalPaise: number;
-  todayTotalPaise: number;
-  todayCount: number;
 };
 
 const objectIdShape = z.string().regex(/^[0-9a-fA-F]{24}$/);
@@ -87,27 +86,16 @@ export async function fetchVariable(
   const start = safe.start ? new Date(safe.start) : undefined;
   const end = safe.end ? new Date(safe.end) : undefined;
 
-  const [{ items, total }, summary] = await Promise.all([
-    listVariableWithCount(user.id, {
-      ...(start ? { start } : {}),
-      ...(end ? { end } : {}),
-      ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
-      ...(safe.text ? { text: safe.text } : {}),
-      skip: (page - 1) * pageSize,
-      limit: pageSize,
-    }),
-    variableSummary(user.id),
-  ]);
+  const { items, total } = await listVariableWithCount(user.id, {
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+    ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
+    ...(safe.text ? { text: safe.text } : {}),
+    skip: (page - 1) * pageSize,
+    limit: pageSize,
+  });
 
-  return {
-    items,
-    total,
-    page,
-    pageSize,
-    monthTotalPaise: summary.monthTotalPaise,
-    todayTotalPaise: summary.todayTotalPaise,
-    todayCount: summary.todayCount,
-  };
+  return { items, total, page, pageSize };
 }
 
 export async function createVariableAction(
@@ -121,8 +109,6 @@ export async function createVariableAction(
       ...parsed.data,
       tags: parsed.data.tags ?? [],
     });
-    revalidatePath("/variable");
-    revalidatePath("/dashboard");
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -142,10 +128,11 @@ export async function updateVariableAction(
       tags: parsed.data.tags ?? [],
     });
     if (!updated) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Expense not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Expense not found" },
+      };
     }
-    revalidatePath("/variable");
-    revalidatePath("/dashboard");
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -159,10 +146,11 @@ export async function deleteVariableAction(
   try {
     const ok = await deleteVariable(user.id, id);
     if (!ok) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Expense not found" } };
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Expense not found" },
+      };
     }
-    revalidatePath("/variable");
-    revalidatePath("/dashboard");
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
@@ -176,8 +164,6 @@ export async function bulkDeleteVariableAction(
   if (ids.length === 0) return { ok: true, data: { deleted: 0 } };
   try {
     const deleted = await bulkDeleteVariable(user.id, ids);
-    revalidatePath("/variable");
-    revalidatePath("/dashboard");
     return { ok: true, data: { deleted } };
   } catch (err) {
     return fromUnknown(err);
@@ -201,8 +187,6 @@ export async function bulkSetCategoryAction(
       };
     }
     const updated = await bulkSetCategory(user.id, ids, categoryId);
-    revalidatePath("/variable");
-    revalidatePath("/dashboard");
     return { ok: true, data: { updated } };
   } catch (err) {
     return fromUnknown(err);
@@ -252,7 +236,9 @@ export async function exportTaxDeductibleCsvAction(
       listVariable(user.id, { start, end, limit: 50_000 }),
       listCategories(user.id),
     ]);
-    const categoryById = new Map(categories.map((c) => [c.id, c.name] as const));
+    const categoryById = new Map(
+      categories.map((c) => [c.id, c.name] as const),
+    );
     const filtered = items.filter(isTaxTagged);
 
     const lines = [
@@ -265,14 +251,7 @@ export async function exportTaxDeductibleCsvAction(
       const amount = (v.amountPaise / 100).toFixed(2);
       const category = categoryById.get(v.categoryId) ?? "Unknown";
       lines.push(
-        [
-          date,
-          amount,
-          v.currency,
-          category,
-          v.note ?? "",
-          v.tags.join("; "),
-        ]
+        [date, amount, v.currency, category, v.note ?? "", v.tags.join("; ")]
           .map(csvEscape)
           .join(","),
       );
@@ -289,4 +268,27 @@ export async function exportTaxDeductibleCsvAction(
   } catch (err) {
     return fromUnknown(err);
   }
+}
+
+/**
+ * Server action powering the `/variable` summary card + trend chart.
+ * Filter-scoped: page/pageSize on the input are ignored (this data
+ * doesn't change per-page). Same validation posture as `fetchVariable`
+ * — invalid input is swallowed to empty filters so a stale query key
+ * can't crash the render.
+ */
+export async function fetchVariableRangeSummary(
+  filters: VariableFiltersInput,
+): Promise<VariableRangeSummary> {
+  const user = await requireUser();
+  const parsed = variableFiltersSchema.safeParse(filters);
+  const safe = parsed.success ? parsed.data : {};
+  const start = safe.start ? new Date(safe.start) : undefined;
+  const end = safe.end ? new Date(safe.end) : undefined;
+  return variableRangeSummary(user.id, {
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+    ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
+    ...(safe.text ? { text: safe.text } : {}),
+  });
 }

@@ -1,5 +1,8 @@
 import { listCategories } from "@/db/repositories/categories";
-import { listVariableWithCount, variableSummary } from "@/db/repositories/variable";
+import {
+  listVariableWithCount,
+  variableRangeSummary,
+} from "@/db/repositories/variable";
 import { getSettings } from "@/db/repositories/settings";
 import { VariableListView } from "@/features/variable/components/VariableListView";
 import { requireUser } from "@/lib/auth/server";
@@ -24,7 +27,7 @@ export default async function VariablePage() {
       skip: 0,
     }),
     getSettings(user.id),
-    variableSummary(user.id, now),
+    variableRangeSummary(user.id, now),
   ]);
 
   return (

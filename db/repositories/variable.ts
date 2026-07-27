@@ -1,8 +1,15 @@
 import "server-only";
 import mongoose from "mongoose";
-import { VariableExpense, type VariableExpenseDoc } from "@/db/models/VariableExpense";
+import {
+  VariableExpense,
+  type VariableExpenseDoc,
+} from "@/db/models/VariableExpense";
 import { connectDb } from "@/db/client";
 import { endOfMonthUtc, startOfMonthUtc, utcMidnight } from "@/lib/format/date";
+import {
+  bucketBoundaries,
+  type BucketUnit,
+} from "@/features/variable/lib/bucket-boundaries";
 
 export type PlainVariable = {
   id: string;
@@ -60,7 +67,8 @@ function buildFilter(
     filter.date = range;
   }
   if (opts.categoryIds?.length) filter.categoryId = { $in: opts.categoryIds };
-  if (opts.text) filter.note = { $regex: escapeRegex(opts.text), $options: "i" };
+  if (opts.text)
+    filter.note = { $regex: escapeRegex(opts.text), $options: "i" };
   return filter;
 }
 
@@ -101,11 +109,16 @@ export async function getVariableById(
   id: string,
 ): Promise<PlainVariable | null> {
   await connectDb();
-  const doc = await VariableExpense.findOne({ _id: id, userId }).lean<Lean | null>().exec();
+  const doc = await VariableExpense.findOne({ _id: id, userId })
+    .lean<Lean | null>()
+    .exec();
   return doc ? toPlain(doc) : null;
 }
 
-export type NewVariableInput = Omit<PlainVariable, "id" | "createdAt" | "updatedAt">;
+export type NewVariableInput = Omit<
+  PlainVariable,
+  "id" | "createdAt" | "updatedAt"
+>;
 
 export async function createVariable(
   userId: string,
@@ -124,10 +137,14 @@ export async function updateVariable(
   patch: VariablePatch,
 ): Promise<PlainVariable | null> {
   await connectDb();
-  const doc = await VariableExpense.findOneAndUpdate({ _id: id, userId }, patch, {
-    returnDocument: "after",
-    runValidators: true,
-  })
+  const doc = await VariableExpense.findOneAndUpdate(
+    { _id: id, userId },
+    patch,
+    {
+      returnDocument: "after",
+      runValidators: true,
+    },
+  )
     .lean<Lean | null>()
     .exec();
   return doc ? toPlain(doc) : null;
@@ -225,5 +242,203 @@ export async function variableSummary(
     monthTotalPaise: r?.monthTotal ?? 0,
     todayTotalPaise: r?.todayTotal ?? 0,
     todayCount: r?.todayCount ?? 0,
+  };
+}
+
+export type VariableRangeBucket = {
+  start: Date;
+  paise: number;
+  count: number;
+};
+
+export type VariableRangeSummary = {
+  totalPaise: number;
+  count: number;
+  buckets: VariableRangeBucket[];
+  bucketUnit: BucketUnit;
+  previousPeriodTotalPaise: number | null;
+  rangeStart: Date | null;
+  rangeEnd: Date | null;
+};
+
+/**
+ * Aggregate the totals + time-bucketed spend + prior-period total for
+ * one filter. Powers the `/variable` summary card and trend chart.
+ *
+ * Behaviour:
+ *   - `start`/`end` unbounded ("All time") → first resolves the user's
+ *     earliest expense date; if the user has no expenses at all,
+ *     returns an empty summary; no prior-period total is meaningful.
+ *   - When both bounds are set → prior period is the same-length window
+ *     immediately before `start` (adjacent, non-overlapping).
+ *   - `text` and `categoryIds` filters narrow both current and prior
+ *     windows identically, so the delta compares like-for-like.
+ *   - Bucket boundaries are computed in JS to guarantee gap-filled bars
+ *     (Mongo's `$group` skips buckets with zero matching documents).
+ */
+export async function variableRangeSummary(
+  userId: string,
+  opts: ListVariableOptions = {},
+): Promise<VariableRangeSummary> {
+  await connectDb();
+
+  // Resolve effective range for the "All time" case.
+  let effectiveStart = opts.start ?? null;
+  let effectiveEnd = opts.end ?? null;
+  const isAllTime = effectiveStart === null && effectiveEnd === null;
+  const needsBoundResolution = effectiveStart === null || effectiveEnd === null;
+
+  if (needsBoundResolution) {
+    const [row] = await VariableExpense.aggregate<{ min: Date; max: Date }>([
+      { $match: { userId: new mongoose.Types.ObjectId(userId) } },
+      { $group: { _id: null, min: { $min: "$date" }, max: { $max: "$date" } } },
+    ]).exec();
+    if (!row) {
+      return {
+        totalPaise: 0,
+        count: 0,
+        buckets: [],
+        bucketUnit: "day",
+        previousPeriodTotalPaise: null,
+        rangeStart: null,
+        rangeEnd: null,
+      };
+    }
+    if (effectiveStart === null) effectiveStart = row.min;
+    if (effectiveEnd === null) effectiveEnd = row.max;
+  }
+
+  // Every downstream computation needs concrete dates.
+  const rangeStart = effectiveStart as Date;
+  const rangeEnd = effectiveEnd as Date;
+
+  const { unit, buckets: expectedBuckets } = bucketBoundaries(
+    rangeStart,
+    rangeEnd,
+  );
+
+  // Aggregations don't get the automatic string→ObjectId casting that
+  // .find() does — override userId + categoryId on the raw filter.
+  const categoryIdMatch = opts.categoryIds?.length
+    ? { $in: opts.categoryIds.map((id) => new mongoose.Types.ObjectId(id)) }
+    : null;
+
+  // Current-window filter uses buildFilter to inherit text + categoryIds handling.
+  const currentFilter = {
+    ...buildFilter(userId, {
+      ...opts,
+      start: rangeStart,
+      end: rangeEnd,
+    }),
+    userId: new mongoose.Types.ObjectId(userId),
+    ...(categoryIdMatch ? { categoryId: categoryIdMatch } : {}),
+  } as Record<string, unknown>;
+
+  // Prior window is only meaningful when the user actually bounded the filter.
+  // "All time" opts.start === null → no prior comparison.
+  const includePrior = !isAllTime && opts.start != null && opts.end != null;
+  let priorStart: Date | null = null;
+  let priorEnd: Date | null = null;
+  if (includePrior) {
+    const DAY_MS = 86_400_000;
+    const spanMs = rangeEnd.getTime() - rangeStart.getTime();
+    priorEnd = new Date(rangeStart.getTime() - DAY_MS);
+    priorStart = new Date(priorEnd.getTime() - spanMs);
+  }
+
+  const priorFilterPromise: Promise<{ total: number } | null> =
+    includePrior && priorStart && priorEnd
+      ? VariableExpense.aggregate<{ total: number }>([
+          {
+            $match: {
+              ...buildFilter(userId, {
+                ...opts,
+                start: priorStart,
+                end: priorEnd,
+              }),
+              userId: new mongoose.Types.ObjectId(userId),
+              ...(categoryIdMatch ? { categoryId: categoryIdMatch } : {}),
+            },
+          },
+          { $group: { _id: null, total: { $sum: "$amountPaise" } } },
+        ])
+          .exec()
+          .then((rows) => rows[0] ?? { total: 0 })
+      : Promise.resolve(null);
+
+  const currentPromise = VariableExpense.aggregate<{
+    _id: null | { totalsRow?: true; bucketStart?: Date };
+    total?: number;
+    count?: number;
+    paise?: number;
+    docCount?: number;
+  }>([
+    { $match: currentFilter },
+    {
+      $facet: {
+        totals: [
+          {
+            $group: {
+              _id: null,
+              total: { $sum: "$amountPaise" },
+              count: { $sum: 1 },
+            },
+          },
+        ],
+        buckets: [
+          {
+            $group: {
+              _id: {
+                $dateTrunc: {
+                  date: "$date",
+                  unit,
+                  timezone: "UTC",
+                  ...(unit === "week" ? { startOfWeek: "monday" } : {}),
+                },
+              },
+              paise: { $sum: "$amountPaise" },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ],
+      },
+    },
+  ]).exec();
+
+  const [currentRows, priorRow] = await Promise.all([
+    currentPromise,
+    priorFilterPromise,
+  ]);
+
+  // $facet returns exactly one document with two arrays.
+  const facet = (currentRows[0] ?? {}) as unknown as {
+    totals?: Array<{ total: number; count: number }>;
+    buckets?: Array<{ _id: Date; paise: number; count: number }>;
+  };
+  const totalPaise = facet.totals?.[0]?.total ?? 0;
+  const count = facet.totals?.[0]?.count ?? 0;
+
+  // Merge sparse Mongo buckets with the pre-computed expected boundaries.
+  const bucketByKey = new Map<number, { paise: number; count: number }>();
+  for (const b of facet.buckets ?? []) {
+    bucketByKey.set(new Date(b._id).getTime(), {
+      paise: b.paise,
+      count: b.count,
+    });
+  }
+  const buckets: VariableRangeBucket[] = expectedBuckets.map((start) => {
+    const hit = bucketByKey.get(start.getTime());
+    return { start, paise: hit?.paise ?? 0, count: hit?.count ?? 0 };
+  });
+
+  return {
+    totalPaise,
+    count,
+    buckets,
+    bucketUnit: unit,
+    previousPeriodTotalPaise: priorRow ? priorRow.total : null,
+    rangeStart,
+    rangeEnd,
   };
 }
