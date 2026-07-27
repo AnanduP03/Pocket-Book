@@ -36,14 +36,18 @@ export function Switch({
         aria-hidden
         className={cn(
           "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
-          checked ? "bg-(--accent)" : "bg-(--surface-2)",
+          checked
+            ? "bg-(--accent)"
+            : "bg-(--surface-2) ring-1 ring-inset ring-(--border)",
         )}
       >
         <span
           aria-hidden
           className={cn(
-            "inline-block h-3.5 w-3.5 rounded-full bg-(--surface) shadow-sm transition-transform",
-            checked ? "translate-x-[18px]" : "translate-x-0.5",
+            "inline-block h-3.5 w-3.5 rounded-full shadow-sm transition-transform",
+            checked
+              ? "translate-x-[18px] bg-(--surface)"
+              : "translate-x-0.5 bg-(--muted)",
           )}
         />
       </span>
