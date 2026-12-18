@@ -31,6 +31,7 @@ function payment(overrides: Partial<PlainPayment> = {}): PlainPayment {
     id: "p1",
     fixedExpenseId: "f1",
     paidDate: utc(2026, 7, 5),
+    cycleStart: null,
     amountPaise: 100_000,
     note: null,
     usedThisCycle: null,
@@ -70,43 +71,6 @@ describe("heroViewModel", () => {
     expect(vm.thisMonth.duePaise).toBe(0);
     expect(vm.thisMonth.nothingDue).toBe(true);
     expect(vm.thisMonth.allPaid).toBe(false);
-  });
-
-  it("computes annual outlay + composition for active items only", () => {
-    const items = [
-      fixed({ id: "a", intervalUnit: "month", intervalValue: 1, amountPaise: 100_000 }),
-      fixed({ id: "b", intervalUnit: "year", intervalValue: 1, amountPaise: 600_000 }),
-      fixed({ id: "c", isActive: false, amountPaise: 999_999 }),
-    ];
-    const vm = heroViewModel(items, [], now);
-    // 12 × 100_000 + 1 × 600_000 = 1_800_000
-    expect(vm.annual.totalPaise).toBe(1_800_000);
-    expect(vm.annual.monthlyEquivPaise).toBe(150_000);
-    expect(vm.annual.monthlyBills).toBe(1);
-    expect(vm.annual.subscriptions).toBe(1);
-  });
-
-  it("returns zero annual state when no active items exist", () => {
-    const vm = heroViewModel([], [], now);
-    expect(vm.annual.totalPaise).toBe(0);
-    expect(vm.annual.monthlyEquivPaise).toBe(0);
-    expect(vm.annual.monthlyBills).toBe(0);
-    expect(vm.annual.subscriptions).toBe(0);
-    expect(vm.annual.byCategory).toEqual([]);
-  });
-
-  it("splits annual spend by category, largest first, active items only", () => {
-    const items = [
-      fixed({ id: "a", categoryId: "rent", intervalUnit: "month", intervalValue: 1, amountPaise: 100_000 }),
-      fixed({ id: "b", categoryId: "media", intervalUnit: "year", intervalValue: 1, amountPaise: 600_000 }),
-      fixed({ id: "c", categoryId: "media", intervalUnit: "month", intervalValue: 1, amountPaise: 10_000 }),
-      fixed({ id: "d", categoryId: "gone", isActive: false, amountPaise: 999_999 }),
-    ];
-    const vm = heroViewModel(items, [], now);
-    expect(vm.annual.byCategory).toEqual([
-      { categoryId: "rent", paise: 1_200_000 }, // 12 × 100_000
-      { categoryId: "media", paise: 720_000 }, // 600_000 + 12 × 10_000
-    ]);
   });
 
   it("counts upcoming bills (future start dates) for active items", () => {

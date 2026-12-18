@@ -38,7 +38,8 @@ export function Switch({
           "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
           checked
             ? "bg-(--accent)"
-            : "bg-(--surface-2) ring-1 ring-inset ring-(--border)",
+            : // Off state: visible track outline (>=3:1) in both themes.
+              "bg-(--surface-2) ring-1 ring-inset ring-(--control-border)",
         )}
       >
         <span

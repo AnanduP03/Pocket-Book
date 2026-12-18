@@ -12,6 +12,9 @@ export interface RecoveryDoc {
    *  can reverse it. Null when not swept. */
   savingsEntryId: string | null;
   note: string | null;
+  /** Client-generated idempotency key; a retried submit with the same key
+   *  returns the original recovery instead of recording it twice. */
+  requestId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,11 +39,20 @@ const recoverySchema = new Schema<RecoveryDoc>(
     toSavings: { type: Boolean, default: false },
     savingsEntryId: { type: String, default: null },
     note: { type: String, default: null, maxlength: 280 },
+    requestId: { type: String, default: null, maxlength: 64 },
   },
   { timestamps: true, collection: "receivable_recoveries" },
 );
 
 recoverySchema.index({ userId: 1, receivableId: 1, recoveredDate: -1 });
+recoverySchema.index(
+  { userId: 1, requestId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { requestId: { $type: "string" } },
+    name: "uniq_user_request",
+  },
+);
 
 export const Recovery: Model<RecoveryDoc> =
   (models.Recovery as Model<RecoveryDoc> | undefined) ??

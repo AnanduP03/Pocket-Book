@@ -5,6 +5,9 @@ export interface UserDoc {
   email: string;
   passwordHash: string;
   name: string;
+  /** Bumped to revoke every issued session (password change, "sign out
+   *  everywhere"). Embedded in the JWT and compared on each server request. */
+  sessionVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,6 +24,7 @@ const userSchema = new Schema<UserDoc>(
     },
     passwordHash: { type: String, required: true },
     name: { type: String, required: true, trim: true, minlength: 1, maxlength: 80 },
+    sessionVersion: { type: Number, required: true, default: 0, min: 0 },
   },
   { timestamps: true, collection: "users" },
 );

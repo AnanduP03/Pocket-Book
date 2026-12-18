@@ -2,9 +2,8 @@ import {
   Palette,
   SlidersHorizontal,
   Zap,
-  Target,
+  Tags,
   Download,
-  Upload,
   KeyRound,
   Info,
 } from "lucide-react";
@@ -26,16 +25,14 @@ export default async function SettingsPage() {
   ]);
 
   const presetCount = settings.quickPresets.length;
-  const goalCount = settings.savingsGoals.length;
   const tokenCount = tokens.length;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Preferences"
           title="Settings"
-          description="Personalize Pocketbook, manage your data, and control developer access."
+          description="Make Pocketbook yours."
         />
       </div>
 
@@ -63,10 +60,9 @@ export default async function SettingsPage() {
             href="/settings/presets"
           />
           <SettingsRow
-            icon={<Target className="h-4 w-4" />}
-            label="Savings goals"
-            value={`${goalCount} active`}
-            href="/savings/goals"
+            icon={<Tags className="h-4 w-4" />}
+            label="Categories"
+            href="/categories"
           />
         </SettingsSection>
 
@@ -76,20 +72,6 @@ export default async function SettingsPage() {
             label="Export data"
             href="/settings/export"
           />
-          <SettingsRow
-            icon={<Upload className="h-4 w-4" />}
-            label="Import data"
-            value="Coming soon"
-          />
-        </SettingsSection>
-
-        <SettingsSection title="Developer">
-          <SettingsRow
-            icon={<KeyRound className="h-4 w-4" />}
-            label="API tokens"
-            value={`${tokenCount} ${tokenCount === 1 ? "token" : "tokens"}`}
-            href="/settings/developer"
-          />
         </SettingsSection>
 
         <SettingsSection title="About">
@@ -97,6 +79,15 @@ export default async function SettingsPage() {
             icon={<Info className="h-4 w-4" />}
             label="About"
             href="/settings/about"
+          />
+        </SettingsSection>
+
+        <SettingsSection title="Advanced">
+          <SettingsRow
+            icon={<KeyRound className="h-4 w-4" />}
+            label="API tokens"
+            value={`${tokenCount} ${tokenCount === 1 ? "token" : "tokens"}`}
+            href="/settings/developer"
           />
         </SettingsSection>
       </div>

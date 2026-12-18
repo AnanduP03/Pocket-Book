@@ -12,32 +12,16 @@ import {
   type PlainApiToken,
 } from "@/db/repositories/api-tokens";
 import { requireUser } from "@/lib/auth/server";
+import {
+  fail,
+  fromUnknown,
+  fromValidation,
+  isObjectId,
+  ok,
+  type ActionResult,
+} from "@/lib/action-result";
 
-type Ok<T> = { ok: true; data: T };
-type Fail = {
-  ok: false;
-  error: { code: string; message: string; field?: string | undefined };
-};
-export type ActionResult<T> = Ok<T> | Fail;
-
-function fromUnknown(err: unknown): Fail {
-  const message = err instanceof Error ? err.message : "Unexpected error";
-  return { ok: false, error: { code: "UNKNOWN", message } };
-}
-
-function fromValidation(error: {
-  issues: { path: PropertyKey[]; message: string }[];
-}): Fail {
-  const first = error.issues[0];
-  return {
-    ok: false,
-    error: {
-      code: "VALIDATION",
-      field: typeof first?.path[0] === "string" ? first.path[0] : undefined,
-      message: first?.message ?? "Invalid input",
-    },
-  };
-}
+export type { ActionResult };
 
 const DAY_MS = 86_400_000;
 
@@ -79,14 +63,7 @@ export async function createTokenAction(
     now,
   );
   if (expiresAt && expiresAt.getTime() <= now) {
-    return {
-      ok: false,
-      error: {
-        code: "VALIDATION",
-        field: "customDate",
-        message: "Expiry must be in the future",
-      },
-    };
+    return fail("VALIDATION", "Expiry must be in the future", "customDate");
   }
 
   try {
@@ -99,7 +76,7 @@ export async function createTokenAction(
       last4: generated.last4,
     });
     revalidatePath("/settings");
-    return { ok: true, data: { token, secret: generated.raw } };
+    return ok({ token, secret: generated.raw });
   } catch (err) {
     return fromUnknown(err);
   }
@@ -109,16 +86,12 @@ export async function deleteTokenAction(
   id: string,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  if (!isObjectId(id)) return fail("NOT_FOUND", "Token not found");
   try {
     const deleted = await deleteApiToken(user.id, id);
-    if (!deleted) {
-      return {
-        ok: false,
-        error: { code: "NOT_FOUND", message: "Token not found" },
-      };
-    }
+    if (!deleted) return fail("NOT_FOUND", "Token not found");
     revalidatePath("/settings");
-    return { ok: true, data: { id } };
+    return ok({ id });
   } catch (err) {
     return fromUnknown(err);
   }

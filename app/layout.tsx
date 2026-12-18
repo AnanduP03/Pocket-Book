@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
+import { ThemeColorSync } from "@/components/layout/ThemeColorSync";
 import "./globals.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -27,7 +29,7 @@ const fontMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Pocketbook — Finance Tracker",
   description:
-    "A calm, local-only finance tracker built around free cash and recurring commitments.",
+    "A calm personal finance tracker built around free cash and recurring commitments.",
   applicationName: "Pocketbook",
   appleWebApp: {
     capable: true,
@@ -67,18 +69,21 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
+  // Initial values follow the OS; ThemeColorSync rewrites them to match the
+  // in-app theme once next-themes resolves it.
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#faf7f5" },
     { media: "(prefers-color-scheme: dark)", color: "#16121c" },
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // Per-request CSP nonce minted in proxy.ts; next-themes needs it for its
+  // inline anti-flash script.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="en"
@@ -86,7 +91,10 @@ export default function RootLayout({
       className={`antialiased ${fontDisplay.variable} ${fontSans.variable} ${fontMono.variable}`}
     >
       <body>
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>
+          <ThemeColorSync />
+          {children}
+        </Providers>
         <ServiceWorkerRegister />
         <SpeedInsights />
       </body>

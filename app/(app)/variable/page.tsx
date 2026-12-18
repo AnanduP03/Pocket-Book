@@ -6,7 +6,11 @@ import {
 import { getSettings } from "@/db/repositories/settings";
 import { VariableListView } from "@/features/variable/components/VariableListView";
 import { requireUser } from "@/lib/auth/server";
-import { startOfMonthUtc, endOfMonthUtc } from "@/lib/format/date";
+import {
+  endOfMonthUtc,
+  startOfMonthUtc,
+  todayInTimeZone,
+} from "@/lib/format/date";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +18,14 @@ const PAGE_SIZE = 20;
 
 export default async function VariablePage() {
   const user = await requireUser();
-  const now = new Date();
-  const monthStart = startOfMonthUtc(now);
-  const monthEnd = endOfMonthUtc(now);
+  // getSettings is request-memoized and the app shell already awaits it, so
+  // this resolves immediately and lets the month follow the user's zone.
+  const settings = await getSettings(user.id);
+  const today = todayInTimeZone(settings.timeZone);
+  const monthStart = startOfMonthUtc(today);
+  const monthEnd = endOfMonthUtc(today);
 
-  const [categories, page, settings, summary] = await Promise.all([
+  const [categories, page, summary] = await Promise.all([
     listCategories(user.id),
     listVariableWithCount(user.id, {
       start: monthStart,
@@ -26,7 +33,6 @@ export default async function VariablePage() {
       limit: PAGE_SIZE,
       skip: 0,
     }),
-    getSettings(user.id),
     variableRangeSummary(user.id, { start: monthStart, end: monthEnd }),
   ]);
 
@@ -44,6 +50,7 @@ export default async function VariablePage() {
       categories={categories}
       defaultCurrency={settings.defaultCurrency}
       defaultLocale={settings.locale}
+      timeZone={settings.timeZone}
     />
   );
 }

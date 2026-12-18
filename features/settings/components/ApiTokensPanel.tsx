@@ -257,7 +257,7 @@ export function ApiTokensPanel({
                       </Badge>
                     ))}
                   </div>
-                  <p className="text-[11px] text-(--muted)">
+                  <p className="text-caption text-(--muted)">
                     Created {fmtDate(t.createdAt)} · Last used{" "}
                     {t.lastUsedAt ? fmtDate(t.lastUsedAt) : "never"} ·{" "}
                     {t.expiresAt
@@ -291,7 +291,7 @@ export function ApiTokensPanel({
               </div>
 
               {openDocsId === t.id ? (
-                <pre className="mt-3 overflow-x-auto rounded-[var(--radius-input)] border border-(--border) bg-(--bg) p-3 font-mono text-[11px] leading-relaxed text-(--text)">
+                <pre className="mt-3 overflow-x-auto rounded-[var(--radius-input)] border border-(--border) bg-(--bg) p-3 font-mono text-caption leading-relaxed text-(--text)">
                   {docLines(t, baseUrl)}
                 </pre>
               ) : null}

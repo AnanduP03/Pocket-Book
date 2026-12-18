@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor, qk } from "@/lib/query-keys";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import {
@@ -38,7 +39,7 @@ export function FixedHistorySheet({
   const fixedId = fixed?.id;
 
   const { data = [], isLoading } = useQuery<PlainPayment[]>({
-    queryKey: ["payments", fixedId],
+    queryKey: qk.fixed.history(fixedId ?? ""),
     queryFn: () => (fixedId ? listPaymentsAction(fixedId) : Promise.resolve([])),
     enabled: Boolean(open && fixedId),
   });
@@ -52,8 +53,7 @@ export function FixedHistorySheet({
         return;
       }
       toast.success("Payment removed");
-      await queryClient.invalidateQueries({ queryKey: ["payments", fixedId] });
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
+      await invalidateFor(queryClient, "fixed");
     },
   });
 

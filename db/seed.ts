@@ -1,3 +1,4 @@
+import { syncAllIndexes } from "@/db/indexes";
 import { connectDb, disconnectDb } from "@/db/client";
 import { Category, type CategoryType } from "@/db/models/Category";
 import { Settings } from "@/db/models/Settings";
@@ -53,8 +54,7 @@ async function seed(): Promise<void> {
   const userId = user._id.toString();
   console.log(`Seeding under user ${email} (${userId})`);
 
-  await Category.syncIndexes();
-  await Settings.syncIndexes();
+  await syncAllIndexes();
   console.log("Indexes synced");
 
   let inserted = 0;

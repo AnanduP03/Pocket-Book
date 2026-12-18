@@ -1,3 +1,29 @@
+# Pocketbook
+
+> **Redesign (Dec 2026):** navigation is now four tabs around a centre **Add** button: **Home** (`/dashboard`), **Bills** (`/fixed`), **Spending** (`/variable`) and **Money** (`/money`, which links to income, savings and receivables). Settings and Categories live behind the profile button. Home is a single free-cash hero plus an action inbox, a "Where it went" glance and a savings line; trends, category breakdown and the heatmap moved to `/dashboard/insights`. Screen descriptions below that mention the old dashboard cards (Remaining, Burn rate, Income allocation, Soft caps, Deferral experiment, Usage prompts, first-run tour), the annual summary, tag reflection, rituals and the tax export card are out of date: those were removed.
+
+
+INR-first personal finance PWA built around **Free Cash = Income − Fixed − Variable**.
+
+## Getting started
+
+```bash
+pnpm install
+cp .env.local.example .env.local   # then fill in MONGODB_URI and AUTH_SECRET
+pnpm dev                            # http://localhost:3000
+```
+
+- MongoDB must be a **replica set** (Atlas works; local needs `mongod --replSet rs0`), because payment writes use transactions.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` all run in CI (`.github/workflows/ci.yml`).
+- `pnpm db:seed` seeds demo data into the database named in `.env.local`. It writes to that database, so don't point it at real data.
+- The offline shell lives in `public/sw.js` (production only). Bump `VERSION` there to invalidate caches.
+- Login, sign-up and the `/api/v1` REST API are rate limited via the `rate_limits` collection (`lib/rate-limit.ts`).
+- A code knowledge graph is built with [graphify](https://pypi.org/project/graphifyy/): `graphify update .` refreshes `graphify-out/` (AST only, no API cost).
+
+---
+
+# App audit (reference)
+
 Pocketbook — Complete App Audit (Mobile UI Focus)
 
   0. What the app is, in one paragraph

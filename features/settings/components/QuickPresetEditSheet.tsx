@@ -23,7 +23,8 @@ import { PlainCategory } from "@/db/repositories/categories";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { Check, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useMediaQuery } from "@/lib/hooks/use-local-storage";
 
 export type PresetDraft = {
   id: string;
@@ -61,27 +62,24 @@ export function QuickPresetEditSheet({
   onDelete,
 }: Props) {
   const isEditing = preset != null;
-  const [isDesktop, setIsDesktop] = useState(false);
+  const isDesktop = useMediaQuery("(min-width:1024px)");
 
   const [label, setLabel] = useState("");
   const [amountPaise, setAmountPaise] = useState(0);
   const [categoryId, setCategoryId] = useState("");
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(min-width:1024px)");
-    setIsDesktop(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    setLabel(preset?.label ?? "");
-    setAmountPaise(preset?.amountPaise ?? 0);
-    setCategoryId(preset?.categoryId ?? variableCategories[0]?.id ?? "");
-  }, [open, preset, variableCategories]);
+  // Re-seed the form each time the sheet opens (or targets another preset).
+  // Adjusting state during render avoids an effect + extra paint.
+  const seedKey = open ? (preset?.id ?? "new") : null;
+  const [seededFor, setSeededFor] = useState<string | null>(null);
+  if (seedKey !== seededFor) {
+    setSeededFor(seedKey);
+    if (seedKey !== null) {
+      setLabel(preset?.label ?? "");
+      setAmountPaise(preset?.amountPaise ?? 0);
+      setCategoryId(preset?.categoryId ?? variableCategories[0]?.id ?? "");
+    }
+  }
 
   const trimmedLabel = label.trim();
   const canSave =

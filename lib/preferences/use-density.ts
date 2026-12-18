@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useLocalStorageRaw, writeLocal } from "@/lib/hooks/use-local-storage";
 
 const KEY = "pocketbook:density";
 const ROOT_CLASS = "density-compact";
@@ -20,32 +21,18 @@ export function useDensity(): {
   density: Density;
   setDensity: (next: Density) => void;
 } {
-  const [density, setDensityState] = useState<Density>("cozy");
+  const density: Density =
+    useLocalStorageRaw(KEY) === "compact" ? "compact" : "cozy";
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(KEY);
-      if (raw === "compact") setDensityState("compact");
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    if (density === "compact") root.classList.add(ROOT_CLASS);
-    else root.classList.remove(ROOT_CLASS);
+    document.documentElement.classList.toggle(
+      ROOT_CLASS,
+      density === "compact",
+    );
   }, [density]);
 
   const setDensity = useCallback((next: Density) => {
-    setDensityState(next);
-    try {
-      window.localStorage.setItem(KEY, next);
-    } catch {
-      /* ignore */
-    }
+    writeLocal(KEY, next);
   }, []);
 
   return { density, setDensity };

@@ -30,6 +30,12 @@ export const recoveryInputSchema = z.object({
   /** Target named savings goal when sweeping; null = unallocated. */
   savingsGoalId: z.string().nullable().optional(),
   note: z.string().trim().max(280).nullable(),
+  /** Optional client idempotency key (e.g. crypto.randomUUID() per submit). */
+  requestId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/, "Invalid request id")
+    .nullable()
+    .optional(),
 });
 
 export type RecoveryInput = z.infer<typeof recoveryInputSchema>;

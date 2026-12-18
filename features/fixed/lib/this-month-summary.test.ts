@@ -32,6 +32,7 @@ function payment(overrides: Partial<PlainPayment> = {}): PlainPayment {
     id: overrides.id ?? "p1",
     fixedExpenseId: overrides.fixedExpenseId ?? "f1",
     paidDate: utc(2026, 6, 5),
+    cycleStart: null,
     amountPaise: 1000,
     note: null,
     usedThisCycle: null,

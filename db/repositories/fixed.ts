@@ -94,7 +94,7 @@ export async function createFixed(
     lastPaidDate: input.lastPaidDate ?? null,
     skippedCycles: input.skippedCycles ?? [],
   });
-  return toPlain(created.toObject() as unknown as Lean);
+  return toPlain(created.toObject<Lean>());
 }
 
 export type FixedPatch = Partial<Omit<NewFixedInput, "lastPaidDate">> & {

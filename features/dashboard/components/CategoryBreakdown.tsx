@@ -17,9 +17,11 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InlineError } from "@/components/ui/inline-error";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/format/money";
-import { useDashboardCharts } from "../hooks/useDashboardCharts";
+import { useDashboardBreakdowns } from "../hooks/useDashboardCharts";
 import type { CategoryWithTrend } from "../queries";
 
 type Props = {
@@ -28,6 +30,11 @@ type Props = {
 };
 
 type Tab = "Variable" | "Fixed";
+
+const TAB_OPTIONS = [
+  { value: "Variable", label: "Variable" },
+  { value: "Fixed", label: "Fixed" },
+] as const satisfies readonly { value: Tab; label: string }[];
 
 type DonutTooltipProps = {
   active?: boolean;
@@ -43,7 +50,7 @@ function DonutTooltip({ active, payload, currency, locale }: DonutTooltipProps) 
   return (
     <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-2.5 py-1.5 shadow-(--shadow-sheet)">
       <p className="text-xs font-medium text-(--text)">{point.name}</p>
-      <p className="text-xs tabular-nums text-(--muted)">
+      <p className="text-xs pb-num text-(--muted)">
         {formatCurrency(point.paise, currency, locale)}
       </p>
     </div>
@@ -64,7 +71,7 @@ function TrendBadge({
   if (deltaPct == null) {
     return (
       <span
-        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-[10px] font-medium text-(--muted)"
+        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-caption font-medium text-(--muted)"
         title="No comparable history yet"
       >
         New
@@ -74,7 +81,7 @@ function TrendBadge({
   if (Math.abs(deltaPct) < 0.5) {
     return (
       <span
-        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-[10px] font-medium text-(--muted)"
+        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-caption font-medium text-(--muted)"
         title="Right at your trailing average"
       >
         On par
@@ -88,7 +95,7 @@ function TrendBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums text-(--text)",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-medium pb-num text-(--text)",
         tone,
       )}
       title={`${sign}${Math.abs(deltaPct).toFixed(1)}% vs trailing average`}
@@ -101,7 +108,13 @@ function TrendBadge({
 }
 
 export function CategoryBreakdown({ currency, locale }: Props) {
-  const { data: charts, isLoading } = useDashboardCharts();
+  const {
+    data: charts,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useDashboardBreakdowns();
   const monthlyBreakdowns = charts?.monthlyBreakdowns ?? [];
 
   const [tab, setTab] = useState<Tab>("Variable");
@@ -111,11 +124,8 @@ export function CategoryBreakdown({ currency, locale }: Props) {
   const safeIndex = Math.max(0, lastIndex - monthOffset);
   const breakdown = monthlyBreakdowns[safeIndex];
 
-  const data = breakdown
-    ? tab === "Variable"
-      ? breakdown.variable
-      : breakdown.fixed
-    : [];
+  const rows = breakdown?.[tab === "Variable" ? "variable" : "fixed"];
+  const data = useMemo(() => rows ?? [], [rows]);
   const total = useMemo(() => data.reduce((s, c) => s + c.paise, 0), [data]);
   const isCurrentMonth = monthOffset === 0;
   const trailingCount = breakdown?.trailingCount ?? 0;
@@ -127,6 +137,27 @@ export function CategoryBreakdown({ currency, locale }: Props) {
   if (isLoading && monthlyBreakdowns.length === 0) {
     return <Skeleton className="h-[420px] w-full" />;
   }
+  if (isError && monthlyBreakdowns.length === 0) {
+    return (
+      <InlineError
+        message="Couldn’t load your category breakdown."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  }
+
+  const summary =
+    data.length === 0
+      ? ""
+      : `${tab} spending for ${monthLabel}, total ${formatCurrency(total, currency, locale)}: ` +
+        data
+          .map(
+            (c) =>
+              `${c.name} ${formatCurrency(c.paise, currency, locale)} (${total > 0 ? Math.round((c.paise / total) * 100) : 0}%)`,
+          )
+          .join(", ") +
+        ".";
 
   return (
     <Card className="flex flex-col gap-4">
@@ -141,32 +172,13 @@ export function CategoryBreakdown({ currency, locale }: Props) {
               : "Add more history to see trends"}
           </CardDescription>
         </div>
-        <div
-          role="radiogroup"
-          aria-label="Breakdown filter"
-          className="flex gap-0.5 rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2) p-0.5"
-        >
-          {(["Variable", "Fixed"] as Tab[]).map((t) => {
-            const active = tab === t;
-            return (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setTab(t)}
-                className={cn(
-                  "rounded-[var(--radius-input)] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  active
-                    ? "bg-(--surface) text-(--text) shadow-sm"
-                    : "text-(--muted) hover:text-(--text)",
-                )}
-              >
-                {t}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          ariaLabel="Breakdown filter"
+          size="sm"
+          options={TAB_OPTIONS}
+          value={tab}
+          onChange={setTab}
+        />
       </CardHeader>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +192,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
         >
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </Button>
-        <span className="min-w-[110px] text-center text-sm font-medium tabular-nums text-(--text)">
+        <span className="min-w-[110px] text-center text-sm font-medium pb-num text-(--text)">
           {monthLabel}
         </span>
         <Button
@@ -197,7 +209,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
           <span className="text-xs uppercase tracking-wide text-(--muted)">
             Total
           </span>
-          <span className="tabular-nums text-base font-semibold text-(--text)">
+          <span className="pb-num text-base font-semibold text-(--text)">
             {formatCurrency(total, currency, locale)}
           </span>
           {!isCurrentMonth ? (
@@ -221,7 +233,10 @@ export function CategoryBreakdown({ currency, locale }: Props) {
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-[1fr_2fr] md:items-center">
-          <div className="relative mx-auto aspect-square w-full max-w-[280px] shrink-0 md:max-w-[220px]">
+          <p className="sr-only">{summary}</p>
+          <div
+            aria-hidden
+            className="relative mx-auto aspect-square w-full max-w-[280px] shrink-0 md:max-w-[220px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -263,7 +278,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
                       <p className="truncate text-sm text-(--text)">{c.name}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <p className="tabular-nums text-sm font-medium text-(--text)">
+                      <p className="pb-num text-sm font-medium text-(--text)">
                         {formatCurrency(c.paise, currency, locale)}
                       </p>
                       {trailingCount > 0 ? (
@@ -277,14 +292,14 @@ export function CategoryBreakdown({ currency, locale }: Props) {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-(--surface-2)">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-(--surface-2)">
                       <div
                         className="h-full rounded-full"
                         style={{ width: `${share}%`, background: c.color }}
                         aria-hidden
                       />
                     </div>
-                    <span className="shrink-0 tabular-nums text-[11px] text-(--muted)">
+                    <span className="shrink-0 pb-num text-caption text-(--muted)">
                       {share.toFixed(0)}%
                       {trailingCount > 0
                         ? ` · avg ${formatCurrency(c.avgPaise, currency, locale)}`

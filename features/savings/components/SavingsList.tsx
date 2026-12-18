@@ -72,8 +72,8 @@ export function SavingsList({
               <Icon
                 className={
                   credit
-                    ? "h-4 w-4 text-(--success)"
-                    : "h-4 w-4 text-(--warning)"
+                    ? "h-4 w-4 text-(--success-fg)"
+                    : "h-4 w-4 text-(--warning-fg)"
                 }
                 strokeWidth={2.25}
               />
@@ -95,8 +95,8 @@ export function SavingsList({
             <p
               className={
                 credit
-                  ? "shrink-0 tabular-nums text-sm font-semibold text-(--success)"
-                  : "shrink-0 tabular-nums text-sm font-semibold text-(--warning)"
+                  ? "shrink-0 tabular-nums text-sm font-semibold text-(--success-fg)"
+                  : "shrink-0 tabular-nums text-sm font-semibold text-(--warning-fg)"
               }
             >
               {credit ? "+" : "−"}

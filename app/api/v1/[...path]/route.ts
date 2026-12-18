@@ -1,3 +1,6 @@
+import { withPublicApi } from "@/lib/api/handler";
+import { apiError } from "@/lib/api/response";
+
 /**
  * Catch-all for unmatched `/api/v1/*` paths. Without this, a typo'd endpoint
  * (e.g. /api/v1/variables) falls through to the app's HTML 404 page, which is
@@ -6,18 +9,17 @@
  * here — and they get JSON, consistent with the rest of the API.
  */
 
-function notFound(): Response {
-  return Response.json(
-    {
-      ok: false,
-      error: { code: "NOT_FOUND", message: "Unknown API endpoint" },
-    },
-    { status: 404 },
-  );
-}
+const notFound = withPublicApi(() =>
+  apiError(
+    "NOT_FOUND",
+    "Unknown API endpoint. See /api/v1/openapi.json for the API surface.",
+  ),
+);
 
-export const GET = notFound;
-export const POST = notFound;
-export const PUT = notFound;
-export const PATCH = notFound;
-export const DELETE = notFound;
+export {
+  notFound as GET,
+  notFound as POST,
+  notFound as PUT,
+  notFound as PATCH,
+  notFound as DELETE,
+};

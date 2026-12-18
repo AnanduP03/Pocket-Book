@@ -15,14 +15,13 @@ import {
 import { getSettings } from "@/db/repositories/settings";
 import { requireUser } from "@/lib/auth/server";
 import { fromDateInputValue } from "@/lib/format/date";
+import { rowsToCsv } from "@/lib/api/csv";
+import { fail, type ActionResult } from "@/lib/action-result";
 
-type Ok<T> = { ok: true; data: T };
-type Fail = { ok: false; error: { code: string; message: string } };
-type ActionResult<T> = Ok<T> | Fail;
-
-function fromUnknown(err: unknown): Fail {
-  const message = err instanceof Error ? err.message : "Export failed";
-  return { ok: false, error: { code: "EXPORT_FAILED", message } };
+/** Never echo raw driver/Mongo messages to the client; log them instead. */
+function fromUnknown(err: unknown) {
+  console.error("[export] failed", err);
+  return fail("EXPORT_FAILED", "Export failed. Please try again.");
 }
 
 export type ExportDomain =
@@ -139,24 +138,6 @@ function rangeSuffix(range?: ExportRange): string {
     return `${start}_${end}`;
   }
   return new Date().toISOString().slice(0, 10);
-}
-
-function csvCell(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toISOString();
-  const s = String(value);
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
-
-function rowsToCsv(rows: Record<string, unknown>[], columns: string[]): string {
-  const header = columns.map(csvCell).join(",");
-  const body = rows
-    .map((r) => columns.map((c) => csvCell(r[c])).join(","))
-    .join("\n");
-  return rows.length === 0 ? header + "\n" : header + "\n" + body + "\n";
 }
 
 const COLUMNS: Record<ExportDomain, string[]> = {

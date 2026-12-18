@@ -5,11 +5,50 @@ import {
   type VariableExpenseDoc,
 } from "@/db/models/VariableExpense";
 import { connectDb } from "@/db/client";
-import { endOfMonthUtc, startOfMonthUtc, utcMidnight } from "@/lib/format/date";
+import {
+  DEFAULT_TIME_ZONE,
+  addUtcDays,
+  exclusiveEndOfDay,
+  startOfMonthUtc,
+  startOfNextMonthUtc,
+  todayInTimeZone,
+} from "@/lib/format/date";
+import { isObjectId } from "@/lib/action-result";
 import {
   bucketBoundaries,
   type BucketUnit,
 } from "@/features/variable/lib/bucket-boundaries";
+import {
+  encodeVariableCursor,
+  type VariableCursor,
+} from "@/features/variable/lib/cursor";
+import { MAX_BULK_IDS } from "@/features/variable/schema";
+
+
+/**
+ * Coerce a caller-supplied id to an ObjectId, or null when it isn't a
+ * 24-hex string. Keeps operator objects (`{ $ne: … }`) and other junk
+ * from ever reaching a query filter.
+ */
+function toObjectId(id: unknown): mongoose.Types.ObjectId | null {
+  return isObjectId(id) ? new mongoose.Types.ObjectId(id) : null;
+}
+
+function userObjectId(userId: string): mongoose.Types.ObjectId {
+  const oid = toObjectId(String(userId));
+  if (!oid) throw new Error("Invalid user id");
+  return oid;
+}
+
+function cleanIds(ids: unknown): mongoose.Types.ObjectId[] {
+  if (!Array.isArray(ids)) return [];
+  const out: mongoose.Types.ObjectId[] = [];
+  for (const id of ids.slice(0, MAX_BULK_IDS)) {
+    const oid = toObjectId(id);
+    if (oid) out.push(oid);
+  }
+  return out;
+}
 
 export type PlainVariable = {
   id: string;
@@ -43,33 +82,74 @@ function toPlain(d: Lean): PlainVariable {
 }
 
 export type ListVariableOptions = {
+  /** Inclusive lower bound (`$gte`). */
   start?: Date;
+  /**
+   * Inclusive calendar-day upper bound. Internally converted to the
+   * half-open `$lt` next-UTC-midnight, so passing `endOfMonthUtc(...)` or a
+   * 23:59:59.999 end-of-day instant both cover the whole last day.
+   */
   end?: Date;
+  /** Exclusive upper bound (`$lt`); wins over `end` when both are set. */
+  endExclusive?: Date | undefined;
   categoryIds?: string[];
   text?: string;
   limit?: number;
   skip?: number;
+  /** Keyset cursor: only rows strictly older than (date, _id). */
+  before?: VariableCursor | undefined;
 };
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isValidDate(d: unknown): d is Date {
+  return d instanceof Date && !Number.isNaN(d.getTime());
+}
+
+/**
+ * Builds the find/aggregate filter. Every value is coerced to a concrete
+ * type (ObjectId / Date / escaped regex) so no caller-supplied object can
+ * smuggle a query operator in. Ranges are half-open: `[start, endExclusive)`.
+ */
 function buildFilter(
   userId: string,
   opts: ListVariableOptions,
 ): Record<string, unknown> {
-  const filter: Record<string, unknown> = { userId };
-  if (opts.start || opts.end) {
+  const filter: Record<string, unknown> = { userId: userObjectId(userId) };
+  const upper = isValidDate(opts.endExclusive)
+    ? opts.endExclusive
+    : isValidDate(opts.end)
+      ? exclusiveEndOfDay(opts.end)
+      : null;
+  if (isValidDate(opts.start) || upper) {
     const range: Record<string, Date> = {};
-    if (opts.start) range.$gte = opts.start;
-    if (opts.end) range.$lte = opts.end;
+    if (isValidDate(opts.start)) range.$gte = opts.start;
+    if (upper) range.$lt = upper;
     filter.date = range;
   }
-  if (opts.categoryIds?.length) filter.categoryId = { $in: opts.categoryIds };
-  if (opts.text)
-    filter.note = { $regex: escapeRegex(opts.text), $options: "i" };
+  if (opts.categoryIds?.length) {
+    filter.categoryId = { $in: cleanIds(opts.categoryIds) };
+  }
+  if (typeof opts.text === "string" && opts.text.length > 0) {
+    filter.note = { $regex: escapeRegex(opts.text.slice(0, 200)), $options: "i" };
+  }
+  if (opts.before && isValidDate(opts.before.date)) {
+    const beforeId = toObjectId(opts.before.id);
+    if (beforeId) {
+      filter.$or = [
+        { date: { $lt: opts.before.date } },
+        { date: opts.before.date, _id: { $lt: beforeId } },
+      ];
+    }
+  }
   return filter;
+}
+
+function cursorAfter(items: PlainVariable[]): string | null {
+  const last = items[items.length - 1];
+  return last ? encodeVariableCursor({ date: last.date, id: last.id }) : null;
 }
 
 export async function listVariable(
@@ -86,30 +166,138 @@ export async function listVariable(
   return docs.map(toPlain);
 }
 
+/**
+ * One page plus the total match count. `total` ignores `before` (it counts
+ * the whole filter) so "x of N" UIs stay stable while keyset-paging.
+ * `nextCursor` is the keyset cursor for the following page, or null when
+ * this page is the last one.
+ */
 export async function listVariableWithCount(
   userId: string,
   opts: ListVariableOptions = {},
-): Promise<{ items: PlainVariable[]; total: number }> {
+): Promise<{
+  items: PlainVariable[];
+  total: number;
+  nextCursor: string | null;
+}> {
   await connectDb();
+  const limit = Math.max(1, opts.limit ?? 20);
   const filter = buildFilter(userId, opts);
+  const countFilter = buildFilter(userId, { ...opts, before: undefined });
   const [docs, total] = await Promise.all([
     VariableExpense.find(filter)
       .sort({ date: -1, _id: -1 })
-      .skip(opts.skip ?? 0)
-      .limit(opts.limit ?? 20)
+      .skip(opts.before ? 0 : (opts.skip ?? 0))
+      .limit(limit + 1)
       .lean<Lean[]>()
       .exec(),
-    VariableExpense.countDocuments(filter).exec(),
+    VariableExpense.countDocuments(countFilter).exec(),
   ]);
-  return { items: docs.map(toPlain), total };
+  const hasMore = docs.length > limit;
+  const items = docs.slice(0, limit).map(toPlain);
+  return { items, total, nextCursor: hasMore ? cursorAfter(items) : null };
+}
+
+/**
+ * Keyset page without a count (cheap, for the REST API / infinite lists).
+ * Pass the previous response's `nextCursor` (decoded) as `before`.
+ */
+export async function listVariablePage(
+  userId: string,
+  opts: ListVariableOptions = {},
+): Promise<{ items: PlainVariable[]; nextCursor: string | null }> {
+  await connectDb();
+  const limit = Math.max(1, Math.min(opts.limit ?? 50, 500));
+  const docs = await VariableExpense.find(buildFilter(userId, opts))
+    .sort({ date: -1, _id: -1 })
+    .skip(opts.before ? 0 : (opts.skip ?? 0))
+    .limit(limit + 1)
+    .lean<Lean[]>()
+    .exec();
+  const hasMore = docs.length > limit;
+  const items = docs.slice(0, limit).map(toPlain);
+  return { items, nextCursor: hasMore ? cursorAfter(items) : null };
+}
+
+export type VariableMonthCategoryTotal = {
+  year: number;
+  /** 0-based month, matching Date#getUTCMonth. */
+  month: number;
+  categoryId: string;
+  totalPaise: number;
+};
+
+/**
+ * Per (month, category) variable spend for the calendar days [start, end]
+ * (queried half-open: `[start, nextUtcMidnight(end))`). One indexed
+ * `$group` replaces loading every expense row just to sum it in JS.
+ * `$year` / `$month` evaluate in UTC, matching the app's UTC-midnight dates.
+ */
+export async function variableTotalsByMonthCategory(
+  userId: string,
+  start: Date,
+  end: Date,
+): Promise<VariableMonthCategoryTotal[]> {
+  await connectDb();
+  const rows = await VariableExpense.aggregate<{
+    _id: { y: number; m: number; c: { toString(): string } };
+    total: number;
+  }>([
+    {
+      $match: {
+        userId: userObjectId(userId),
+        date: { $gte: start, $lt: exclusiveEndOfDay(end) },
+      },
+    },
+    {
+      $group: {
+        _id: { y: { $year: "$date" }, m: { $month: "$date" }, c: "$categoryId" },
+        total: { $sum: "$amountPaise" },
+      },
+    },
+  ]).exec();
+  return rows.map((r) => ({
+    year: r._id.y,
+    month: r._id.m - 1,
+    categoryId: r._id.c.toString(),
+    totalPaise: r.total,
+  }));
+}
+
+/**
+ * Total variable spend for the calendar days [start, end] (half-open
+ * internally, so an end-of-day instant or a UTC-midnight `end` both cover
+ * the whole last day).
+ */
+export async function sumVariableInRange(
+  userId: string,
+  start: Date,
+  end: Date,
+): Promise<number> {
+  await connectDb();
+  const [row] = await VariableExpense.aggregate<{ total: number }>([
+    {
+      $match: {
+        userId: userObjectId(userId),
+        date: { $gte: start, $lt: exclusiveEndOfDay(end) },
+      },
+    },
+    { $group: { _id: null, total: { $sum: "$amountPaise" } } },
+  ]).exec();
+  return row?.total ?? 0;
 }
 
 export async function getVariableById(
   userId: string,
   id: string,
 ): Promise<PlainVariable | null> {
+  const oid = toObjectId(id);
+  if (!oid) return null;
   await connectDb();
-  const doc = await VariableExpense.findOne({ _id: id, userId })
+  const doc = await VariableExpense.findOne({
+    _id: oid,
+    userId: userObjectId(userId),
+  })
     .lean<Lean | null>()
     .exec();
   return doc ? toPlain(doc) : null;
@@ -118,28 +306,100 @@ export async function getVariableById(
 export type NewVariableInput = Omit<
   PlainVariable,
   "id" | "createdAt" | "updatedAt"
->;
+> & { clientId?: string | undefined };
 
+export type CreateVariableResult = {
+  item: PlainVariable;
+  /**
+   * True when `clientId` matched an existing row (retry / offline replay):
+   * nothing was inserted and `item` is the original row. REST callers
+   * should answer 200 instead of 201 in that case.
+   */
+  replayed: boolean;
+};
+
+/** Whitelist the persisted fields so no extra keys (`_id`, `userId`, …) leak in. */
+function pickFields(input: Partial<NewVariableInput>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (input.date !== undefined) out.date = input.date;
+  if (input.amountPaise !== undefined) out.amountPaise = input.amountPaise;
+  if (input.currency !== undefined) out.currency = input.currency;
+  if (input.categoryId !== undefined) {
+    const cat = toObjectId(input.categoryId);
+    if (!cat) throw Object.assign(new Error("Invalid categoryId"), { name: "CastError" });
+    out.categoryId = cat;
+  }
+  if (input.note !== undefined) out.note = input.note;
+  if (input.tags !== undefined) out.tags = input.tags;
+  return out;
+}
+
+/**
+ * Create with clientId idempotency, reporting whether the write was a
+ * replay of an earlier request.
+ */
+export async function createVariableIdempotent(
+  userId: string,
+  input: NewVariableInput,
+): Promise<CreateVariableResult> {
+  await connectDb();
+  const uid = userObjectId(userId);
+  const cid =
+    typeof input.clientId === "string" && input.clientId.length > 0
+      ? input.clientId
+      : undefined;
+  try {
+    const created = await VariableExpense.create({
+      ...pickFields(input),
+      ...(cid ? { clientId: cid } : {}),
+      userId: uid,
+    });
+    return {
+      item: toPlain(created.toObject() as unknown as Lean),
+      replayed: false,
+    };
+  } catch (err) {
+    // Same clientId replayed (retry / offline queue flush): hand back the
+    // original row instead of inserting a duplicate.
+    const isDuplicateKey =
+      typeof err === "object" &&
+      err !== null &&
+      (err as { code?: number }).code === 11000;
+    if (cid && isDuplicateKey) {
+      const existing = await VariableExpense.findOne({
+        userId: uid,
+        clientId: cid,
+      })
+        .lean<Lean | null>()
+        .exec();
+      if (existing) return { item: toPlain(existing), replayed: true };
+    }
+    throw err;
+  }
+}
+
+/** Backward-compatible wrapper: the created (or replayed) row only. */
 export async function createVariable(
   userId: string,
   input: NewVariableInput,
 ): Promise<PlainVariable> {
-  await connectDb();
-  const created = await VariableExpense.create({ ...input, userId });
-  return toPlain(created.toObject() as unknown as Lean);
+  return (await createVariableIdempotent(userId, input)).item;
 }
 
-export type VariablePatch = Partial<NewVariableInput>;
+/** Editable fields only — `clientId` is create-only and never rewritten. */
+export type VariablePatch = Partial<Omit<NewVariableInput, "clientId">>;
 
 export async function updateVariable(
   userId: string,
   id: string,
   patch: VariablePatch,
 ): Promise<PlainVariable | null> {
+  const oid = toObjectId(id);
+  if (!oid) return null;
   await connectDb();
   const doc = await VariableExpense.findOneAndUpdate(
-    { _id: id, userId },
-    patch,
+    { _id: oid, userId: userObjectId(userId) },
+    { $set: pickFields(patch) },
     {
       returnDocument: "after",
       runValidators: true,
@@ -154,34 +414,44 @@ export async function deleteVariable(
   userId: string,
   id: string,
 ): Promise<boolean> {
+  const oid = toObjectId(id);
+  if (!oid) return false;
   await connectDb();
-  const res = await VariableExpense.deleteOne({ _id: id, userId }).exec();
+  const res = await VariableExpense.deleteOne({
+    _id: oid,
+    userId: userObjectId(userId),
+  }).exec();
   return res.deletedCount === 1;
 }
 
+/** Deletes up to MAX_BULK_IDS rows; invalid ids are ignored. */
 export async function bulkDeleteVariable(
   userId: string,
   ids: string[],
 ): Promise<number> {
-  if (ids.length === 0) return 0;
+  const oids = cleanIds(ids);
+  if (oids.length === 0) return 0;
   await connectDb();
   const res = await VariableExpense.deleteMany({
-    userId,
-    _id: { $in: ids },
+    userId: userObjectId(userId),
+    _id: { $in: oids },
   }).exec();
   return res.deletedCount ?? 0;
 }
 
+/** Re-categorises up to MAX_BULK_IDS rows; invalid ids are ignored. */
 export async function bulkSetCategory(
   userId: string,
   ids: string[],
   categoryId: string,
 ): Promise<number> {
-  if (ids.length === 0) return 0;
+  const oids = cleanIds(ids);
+  const cat = toObjectId(categoryId);
+  if (oids.length === 0 || !cat) return 0;
   await connectDb();
   const res = await VariableExpense.updateMany(
-    { userId, _id: { $in: ids } },
-    { $set: { categoryId } },
+    { userId: userObjectId(userId), _id: { $in: oids } },
+    { $set: { categoryId: cat } },
   ).exec();
   return res.modifiedCount ?? 0;
 }
@@ -198,17 +468,24 @@ export type VariableSummary = {
  * three values come from one round-trip; the `(userId, date)` index
  * already covers the $match.
  *
- * `now` is parameterized for testability — call sites can leave it
- * defaulted to `new Date()`.
+ * "Today" is the user's calendar date in `timeZone` (default IST), so an
+ * IST user at 00:00–05:30 sees today's spend, not yesterday's (UTC) date.
+ * `now` is parameterized for testability.
  */
 export async function variableSummary(
   userId: string,
   now: Date = new Date(),
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): Promise<VariableSummary> {
   await connectDb();
-  const monthStart = startOfMonthUtc(now);
-  const monthEnd = endOfMonthUtc(now);
-  const todayStart = utcMidnight(now);
+  const todayStart = todayInTimeZone(timeZone, now);
+  const todayEnd = addUtcDays(todayStart, 1);
+  const monthStart = startOfMonthUtc(todayStart);
+  const nextMonthStart = startOfNextMonthUtc(todayStart);
+
+  const isToday = {
+    $and: [{ $gte: ["$date", todayStart] }, { $lt: ["$date", todayEnd] }],
+  };
 
   const rows = await VariableExpense.aggregate<{
     monthTotal: number;
@@ -217,8 +494,8 @@ export async function variableSummary(
   }>([
     {
       $match: {
-        userId: new mongoose.Types.ObjectId(userId),
-        date: { $gte: monthStart, $lte: monthEnd },
+        userId: userObjectId(userId),
+        date: { $gte: monthStart, $lt: nextMonthStart },
       },
     },
     {
@@ -226,12 +503,10 @@ export async function variableSummary(
         _id: null,
         monthTotal: { $sum: "$amountPaise" },
         todayTotal: {
-          $sum: {
-            $cond: [{ $gte: ["$date", todayStart] }, "$amountPaise", 0],
-          },
+          $sum: { $cond: [isToday, "$amountPaise", 0] },
         },
         todayCount: {
-          $sum: { $cond: [{ $gte: ["$date", todayStart] }, 1, 0] },
+          $sum: { $cond: [isToday, 1, 0] },
         },
       },
     },
@@ -290,7 +565,7 @@ export async function variableRangeSummary(
 
   if (needsBoundResolution) {
     const [row] = await VariableExpense.aggregate<{ min: Date; max: Date }>([
-      { $match: { userId: new mongoose.Types.ObjectId(userId) } },
+      { $match: { userId: userObjectId(userId) } },
       { $group: { _id: null, min: { $min: "$date" }, max: { $max: "$date" } } },
     ]).exec();
     if (!row) {
@@ -317,22 +592,16 @@ export async function variableRangeSummary(
     rangeEnd,
   );
 
-  // Aggregations don't get the automatic string→ObjectId casting that
-  // .find() does — override userId + categoryId on the raw filter.
-  const categoryIdMatch = opts.categoryIds?.length
-    ? { $in: opts.categoryIds.map((id) => new mongoose.Types.ObjectId(id)) }
-    : null;
-
-  // Current-window filter uses buildFilter to inherit text + categoryIds handling.
-  const currentFilter = {
-    ...buildFilter(userId, {
-      ...opts,
-      start: rangeStart,
-      end: rangeEnd,
-    }),
-    userId: new mongoose.Types.ObjectId(userId),
-    ...(categoryIdMatch ? { categoryId: categoryIdMatch } : {}),
-  } as Record<string, unknown>;
+  // buildFilter already coerces userId / categoryIds to ObjectIds, which
+  // aggregations need (they don't get .find()'s automatic casting).
+  // Keyset cursors are meaningless for a summary — drop `before`.
+  const currentFilter = buildFilter(userId, {
+    ...opts,
+    before: undefined,
+    endExclusive: undefined,
+    start: rangeStart,
+    end: rangeEnd,
+  });
 
   // Prior window is only meaningful when the user actually bounded the filter.
   // "All time" opts.start === null → no prior comparison.
@@ -350,15 +619,13 @@ export async function variableRangeSummary(
     includePrior && priorStart && priorEnd
       ? VariableExpense.aggregate<{ total: number }>([
           {
-            $match: {
-              ...buildFilter(userId, {
-                ...opts,
-                start: priorStart,
-                end: priorEnd,
-              }),
-              userId: new mongoose.Types.ObjectId(userId),
-              ...(categoryIdMatch ? { categoryId: categoryIdMatch } : {}),
-            },
+            $match: buildFilter(userId, {
+              ...opts,
+              before: undefined,
+              endExclusive: undefined,
+              start: priorStart,
+              end: priorEnd,
+            }),
           },
           { $group: { _id: null, total: { $sum: "$amountPaise" } } },
         ])

@@ -2,14 +2,17 @@
 
 import { CloudOff } from "lucide-react";
 import { useOnlineStatus } from "@/lib/pwa/online-status";
+import { useQueuedLogCount } from "@/features/variable/lib/log-queue";
 
 /**
  * A thin, fixed-position banner that shows when the device is offline.
  * Pinned to the top of the viewport, respecting the iOS status-bar safe
- * area. Auto-hides when the connection returns.
+ * area. Auto-hides when the connection returns. Shows how many logged
+ * expenses are waiting to sync.
  */
 export function OfflineBanner() {
   const online = useOnlineStatus();
+  const pending = useQueuedLogCount();
   if (online) return null;
 
   return (
@@ -23,7 +26,12 @@ export function OfflineBanner() {
       }}
     >
       <CloudOff className="h-3.5 w-3.5" aria-hidden />
-      <span>You're offline · viewing last-seen data</span>
+      <span>
+        You&apos;re offline · some screens may be unavailable
+        {pending > 0
+          ? ` · ${pending} ${pending === 1 ? "expense" : "expenses"} waiting to sync`
+          : ""}
+      </span>
     </div>
   );
 }

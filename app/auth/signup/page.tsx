@@ -28,7 +28,7 @@ export default async function SignupPage({
         Already have an account?{" "}
         <Link
           href={`/auth/login?returnTo=${encodeURIComponent(safe)}`}
-          className="font-medium text-(--accent) underline-offset-2 hover:underline"
+          className="font-medium text-(--accent-text) underline underline-offset-2 hover:underline"
         >
           Sign in
         </Link>

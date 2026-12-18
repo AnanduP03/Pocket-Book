@@ -1,9 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   todayUtc,
+  todayInTimeZone,
+  DEFAULT_TIME_ZONE,
   startOfMonthUtc,
   endOfMonthUtc,
-  utcMidnight,
+  isValidTimeZone,
+  exclusiveEndOfDay,
+  startOfNextMonthUtc,
+  addUtcDays,
+  normalizeDateInput,
 } from "./date";
 
 describe("todayUtc", () => {
@@ -14,33 +20,123 @@ describe("todayUtc", () => {
     vi.useRealTimers();
   });
 
-  it("returns UTC-midnight on the current UTC calendar date", () => {
-    // 2026-06-22 23:30:00 UTC. In any TZ east of UTC the LOCAL date is the
-    // 23rd at this instant — the buggy implementation (using local-time
-    // getters) would return 2026-06-23 there. The contract is "UTC date".
+  it("returns UTC midnight of the calendar date in the default zone (IST)", () => {
+    // 23:30 UTC on the 22nd is already 05:00 on the 23rd in India.
     vi.setSystemTime(new Date("2026-06-22T23:30:00.000Z"));
-
-    const result = todayUtc();
-
-    expect(result.getUTCFullYear()).toBe(2026);
-    expect(result.getUTCMonth()).toBe(5);
-    expect(result.getUTCDate()).toBe(22);
-    expect(result.getUTCHours()).toBe(0);
-    expect(result.getUTCMinutes()).toBe(0);
-    expect(result.getUTCSeconds()).toBe(0);
-    expect(result.getUTCMilliseconds()).toBe(0);
+    expect(todayUtc().toISOString()).toBe("2026-06-23T00:00:00.000Z");
   });
 
-  it("matches utcMidnight(new Date()) for any wall-clock time", () => {
-    vi.setSystemTime(new Date("2026-01-01T00:00:30.000Z"));
+  it("matches todayInTimeZone(DEFAULT_TIME_ZONE)", () => {
+    vi.setSystemTime(new Date("2026-12-31T20:00:00.000Z"));
     expect(todayUtc().toISOString()).toBe(
-      utcMidnight(new Date()).toISOString(),
+      todayInTimeZone(DEFAULT_TIME_ZONE).toISOString(),
     );
+  });
+});
 
-    vi.setSystemTime(new Date("2026-12-31T23:59:59.999Z"));
-    expect(todayUtc().toISOString()).toBe(
-      utcMidnight(new Date()).toISOString(),
+describe("todayInTimeZone", () => {
+  it("IST 00:00–05:30 window resolves to the IST date, not the UTC date", () => {
+    // 2026-03-04T19:00Z = 2026-03-05 00:30 IST
+    const now = new Date("2026-03-04T19:00:00.000Z");
+    expect(todayInTimeZone("Asia/Kolkata", now).toISOString()).toBe(
+      "2026-03-05T00:00:00.000Z",
     );
+    // 2026-03-04T23:59Z = 2026-03-05 05:29 IST
+    expect(
+      todayInTimeZone("Asia/Kolkata", new Date("2026-03-04T23:59:00.000Z"))
+        .toISOString(),
+    ).toBe("2026-03-05T00:00:00.000Z");
+  });
+
+  it("handles zones west of UTC", () => {
+    const now = new Date("2026-03-05T03:00:00.000Z"); // 22:00 Mar 4 in New York
+    expect(todayInTimeZone("America/New_York", now).toISOString()).toBe(
+      "2026-03-04T00:00:00.000Z",
+    );
+    expect(todayInTimeZone("UTC", now).toISOString()).toBe(
+      "2026-03-05T00:00:00.000Z",
+    );
+  });
+
+  it("falls back to the default zone on an invalid zone", () => {
+    const now = new Date("2026-03-04T19:00:00.000Z");
+    expect(todayInTimeZone("Not/AZone", now).toISOString()).toBe(
+      "2026-03-05T00:00:00.000Z",
+    );
+  });
+});
+
+describe("isValidTimeZone", () => {
+  it("accepts IANA zones and rejects junk", () => {
+    expect(isValidTimeZone("Asia/Kolkata")).toBe(true);
+    expect(isValidTimeZone("UTC")).toBe(true);
+    expect(isValidTimeZone("America/New_York")).toBe(true);
+    expect(isValidTimeZone("Not/AZone")).toBe(false);
+    expect(isValidTimeZone("")).toBe(false);
+    expect(isValidTimeZone(5)).toBe(false);
+    expect(isValidTimeZone(null)).toBe(false);
+  });
+});
+
+describe("range helpers", () => {
+  it("exclusiveEndOfDay is the next UTC midnight for midnight or end-of-day input", () => {
+    expect(
+      exclusiveEndOfDay(new Date("2026-02-28T00:00:00.000Z")).toISOString(),
+    ).toBe("2026-03-01T00:00:00.000Z");
+    expect(
+      exclusiveEndOfDay(new Date("2026-02-28T23:59:59.999Z")).toISOString(),
+    ).toBe("2026-03-01T00:00:00.000Z");
+  });
+
+  it("startOfNextMonthUtc rolls over the year", () => {
+    expect(
+      startOfNextMonthUtc(new Date("2026-12-18T10:00:00.000Z")).toISOString(),
+    ).toBe("2027-01-01T00:00:00.000Z");
+  });
+
+  it("addUtcDays shifts by whole days", () => {
+    expect(
+      addUtcDays(new Date("2024-02-28T00:00:00.000Z"), 1).toISOString(),
+    ).toBe("2024-02-29T00:00:00.000Z");
+  });
+});
+
+describe("normalizeDateInput", () => {
+  it("accepts strict YYYY-MM-DD", () => {
+    expect(normalizeDateInput("2026-03-05")?.toISOString()).toBe(
+      "2026-03-05T00:00:00.000Z",
+    );
+  });
+
+  it("rejects impossible calendar dates", () => {
+    expect(normalizeDateInput("2026-02-30")).toBeNull();
+    expect(normalizeDateInput("2026-13-01")).toBeNull();
+  });
+
+  it("takes the calendar date as written from ISO date-times", () => {
+    expect(
+      normalizeDateInput("2026-03-05T00:00:00+05:30")?.toISOString(),
+    ).toBe("2026-03-05T00:00:00.000Z");
+    expect(
+      normalizeDateInput("2026-03-05T18:45:12.345Z")?.toISOString(),
+    ).toBe("2026-03-05T00:00:00.000Z");
+  });
+
+  it("normalises Date instances to UTC midnight", () => {
+    expect(
+      normalizeDateInput(new Date("2026-03-05T13:00:00.000Z"))?.toISOString(),
+    ).toBe("2026-03-05T00:00:00.000Z");
+    expect(normalizeDateInput(new Date("nope"))).toBeNull();
+  });
+
+  it("rejects null, numbers, booleans and loose strings", () => {
+    expect(normalizeDateInput(null)).toBeNull();
+    expect(normalizeDateInput(undefined)).toBeNull();
+    expect(normalizeDateInput(1_700_000_000_000)).toBeNull();
+    expect(normalizeDateInput(true)).toBeNull();
+    expect(normalizeDateInput("March 5 2026")).toBeNull();
+    expect(normalizeDateInput("2026-3-5")).toBeNull();
+    expect(normalizeDateInput("")).toBeNull();
   });
 });
 

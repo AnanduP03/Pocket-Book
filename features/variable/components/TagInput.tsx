@@ -67,7 +67,7 @@ export function TagInput({
         {value.map((tag, i) => (
           <span
             key={`${tag}-${i}`}
-            className="inline-flex items-center gap-1 rounded-full bg-(--accent)/20 px-2 py-0.5 text-[11px] text-(--text)"
+            className="inline-flex items-center gap-1 rounded-full bg-(--accent)/20 px-2 py-0.5 text-caption text-(--text)"
           >
             {tag}
             <button

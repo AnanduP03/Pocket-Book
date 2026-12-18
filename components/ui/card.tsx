@@ -1,12 +1,36 @@
 import { cn } from "@/lib/utils";
 import { type HTMLAttributes, forwardRef } from "react";
 
-export const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
+export type CardPadding = "none" | "sm" | "md" | "lg" | "default";
+
+const PADDING: Record<CardPadding, string> = {
+  none: "",
+  sm: "p-3",
+  md: "p-4",
+  lg: "p-5",
+  default: "p-4 sm:p-6",
+};
+
+export type CardProps = HTMLAttributes<HTMLDivElement> & {
+  /** Inner padding. `default` = p-4 / sm:p-6, `lg` = p-5 (dashboard
+   *  tiles), `md` = p-4, `sm` = p-3, `none` for edge-to-edge content.
+   *  Compact density (`.density-compact`) tightens all but `none`. */
+  padding?: CardPadding;
+  /** Dashed border for empty / call-to-action states. */
+  dashed?: boolean;
+};
+
+/** Single source of truth for the surface card: radius, border, surface
+ *  colour and padding. Carries the `.pb-card` density hook. */
+export const Card = forwardRef<HTMLDivElement, CardProps>(
+  ({ className, padding = "default", dashed, ...props }, ref) => (
     <div
       ref={ref}
+      data-padding={padding}
       className={cn(
-        "rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 sm:p-6",
+        "pb-card rounded-[var(--radius-card)] border border-(--border) bg-(--surface)",
+        dashed && "border-dashed",
+        PADDING[padding],
         className,
       )}
       {...props}

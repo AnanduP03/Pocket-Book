@@ -86,7 +86,7 @@ export function GoalEditor(props: Props) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="gap-4 overflow-y-auto rounded-t-[var(--radius-card)]"
+        className="gap-4"
       >
         {open ? (
           <GoalEditorForm key={goal ? goal.id : "new"} {...props} />
@@ -210,7 +210,7 @@ function GoalEditorForm({
               </>
             ) : saveState === "saved" ? (
               <>
-                <Check className="h-3 w-3 text-(--success)" aria-hidden /> Saved
+                <Check className="h-3 w-3 text-(--success-fg)" aria-hidden /> Saved
               </>
             ) : null}
           </span>
@@ -285,7 +285,7 @@ function GoalEditorForm({
           <Button
             type="button"
             variant="ghost"
-            className="justify-start text-(--danger) hover:bg-(--danger)/10"
+            className="justify-start text-(--danger-fg) hover:bg-(--danger)/10"
             onClick={() => setConfirmingDelete(true)}
           >
             <Trash2 className="h-4 w-4" aria-hidden /> Delete goal

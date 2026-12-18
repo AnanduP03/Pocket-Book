@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor, qk } from "@/lib/query-keys";
 import { toast } from "sonner";
 import { Trash2, PiggyBank, Check, Ban } from "lucide-react";
 import {
@@ -70,19 +71,13 @@ export function ReceivableHistorySheet({
   const [goalId, setGoalId] = useState<string>(UNALLOCATED);
 
   const { data: recoveries = [], isLoading } = useQuery<PlainRecovery[]>({
-    queryKey: ["recoveries", id],
+    queryKey: qk.receivables.recoveries(id ?? ""),
     queryFn: () => (id ? listRecoveriesAction(id) : Promise.resolve([])),
     enabled: Boolean(open && id),
   });
 
   async function invalidateAll() {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["recoveries", id] }),
-      queryClient.invalidateQueries({ queryKey: ["receivables"] }),
-      queryClient.invalidateQueries({ queryKey: ["receivables-recovered"] }),
-      queryClient.invalidateQueries({ queryKey: ["savings"] }),
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-    ]);
+    await invalidateFor(queryClient, "receivables");
   }
 
   const recovered = recoveries.reduce((s, r) => s + r.amountPaise, 0);
@@ -106,19 +101,31 @@ export function ReceivableHistorySheet({
     savingsGoalId: goalId === UNALLOCATED ? null : goalId,
   });
 
+  // One idempotency key per submitted recovery: a retry after a lost
+  // response (or a double tap) reuses it, so the server records it once.
+  // Rotated after a success so the next recovery gets a fresh key.
+  const requestIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    // Different values = a different recovery: don't reuse the old key.
+    requestIdRef.current = null;
+  }, [id, amount, date, note, toSavings, goalId]);
   const addMutation = useMutation({
-    mutationFn: () =>
-      addRecoveryAction(id!, {
+    mutationFn: () => {
+      requestIdRef.current ??= crypto.randomUUID();
+      return addRecoveryAction(id!, {
         amountPaise: amount,
         recoveredDate: date,
         note: note.trim() === "" ? null : note.trim(),
         ...savingsPayload(),
-      }),
+        requestId: requestIdRef.current,
+      });
+    },
     onSuccess: async (res) => {
       if (!res.ok) {
         toast.error(res.error.message);
         return;
       }
+      requestIdRef.current = null;
       toast.success("Recovery recorded");
       resetForm();
       await invalidateAll();
@@ -288,7 +295,7 @@ export function ReceivableHistorySheet({
 
             {/* Ledger */}
             <div className="flex flex-col gap-2">
-              <p className="text-[11px] uppercase tracking-[0.14em] text-(--muted)">
+              <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
                 History
               </p>
               {isLoading ? (
@@ -306,7 +313,7 @@ export function ReceivableHistorySheet({
                         <span className="tabular-nums text-(--text)">
                           {formatCurrency(r.amountPaise, currency, locale)}
                         </span>
-                        <span className="text-[11px] text-(--muted)">
+                        <span className="text-caption text-(--muted)">
                           {formatDate(new Date(r.recoveredDate), locale)}
                           {r.toSavings ? " · to Savings" : ""}
                           {r.note ? ` · ${r.note}` : ""}

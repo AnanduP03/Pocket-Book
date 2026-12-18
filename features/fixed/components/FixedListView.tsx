@@ -2,17 +2,22 @@
 
 import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { invalidateFor, qk } from "@/lib/query-keys";
+import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { FixedForm } from "./FixedForm";
 import { FixedList } from "./FixedList";
 import { FixedHistorySheet } from "./FixedHistorySheet";
 import { MonthlySummary } from "./MonthlySummary";
-import { AnnualSummary } from "./AnnualSummary";
 import { AutoDebitBanner } from "./AutoDebitBanner";
 import { AutoDebitReviewSheet } from "./AutoDebitReviewSheet";
 import { FilterBar, type FixedFiltersState } from "./FilterBar";
@@ -32,7 +37,7 @@ import { useFixedOptimisticMutation } from "../hooks/use-fixed-optimistic-mutati
 import { groupByStatus, type StatusGroups } from "../lib/group-by-status";
 import { heroViewModel } from "../lib/hero-view-model";
 import { frequencyBucket } from "../lib/frequency";
-import { utcMidnight } from "@/lib/format/date";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainPayment } from "@/db/repositories/payments";
@@ -44,6 +49,8 @@ type Props = {
   categories: PlainCategory[];
   defaultCurrency: string;
   defaultLocale: string;
+  /** Settings time zone: optimistic "paid today" uses the user's date. */
+  timeZone?: string;
 };
 
 type FormState =
@@ -67,11 +74,11 @@ export function FixedListView({
   categories,
   defaultCurrency,
   defaultLocale,
+  timeZone = DEFAULT_TIME_ZONE,
 }: Props) {
   const queryClient = useQueryClient();
   const [formState, setFormState] = useState<FormState>(null);
   const [history, setHistory] = useState<PlainFixedExpense | null>(null);
-  const [deleting, setDeleting] = useState<PlainFixedExpense | null>(null);
   const [autoDebitReviewOpen, setAutoDebitReviewOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -108,7 +115,7 @@ export function FixedListView({
   };
 
   const { data: items = initial } = useQuery<PlainFixedExpense[]>({
-    queryKey: ["fixed"],
+    queryKey: qk.fixed.list,
     queryFn: fetchFixed,
     initialData: initial,
   });
@@ -116,18 +123,27 @@ export function FixedListView({
   const { data: pendingAutoDebit = initialAutoDebit } = useQuery<
     PlainFixedExpense[]
   >({
-    queryKey: ["auto-debit"],
+    queryKey: qk.fixed.autoDebit,
     queryFn: fetchAutoDebitNeedsConfirm,
     initialData: initialAutoDebit,
   });
 
+  // The ids are part of the key, so adding / deleting a bill refetches the
+  // month's payments for the right set instead of reusing a stale entry.
   const fixedIds = useMemo(() => items.map((f) => f.id), [items]);
+  const initialIdsKey = useMemo(
+    () => initial.map((f) => f.id).sort().join(","),
+    [initial],
+  );
+  const isInitialIds = [...fixedIds].sort().join(",") === initialIdsKey;
   const { data: monthPayments = initialMonthPayments } = useQuery<
     PlainPayment[]
   >({
-    queryKey: ["fixed-payments"],
+    queryKey: qk.fixed.payments("current", fixedIds),
     queryFn: () => fetchFixedMonthPayments(fixedIds),
-    initialData: initialMonthPayments,
+    ...(isInitialIds
+      ? { initialData: initialMonthPayments }
+      : { placeholderData: keepPreviousData }),
   });
 
   const filtered = useMemo(() => {
@@ -185,8 +201,7 @@ export function FixedListView({
       toast.success(
         `Confirmed ${res.data.confirmed} auto-debit${res.data.confirmed === 1 ? "" : "s"}`,
       );
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
+      await invalidateFor(queryClient, "fixed");
     },
   });
 
@@ -194,9 +209,10 @@ export function FixedListView({
     {
       mutationFn: markPaidAction,
       busyId: (id: string) => id,
-      patch: (_id, f) => ({ ...f, lastPaidDate: utcMidnight(new Date()) }),
+      patch: (_id, f) => ({ ...f, lastPaidDate: todayInTimeZone(timeZone) }),
       successMessage: "Marked paid",
       errorMessage: "Couldn't mark paid — try again",
+      undo: (id: string) => unmarkPaidAction(id),
     },
     setBusyId,
   );
@@ -234,56 +250,15 @@ export function FixedListView({
     setBusyId,
   );
 
-  const deleteWithUndo = (item: PlainFixedExpense) => {
-    queryClient.cancelQueries({ queryKey: ["fixed"] });
-    const prevFixed =
-      queryClient.getQueryData<PlainFixedExpense[]>(["fixed"]) ?? null;
-    const prevAutoDebit =
-      queryClient.getQueryData<PlainFixedExpense[]>(["auto-debit"]) ?? null;
-
-    if (prevFixed) {
-      queryClient.setQueryData<PlainFixedExpense[]>(
-        ["fixed"],
-        prevFixed.filter((f) => f.id !== item.id),
-      );
-    }
-    if (prevAutoDebit) {
-      queryClient.setQueryData<PlainFixedExpense[]>(
-        ["auto-debit"],
-        prevAutoDebit.filter((f) => f.id !== item.id),
-      );
-    }
-
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (cancelled) return;
-      const res = await deleteFixedAction(item.id);
-      if (!res.ok) {
-        if (prevFixed) queryClient.setQueryData(["fixed"], prevFixed);
-        if (prevAutoDebit)
-          queryClient.setQueryData(["auto-debit"], prevAutoDebit);
-        toast.error(res.error.message);
-      }
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
-      await queryClient.invalidateQueries({ queryKey: ["fixed-payments"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard", "charts"] });
-    }, 6000);
-
-    toast(`Deleted "${item.name}"`, {
-      duration: 6000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          cancelled = true;
-          clearTimeout(timer);
-          if (prevFixed) queryClient.setQueryData(["fixed"], prevFixed);
-          if (prevAutoDebit)
-            queryClient.setQueryData(["auto-debit"], prevAutoDebit);
-        },
-      },
-    });
-  };
+  // Deleting a bill also removes its payment history, which a re-create
+  // can't bring back, so the delete is deferred for the undo window and
+  // flushed early if the page is hidden / closed.
+  const { deleteOne } = useUndoableDelete<PlainFixedExpense>({
+    keys: [qk.fixed.list, qk.fixed.autoDebit],
+    domains: ["fixed"],
+    action: deleteFixedAction,
+    label: (f) => `Deleted "${f.name}"`,
+  });
 
   const toggleActiveMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
@@ -291,8 +266,7 @@ export function FixedListView({
     onMutate: ({ id }) => setBusyId(id),
     onSettled: async () => {
       setBusyId(null);
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
+      await invalidateFor(queryClient, "fixed");
     },
     onSuccess: (res) => {
       if (!res.ok) {
@@ -321,16 +295,15 @@ export function FixedListView({
     onUnskip: (f: PlainFixedExpense) => unskipCycleMutation.mutate(f.id),
     onToggleActive: (f: PlainFixedExpense) =>
       toggleActiveMutation.mutate({ id: f.id, isActive: !f.isActive }),
-    onDelete: (f: PlainFixedExpense) => setDeleting(f),
+    onDelete: (f: PlainFixedExpense) => deleteOne(f),
   };
 
   return (
     <div className="flex flex-col gap-6 pb-20">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Commitments"
-          title="Fixed expenses"
-          description="Recurring bills, subscriptions, and rent. Mark them paid each cycle so the dashboard knows what's still owed."
+          title="Bills"
+          description="Rent, subscriptions and everything else you've promised to pay."
           action={
             <Button
               onClick={() => setFormState({ mode: "create" })}
@@ -389,15 +362,6 @@ export function FixedListView({
         />
       </div>
 
-      <div className="rise-in" style={{ animationDelay: "210ms" }}>
-        <AnnualSummary
-          annual={vm.annual}
-          categories={categories}
-          currency={defaultCurrency}
-          locale={defaultLocale}
-        />
-      </div>
-
       {showEmptyPageCta ? (
         <div className="flex justify-center">
           <Button
@@ -439,23 +403,6 @@ export function FixedListView({
         locale={defaultLocale}
       />
 
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        title={`Delete ${deleting?.name ?? "fixed expense"}?`}
-        description="Payment history will also be removed."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          if (deleting) {
-            const target = deleting;
-            setDeleting(null);
-            deleteWithUndo(target);
-          }
-        }}
-      />
     </div>
   );
 }

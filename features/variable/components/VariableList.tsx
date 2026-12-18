@@ -85,7 +85,7 @@ export function VariableList({
         <section key={g.dateKey} aria-labelledby={`day-${g.dateKey}`}>
           <h2
             id={`day-${g.dateKey}`}
-            className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-(--muted)"
+            className="mb-2 text-caption font-semibold uppercase tracking-[0.18em] text-(--muted)"
           >
             {g.label}
           </h2>
@@ -155,7 +155,7 @@ export function VariableList({
                         {e.tags.map((t) => (
                           <span
                             key={t}
-                            className="rounded-full bg-(--surface-2) px-1.5 py-0.5 text-[10px] text-(--muted)"
+                            className="rounded-full bg-(--surface-2) px-1.5 py-0.5 text-caption text-(--muted)"
                           >
                             {t}
                           </span>

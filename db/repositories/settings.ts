@@ -6,6 +6,13 @@ import {
 } from "@/db/models/Settings";
 import { connectDb } from "@/db/client";
 import { cache } from "react";
+import { DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/format/date";
+
+/**
+ * Stable id for a goal migrated from the legacy single `savingsGoal` field.
+ * Must not change between reads: sweeps / per-goal balances key off it.
+ */
+export const LEGACY_GOAL_ID = "legacy-general";
 
 export type PlainSavingsGoal = {
   amountPaise: number;
@@ -32,6 +39,8 @@ export type PlainSettings = {
   theme: ThemeMode;
   weekStart: 0 | 1;
   locale: string;
+  /** IANA time zone (defaults to Asia/Kolkata for legacy documents). */
+  timeZone: string;
   /** Derived: the first named goal (or legacy single goal) for callers that
    *  haven't been updated yet. New code should use `savingsGoals`. */
   savingsGoal: PlainSavingsGoal | null;
@@ -39,13 +48,6 @@ export type PlainSettings = {
   quickPresets: PlainQuickPreset[];
   updatedAt: Date;
 };
-
-function genGoalId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `g${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 function migrateGoals(d: SettingsDoc): PlainNamedSavingsGoal[] {
   // Prefer the new array. Fall back to wrapping the legacy single goal as
@@ -63,7 +65,7 @@ function migrateGoals(d: SettingsDoc): PlainNamedSavingsGoal[] {
   if (d.savingsGoal) {
     return [
       {
-        id: genGoalId(),
+        id: LEGACY_GOAL_ID,
         name: "General",
         amountPaise: d.savingsGoal.amountPaise,
         targetDate: d.savingsGoal.targetDate,
@@ -87,6 +89,7 @@ function toPlain(d: SettingsDoc): PlainSettings {
     theme: d.theme,
     weekStart: d.weekStart,
     locale: d.locale,
+    timeZone: isValidTimeZone(d.timeZone) ? d.timeZone : DEFAULT_TIME_ZONE,
     savingsGoal: firstGoal,
     savingsGoals: goals,
     quickPresets: Array.isArray(d.quickPresets)
@@ -122,6 +125,14 @@ export const getSettings = cache(
 
 export type SettingsPatch = Partial<Omit<PlainSettings, "updatedAt">>;
 
+function omitLegacyGoal<T extends { savingsGoal?: unknown }>(
+  patch: T,
+): Omit<T, "savingsGoal"> {
+  const copy = { ...patch };
+  delete copy.savingsGoal;
+  return copy;
+}
+
 export async function updateSettings(
   userId: string,
   patch: SettingsPatch,
@@ -131,7 +142,7 @@ export async function updateSettings(
   // Strip the derived savingsGoal from the patch — only savingsGoals is
   // persisted. If the caller explicitly set savingsGoals, we also
   // unset the legacy field so the document is clean.
-  const { savingsGoal: _legacy, savingsGoals, ...rest } = patch;
+  const { savingsGoals, ...rest } = omitLegacyGoal(patch);
   const update: Record<string, unknown> = { ...rest };
   if (savingsGoals !== undefined) {
     update.savingsGoals = savingsGoals;

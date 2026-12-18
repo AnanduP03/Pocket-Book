@@ -10,10 +10,11 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InlineError } from "@/components/ui/inline-error";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/format/money";
-import { useDashboardCharts } from "../hooks/useDashboardCharts";
+import { useDashboardDaily } from "../hooks/useDashboardCharts";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { MonthlyDailySpend } from "../queries";
 
@@ -47,7 +48,13 @@ export function SpendingHeatmapCard({
   currency,
   locale,
 }: Props) {
-  const { data: charts, isLoading } = useDashboardCharts();
+  const {
+    data: charts,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useDashboardDaily();
   const dailySpend = charts?.dailySpend ?? [];
   const lastIndex = Math.max(0, dailySpend.length - 1);
   // Offset from "current month": 0 = current, 1 = one month back, ...
@@ -111,6 +118,15 @@ export function SpendingHeatmapCard({
 
   if (isLoading && dailySpend.length === 0) {
     return <Skeleton className="h-[420px] w-full" />;
+  }
+  if (isError && dailySpend.length === 0) {
+    return (
+      <InlineError
+        message="Couldn’t load your spending calendar."
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
   }
 
   if (!month) {
@@ -210,7 +226,7 @@ export function SpendingHeatmapCard({
             >
               <ChevronLeft className="h-4 w-4" aria-hidden />
             </Button>
-            <span className="min-w-[110px] text-center text-sm font-medium tabular-nums text-(--text)">
+            <span className="min-w-[110px] text-center text-sm font-medium pb-num text-(--text)">
               {monthLabel}
             </span>
             <Button
@@ -237,7 +253,7 @@ export function SpendingHeatmapCard({
           </div>
 
           <div>
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] uppercase tracking-wide text-(--muted)">
+            <div className="grid grid-cols-7 gap-1 text-center text-caption uppercase tracking-wide text-(--muted)">
               {weekdayHeaders.map((w, i) => (
                 <span key={`${w}-${i}`}>{w}</span>
               ))}
@@ -275,23 +291,23 @@ export function SpendingHeatmapCard({
                     aria-label={cellLabel}
                     title={cellLabel}
                     className={cn(
-                      "relative aspect-square min-h-[40px] sm:min-h-[36px] rounded-[var(--radius-input)] border text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) text-(--text)",
+                      "relative aspect-square min-h-[40px] sm:min-h-[36px] rounded-[var(--radius-input)] border text-xs pb-num transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) text-(--text)",
                       intensityClass(c.ratio),
                       c.scheduledOnly && !isSelected
                         ? "border-dashed border-(--border)"
                         : isSelected
-                          ? "border-(--accent)"
+                          ? "border-2 border-(--ring)"
                           : "border-transparent hover:border-(--border)",
                     )}
                   >
-                    <span className="absolute left-1 top-1 text-[10px] font-medium">
+                    <span className="absolute left-1 top-1 text-caption font-medium">
                       {c.dayNum}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-(--muted)">
+            <p className="mt-2 text-caption text-(--muted)">
               Solid = paid &amp; logged · dashed = scheduled, not yet paid
             </p>
           </div>
@@ -312,7 +328,7 @@ export function SpendingHeatmapCard({
                   })(),
                 )}
               </p>
-              <p className="tabular-nums text-sm font-semibold text-(--text)">
+              <p className="pb-num text-sm font-semibold text-(--text)">
                 {formatCurrency(selectedDay.totalPaise, currency, locale)}
               </p>
             </div>
@@ -330,7 +346,7 @@ export function SpendingHeatmapCard({
                     ) : null}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-(--text)">{f.name}</p>
-                      <p className="text-[11px] text-(--muted)">
+                      <p className="text-caption text-(--muted)">
                         <span className="font-medium text-(--text)">
                           {isScheduled ? "Scheduled" : "Paid"}
                         </span>
@@ -339,7 +355,7 @@ export function SpendingHeatmapCard({
                     </div>
                     <p
                       className={cn(
-                        "shrink-0 tabular-nums text-sm",
+                        "shrink-0 pb-num text-sm",
                         isScheduled ? "text-(--muted)" : "text-(--text)",
                       )}
                     >
@@ -362,11 +378,11 @@ export function SpendingHeatmapCard({
                       <p className="truncate text-sm text-(--text)">
                         {v.note ?? cat?.name ?? "Expense"}
                       </p>
-                      <p className="text-[11px] text-(--muted)">
+                      <p className="text-caption text-(--muted)">
                         Variable{cat && v.note ? ` · ${cat.name}` : ""}
                       </p>
                     </div>
-                    <p className="shrink-0 tabular-nums text-sm text-(--text)">
+                    <p className="shrink-0 pb-num text-sm text-(--text)">
                       {formatCurrency(v.amountPaise, currency, locale)}
                     </p>
                   </li>

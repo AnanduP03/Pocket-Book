@@ -1,6 +1,16 @@
 import "server-only";
 import { IncomeEntry, type IncomeEntryDoc } from "@/db/models/IncomeEntry";
 import { connectDb } from "@/db/client";
+import { isObjectId } from "@/lib/action-result";
+
+/** Whitelist persisted fields so no extra keys (`_id`, `userId`, …) leak in. */
+function pickFields(input: Partial<NewIncomeInput>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (input.amountPaise !== undefined) out.amountPaise = input.amountPaise;
+  if (input.effectiveDate !== undefined) out.effectiveDate = input.effectiveDate;
+  if (input.note !== undefined) out.note = input.note;
+  return out;
+}
 
 export type PlainIncomeEntry = {
   id: string;
@@ -46,7 +56,10 @@ export async function createIncome(
   input: NewIncomeInput,
 ): Promise<PlainIncomeEntry> {
   await connectDb();
-  const created = await IncomeEntry.create({ ...input, userId });
+  const created = await IncomeEntry.create({
+    ...pickFields(input),
+    userId: String(userId),
+  });
   return toPlain(created.toObject() as unknown as Lean);
 }
 
@@ -57,11 +70,13 @@ export async function updateIncome(
   id: string,
   patch: IncomePatch,
 ): Promise<PlainIncomeEntry | null> {
+  if (!isObjectId(id)) return null;
   await connectDb();
-  const doc = await IncomeEntry.findOneAndUpdate({ _id: id, userId }, patch, {
-    returnDocument: "after",
-    runValidators: true,
-  })
+  const doc = await IncomeEntry.findOneAndUpdate(
+    { _id: id, userId: String(userId) },
+    { $set: pickFields(patch) },
+    { returnDocument: "after", runValidators: true },
+  )
     .lean<Lean | null>()
     .exec();
   return doc ? toPlain(doc) : null;
@@ -71,8 +86,12 @@ export async function deleteIncome(
   userId: string,
   id: string,
 ): Promise<boolean> {
+  if (!isObjectId(id)) return false;
   await connectDb();
-  const res = await IncomeEntry.deleteOne({ _id: id, userId }).exec();
+  const res = await IncomeEntry.deleteOne({
+    _id: id,
+    userId: String(userId),
+  }).exec();
   return res.deletedCount === 1;
 }
 
@@ -89,4 +108,34 @@ export async function incomeForMonthEnd(
     .lean<Lean | null>()
     .exec();
   return doc ? toPlain(doc) : null;
+}
+
+/**
+ * Every income entry needed to resolve the step-function income for any
+ * month in [start, endExclusive): the entries inside the window plus the
+ * latest one effective before it. Two indexed reads replace one
+ * `incomeForMonthEnd` round-trip per month; resolve per month with
+ * `incomeAsOf` (features/savings/lib/month-surplus.ts).
+ */
+export async function listIncomeForWindow(
+  userId: string,
+  start: Date,
+  endExclusive: Date,
+): Promise<PlainIncomeEntry[]> {
+  await connectDb();
+  const [inWindow, before] = await Promise.all([
+    IncomeEntry.find({
+      userId,
+      effectiveDate: { $gte: start, $lt: endExclusive },
+    })
+      .lean<Lean[]>()
+      .exec(),
+    IncomeEntry.findOne({ userId, effectiveDate: { $lt: start } })
+      .sort({ effectiveDate: -1, createdAt: -1 })
+      .lean<Lean | null>()
+      .exec(),
+  ]);
+  const out = inWindow.map(toPlain);
+  if (before) out.push(toPlain(before));
+  return out;
 }

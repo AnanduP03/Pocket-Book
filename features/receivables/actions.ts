@@ -4,7 +4,6 @@ import { receivableInputSchema, recoveryInputSchema } from "./schema";
 import {
   createReceivable,
   deleteReceivable,
-  getReceivableById,
   listReceivables,
   setWrittenOff,
   sumRecoveredByReceivable,
@@ -12,46 +11,29 @@ import {
   type PlainReceivable,
 } from "@/db/repositories/receivables";
 import {
-  createRecovery,
   deleteRecovery,
-  getRecoveryById,
   listRecoveriesFor,
-  sumRecoveredFor,
+  recordRecovery,
   type PlainRecovery,
+  type RecordRecoveryResult,
 } from "@/db/repositories/recoveries";
-import { createSavings, deleteSavings } from "@/db/repositories/savings";
+import { getSettings } from "@/db/repositories/settings";
+import {
+  fail,
+  fromUnknown,
+  fromValidation,
+  isObjectId,
+  ok,
+  type ActionResult,
+  type Fail,
+} from "@/lib/action-result";
+import { todayInTimeZone } from "@/lib/format/date";
 import { requireUser } from "@/lib/auth/server";
+import { refreshDashboard } from "@/lib/revalidate";
 
-type Ok<T> = { ok: true; data: T };
-type Fail = {
-  ok: false;
-  error: { code: string; message: string; field?: string | undefined };
-};
-export type ActionResult<T> = Ok<T> | Fail;
+export type { ActionResult } from "@/lib/action-result";
 
-function fromUnknown(err: unknown): Fail {
-  const message = err instanceof Error ? err.message : "Unexpected error";
-  return { ok: false, error: { code: "UNKNOWN", message } };
-}
-
-function fromValidation(error: {
-  issues: { path: PropertyKey[]; message: string }[];
-}): Fail {
-  const first = error.issues[0];
-  return {
-    ok: false,
-    error: {
-      code: "VALIDATION",
-      field: typeof first?.path[0] === "string" ? first.path[0] : undefined,
-      message: first?.message ?? "Invalid input",
-    },
-  };
-}
-
-const notFound: Fail = {
-  ok: false,
-  error: { code: "NOT_FOUND", message: "Receivable not found" },
-};
+const notFound: Fail = fail("NOT_FOUND", "Receivable not found");
 
 // ── Receivables CRUD ────────────────────────────────────────────────────────
 
@@ -104,6 +86,8 @@ export async function deleteReceivableAction(
   try {
     const deleted = await deleteReceivable(user.id, id);
     if (!deleted) return notFound;
+    // Cascade may have removed savings deposits.
+    refreshDashboard();
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
@@ -145,43 +129,66 @@ export async function listRecoveriesAction(
   return listRecoveriesFor(user.id, receivableId);
 }
 
+function recoveryFailure(res: Exclude<RecordRecoveryResult, { ok: true }>): Fail {
+  switch (res.reason) {
+    case "NOT_FOUND":
+      return notFound;
+    case "ALREADY_SETTLED":
+      return fail("ALREADY_SETTLED", "Nothing left to settle");
+    case "OVER_OUTSTANDING":
+      return fail(
+        "OVER_OUTSTANDING",
+        "That's more than what's still outstanding.",
+        "amountPaise",
+      );
+  }
+}
+
+async function checkGoal(
+  userId: string,
+  toSavings: boolean,
+  goalId: string | null | undefined,
+): Promise<Fail | null> {
+  if (!toSavings || !goalId) return null;
+  const settings = await getSettings(userId);
+  return settings.savingsGoals.some((g) => g.id === goalId)
+    ? null
+    : fail("VALIDATION", "Unknown savings goal.", "savingsGoalId");
+}
+
 /**
- * Record money coming back. If `toSavings` is set, also create a savings
- * deposit and remember its id on the recovery so a later delete can reverse it.
+ * Record money coming back. Capped at the outstanding amount; when
+ * `toSavings` is set the savings deposit is created in the same
+ * transaction and its id stored on the recovery (`savingsEntryId`) so a
+ * later delete reverses it. Pass `requestId` (e.g. crypto.randomUUID()
+ * per form submit) to make retries idempotent.
  */
 export async function addRecoveryAction(
   receivableId: string,
   raw: unknown,
 ): Promise<ActionResult<PlainRecovery>> {
   const user = await requireUser();
+  if (!isObjectId(receivableId)) return notFound;
   const parsed = recoveryInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
-
   try {
-    const receivable = await getReceivableById(user.id, receivableId);
-    if (!receivable) return notFound;
-
-    let savingsEntryId: string | null = null;
-    if (parsed.data.toSavings) {
-      const entry = await createSavings(user.id, {
-        amountPaise: parsed.data.amountPaise,
-        kind: "manual_deposit",
-        effectiveDate: parsed.data.recoveredDate,
-        note: `Recovered: ${receivable.counterparty}`,
-        goalId: parsed.data.savingsGoalId ?? null,
-      });
-      savingsEntryId = entry.id;
-    }
-
-    const recovery = await createRecovery(user.id, {
-      receivableId,
+    const goalFail = await checkGoal(
+      user.id,
+      parsed.data.toSavings,
+      parsed.data.savingsGoalId,
+    );
+    if (goalFail) return goalFail;
+    const res = await recordRecovery(user.id, receivableId, {
       amountPaise: parsed.data.amountPaise,
       recoveredDate: parsed.data.recoveredDate,
       toSavings: parsed.data.toSavings,
-      savingsEntryId,
+      savingsGoalId: parsed.data.savingsGoalId ?? null,
       note: parsed.data.note,
+      requestId: parsed.data.requestId ?? null,
     });
-    return { ok: true, data: recovery };
+    if (!res.ok) return recoveryFailure(res);
+    if (parsed.data.toSavings) refreshDashboard();
+    return ok(res.recovery);
   } catch (err) {
     return fromUnknown(err);
   }
@@ -193,55 +200,54 @@ export type SettleOptions = {
   recoveredDate?: Date;
 };
 
-/** Convenience: record a single recovery for the full outstanding amount. */
+/** Record a single recovery for whatever is outstanding (computed inside
+ *  the transaction, so a double-click can't settle twice). */
 export async function settleInFullAction(
   id: string,
   opts: SettleOptions,
 ): Promise<ActionResult<PlainRecovery>> {
   const user = await requireUser();
+  if (!isObjectId(id)) return notFound;
   try {
-    const receivable = await getReceivableById(user.id, id);
-    if (!receivable) return notFound;
-
-    const recovered = await sumRecoveredFor(user.id, id);
-    const outstanding = receivable.principalPaise - recovered;
-    if (outstanding <= 0) {
-      return {
-        ok: false,
-        error: { code: "ALREADY_SETTLED", message: "Nothing left to settle" },
-      };
+    const toSavings = opts?.toSavings === true;
+    const goalId =
+      typeof opts?.savingsGoalId === "string" ? opts.savingsGoalId : null;
+    const goalFail = await checkGoal(user.id, toSavings, goalId);
+    if (goalFail) return goalFail;
+    let recoveredDate: Date;
+    if (opts?.recoveredDate instanceof Date && !Number.isNaN(opts.recoveredDate.getTime())) {
+      recoveredDate = opts.recoveredDate;
+    } else {
+      const settings = await getSettings(user.id);
+      recoveredDate = todayInTimeZone(settings.timeZone);
     }
-
-    return addRecoveryAction(id, {
-      amountPaise: outstanding,
-      recoveredDate: opts.recoveredDate ?? new Date(),
-      toSavings: opts.toSavings,
-      savingsGoalId: opts.savingsGoalId ?? null,
+    const res = await recordRecovery(user.id, id, {
+      amountPaise: "outstanding",
+      recoveredDate,
+      toSavings,
+      savingsGoalId: goalId,
       note: null,
+      requestId: null,
     });
+    if (!res.ok) return recoveryFailure(res);
+    if (toSavings) refreshDashboard();
+    return ok(res.recovery);
   } catch (err) {
     return fromUnknown(err);
   }
 }
 
-/** Delete a recovery, reversing its savings deposit if it had one. */
+/** Delete a recovery, reversing its savings deposit (same transaction). */
 export async function deleteRecoveryAction(
   recoveryId: string,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  if (!isObjectId(recoveryId)) return fail("NOT_FOUND", "Recovery not found");
   try {
-    const recovery = await getRecoveryById(user.id, recoveryId);
-    if (!recovery) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Recovery not found" } };
-    }
-    if (recovery.savingsEntryId) {
-      await deleteSavings(user.id, recovery.savingsEntryId);
-    }
     const deleted = await deleteRecovery(user.id, recoveryId);
-    if (!deleted) {
-      return { ok: false, error: { code: "NOT_FOUND", message: "Recovery not found" } };
-    }
-    return { ok: true, data: { id: recoveryId } };
+    if (!deleted) return fail("NOT_FOUND", "Recovery not found");
+    refreshDashboard();
+    return ok({ id: recoveryId });
   } catch (err) {
     return fromUnknown(err);
   }

@@ -34,10 +34,7 @@ export function SettingPickerSheet<T extends string | number>({
 }: Props<T>) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="gap-4 overflow-y-auto rounded-t-[var(--radius-card)]"
-      >
+      <SheetContent side="bottom">
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           {description ? (
@@ -48,6 +45,7 @@ export function SettingPickerSheet<T extends string | number>({
           options={options}
           value={value}
           ariaLabel={title}
+          selectOnFocus={false}
           onChange={(v) => {
             onSelect(v);
             onOpenChange(false);

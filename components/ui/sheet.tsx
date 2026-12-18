@@ -40,17 +40,12 @@ export const SheetContent = React.forwardRef<
         side === "left" &&
           "inset-y-0 left-0 h-full w-full max-w-md border-r border-(--border) pb-6 pt-[calc(var(--safe-top)+1.5rem)]",
         side === "bottom" &&
-          "inset-x-0 bottom-0 max-h-[85dvh] w-full border-t border-(--border) pt-6 pb-[calc(var(--safe-bottom)+1.5rem)]",
+          // Bottom sheets: rounded top, capped at 85dvh, scroll internally.
+          "inset-x-0 bottom-0 max-h-[85dvh] w-full gap-4 overflow-y-auto rounded-t-[var(--radius-card)] border-t border-(--border) pt-6 pb-[calc(var(--safe-bottom)+1.5rem)]",
         className,
       )}
       {...props}
     >
-      {side === "bottom" ? (
-        <span
-          aria-hidden
-          className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-(--border)"
-        />
-      ) : null}
       {children}
       <Dialog.Close
         aria-label="Close"

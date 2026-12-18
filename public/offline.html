@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Offline · Pocketbook</title>
+  <style>
+    :root { --bg:#faf7f5; --text:#3a3530; --muted:#6b6057; --accent:#b8a4d4; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#16121c; --text:#ece5f0; --muted:#a79fb0; --accent:#b9a5d6; }
+    }
+    html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { min-height:100%; display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:12px; padding:24px; text-align:center; }
+    .dot { width:48px; height:48px; border-radius:999px; background:var(--accent); opacity:.6; }
+    h1 { margin:0; font-size:22px; font-weight:600; letter-spacing:-.01em; }
+    p { margin:0; max-width:32ch; line-height:1.5; color:var(--muted); font-size:15px; }
+    button { margin-top:8px; border:0; border-radius:10px; padding:12px 20px; font:inherit;
+      background:var(--accent); color:#1b1722; cursor:pointer; min-height:44px; }
+    button:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="dot" aria-hidden="true"></div>
+    <h1>You&rsquo;re offline</h1>
+    <p>Pocketbook can&rsquo;t reach the network, and this page hasn&rsquo;t been opened on this device yet. Pages you&rsquo;ve already visited are still available.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </main>
+</body>
+</html>

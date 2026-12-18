@@ -1,8 +1,9 @@
 "use client";
 
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -88,7 +89,7 @@ export function FixedForm({
     values: defaultsFor(categories, fixed),
   });
 
-  const isAutoDebit = form.watch("isAutoDebit");
+  const isAutoDebit = useWatch({ control: form.control, name: "isAutoDebit" });
 
   const mutation = useMutation<ActionResult<PlainFixedExpense>, Error, FixedInput>({
     mutationFn: (values) =>
@@ -106,8 +107,7 @@ export function FixedForm({
         }
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
+      await invalidateFor(queryClient, "fixed");
       toast.success(editing ? "Fixed expense updated" : "Fixed expense added");
       onOpenChange(false);
       form.reset();

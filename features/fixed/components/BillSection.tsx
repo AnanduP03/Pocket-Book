@@ -18,8 +18,8 @@ type Props = {
 };
 
 const TONE_CLASS: Record<SectionTone, string> = {
-  danger: "text-(--danger)",
-  warning: "text-(--warning)",
+  danger: "text-(--danger-fg)",
+  warning: "text-(--warning-fg)",
   muted: "text-(--muted)",
 };
 
@@ -48,7 +48,7 @@ export function BillSection({
         <h2
           id={id}
           className={cn(
-            "mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em]",
+            "mb-2 flex items-center gap-1.5 text-caption font-semibold uppercase tracking-[0.18em]",
             TONE_CLASS[tone],
           )}
         >
@@ -68,7 +68,7 @@ export function BillSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
+          className="flex w-full items-center gap-1.5 text-left text-caption font-semibold uppercase tracking-[0.18em] text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
         >
           <ChevronRight
             aria-hidden

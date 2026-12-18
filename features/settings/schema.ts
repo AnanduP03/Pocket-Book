@@ -1,5 +1,15 @@
 import { z } from "zod";
 import { ALL_SCOPES } from "@/lib/api-tokens/registry";
+import { OBJECT_ID_RE } from "@/lib/action-result";
+import { isValidTimeZone } from "@/lib/format/date";
+
+/** IANA time zone, e.g. "Asia/Kolkata". Validated against the runtime's Intl data. */
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .min(1, "Pick a time zone")
+  .max(64, "Time zone is too long")
+  .refine((tz) => isValidTimeZone(tz), "Unknown time zone");
 
 export const savingsGoalInputSchema = z.object({
   amountPaise: z.number().int().positive("Goal amount must be positive"),
@@ -46,7 +56,10 @@ export const quickPresetInputSchema = z.object({
   id: z.string().trim().min(1).max(40),
   label: z.string().trim().min(1, "Label is required").max(24),
   amountPaise: z.number().int().positive("Amount must be positive"),
-  categoryId: z.string().min(1, "Pick a category"),
+  categoryId: z
+    .string()
+    .min(1, "Pick a category")
+    .regex(OBJECT_ID_RE, "Pick a category"),
 });
 
 export const settingsInputSchema = z.object({
@@ -61,6 +74,8 @@ export const settingsInputSchema = z.object({
     .trim()
     .min(2, "Locale is too short")
     .max(20, "Locale is too long"),
+  /** Optional so existing clients that don't send it keep working. */
+  timeZone: timeZoneSchema.optional(),
   /** Legacy single-goal field — sent by SettingsForm. Translated to a
    *  one-entry savingsGoals array on the server. */
   savingsGoal: savingsGoalInputSchema.nullable().optional(),

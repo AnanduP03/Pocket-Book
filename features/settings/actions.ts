@@ -3,42 +3,23 @@
 import { revalidatePath } from "next/cache";
 import { savingsGoalsInputSchema, settingsInputSchema } from "./schema";
 import {
+  LEGACY_GOAL_ID,
+  getSettings,
   updateSettings,
   type PlainNamedSavingsGoal,
   type PlainSettings,
 } from "@/db/repositories/settings";
 import { requireUser } from "@/lib/auth/server";
+import {
+  fromUnknown,
+  fromValidation,
+  ok,
+  type ActionResult,
+} from "@/lib/action-result";
+import { checkCategory } from "@/features/shared/server/category-guard";
 
-type Ok<T> = { ok: true; data: T };
-type Fail = {
-  ok: false;
-  error: { code: string; message: string; field?: string | undefined };
-};
-export type ActionResult<T> = Ok<T> | Fail;
-
-function fromUnknown(err: unknown): Fail {
-  const message = err instanceof Error ? err.message : "Unexpected error";
-  return { ok: false, error: { code: "UNKNOWN", message } };
-}
-
-function fromValidation(error: { issues: { path: PropertyKey[]; message: string }[] }): Fail {
-  const first = error.issues[0];
-  return {
-    ok: false,
-    error: {
-      code: "VALIDATION",
-      field: typeof first?.path[0] === "string" ? first.path[0] : undefined,
-      message: first?.message ?? "Invalid input",
-    },
-  };
-}
-
-function newGoalId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `g${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
+// Hooks/components import the result type from here.
+export type { ActionResult } from "@/lib/action-result";
 
 export async function updateSettingsAction(
   raw: unknown,
@@ -47,41 +28,60 @@ export async function updateSettingsAction(
   const parsed = settingsInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    const { savingsGoal, savingsGoals, quickPresets, ...rest } = parsed.data;
+    const { savingsGoal, savingsGoals, quickPresets, timeZone, ...rest } =
+      parsed.data;
+
+    // Presets log variable expenses: each must point at one of the user's
+    // own Variable categories.
+    if (quickPresets) {
+      const uniqueCategoryIds = [...new Set(quickPresets.map((p) => p.categoryId))];
+      for (const categoryId of uniqueCategoryIds) {
+        const bad = await checkCategory(
+          user.id,
+          categoryId,
+          "Variable",
+          "quickPresets",
+        );
+        if (bad) return bad;
+      }
+    }
 
     // Resolve which goal-shape the form sent. The new /savings/goals page
     // sends `savingsGoals` directly. Legacy SettingsForm sends the single
     // `savingsGoal` shape (or null to clear) — translate it to a one-entry
-    // named goal so the new schema is the only on-disk truth.
+    // named goal so the new schema is the only on-disk truth. The id is
+    // kept stable (existing first goal, else LEGACY_GOAL_ID) so per-goal
+    // savings history doesn't orphan on every save.
     let resolvedGoals: PlainNamedSavingsGoal[] | undefined;
     if (savingsGoals !== undefined) {
       resolvedGoals = savingsGoals;
     } else if (savingsGoal !== undefined) {
-      resolvedGoals = savingsGoal
-        ? [
-            {
-              id: newGoalId(),
-              name: "General",
-              amountPaise: savingsGoal.amountPaise,
-              targetDate: savingsGoal.targetDate,
-              sharePct: 100,
-            },
-          ]
-        : [];
+      if (savingsGoal) {
+        const current = await getSettings(user.id);
+        resolvedGoals = [
+          {
+            id: current.savingsGoals[0]?.id ?? LEGACY_GOAL_ID,
+            name: current.savingsGoals[0]?.name ?? "General",
+            amountPaise: savingsGoal.amountPaise,
+            targetDate: savingsGoal.targetDate,
+            sharePct: 100,
+          },
+        ];
+      } else {
+        resolvedGoals = [];
+      }
     }
 
     const updated = await updateSettings(user.id, {
       ...rest,
-      quickPresets: quickPresets ?? [],
+      // Only touch fields the client actually sent; omitting presets must
+      // not wipe them.
+      ...(quickPresets !== undefined ? { quickPresets } : {}),
+      ...(timeZone !== undefined ? { timeZone } : {}),
       ...(resolvedGoals !== undefined ? { savingsGoals: resolvedGoals } : {}),
     });
-    revalidatePath("/dashboard");
-    revalidatePath("/variable");
-    revalidatePath("/fixed");
-    revalidatePath("/income");
-    revalidatePath("/settings");
-    revalidatePath("/savings");
-    return { ok: true, data: updated };
+    revalidatePath("/", "layout");
+    return ok(updated);
   } catch (err) {
     return fromUnknown(err);
   }
@@ -105,7 +105,7 @@ export async function updateSavingsGoalsAction(
     revalidatePath("/savings");
     revalidatePath("/savings/goals");
     revalidatePath("/settings");
-    return { ok: true, data: updated };
+    return ok(updated);
   } catch (err) {
     return fromUnknown(err);
   }

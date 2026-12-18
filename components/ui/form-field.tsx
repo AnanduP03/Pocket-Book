@@ -16,7 +16,7 @@ export function FormError({ message }: { message?: string | undefined }) {
   return (
     <p
       role="alert"
-      className="flex items-center gap-1.5 text-xs font-medium text-(--danger)"
+      className="flex items-center gap-1.5 text-xs font-medium text-(--danger-fg)"
     >
       <AlertCircle className="h-3.5 w-3.5" aria-hidden />
       {message}

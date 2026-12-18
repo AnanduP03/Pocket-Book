@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import { CheckCircle2, Zap } from "lucide-react";
 import {
@@ -41,8 +42,7 @@ export function AutoDebitReviewSheet({
       toast.success(
         `Confirmed ${res.data.confirmed} auto-debit${res.data.confirmed === 1 ? "" : "s"}`,
       );
-      await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
+      await invalidateFor(queryClient, "fixed");
       // Close the sheet only if we confirmed all remaining items.
       if (ids.length >= pending.length) onOpenChange(false);
     },
@@ -50,7 +50,7 @@ export function AutoDebitReviewSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[80vh]">
+      <SheetContent side="bottom" className="max-h-[85dvh]">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-(--muted)" aria-hidden />

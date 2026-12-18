@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMounted } from "@/lib/hooks/use-local-storage";
 import { useTheme } from "next-themes";
 
 const LABELS: Record<string, string> = {
@@ -15,8 +15,7 @@ const LABELS: Record<string, string> = {
  */
 export function AppearanceValue() {
   const { theme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   if (!mounted) return null;
   return <>{LABELS[theme ?? "system"] ?? "System"}</>;
 }

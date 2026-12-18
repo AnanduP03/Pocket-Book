@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { qk } from "@/lib/query-keys";
+import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,10 +14,9 @@ import {
 } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionLabel } from "@/components/layout/SectionLabel";
-import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { IncomeForm } from "./IncomeForm";
 import { IncomeList } from "./IncomeList";
-import { deleteIncomeAction, fetchIncome } from "../actions";
+import { createIncomeAction, deleteIncomeAction, fetchIncome } from "../actions";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import type { PlainIncomeEntry } from "@/db/repositories/income";
@@ -32,13 +32,11 @@ export function IncomeListView({
   defaultCurrency,
   defaultLocale,
 }: Props) {
-  const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<PlainIncomeEntry | null>(null);
-  const [deleting, setDeleting] = useState<PlainIncomeEntry | null>(null);
 
   const { data: entries = initial } = useQuery<PlainIncomeEntry[]>({
-    queryKey: ["income"],
+    queryKey: qk.income.list,
     queryFn: fetchIncome,
     initialData: initial,
   });
@@ -51,50 +49,23 @@ export function IncomeListView({
     (e) => new Date(e.effectiveDate).getTime() <= todayUtc.getTime(),
   );
 
-  const deleteWithUndo = (item: PlainIncomeEntry) => {
-    queryClient.cancelQueries({ queryKey: ["income"] });
-    const prev =
-      queryClient.getQueryData<PlainIncomeEntry[]>(["income"]) ?? null;
-
-    if (prev) {
-      queryClient.setQueryData<PlainIncomeEntry[]>(
-        ["income"],
-        prev.filter((e) => e.id !== item.id),
-      );
-    }
-
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (cancelled) return;
-      const res = await deleteIncomeAction(item.id);
-      if (!res.ok) {
-        if (prev) queryClient.setQueryData(["income"], prev);
-        toast.error(res.error.message);
-      }
-      await queryClient.invalidateQueries({ queryKey: ["income"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["dashboard", "charts"],
-      });
-    }, 6000);
-
-    toast("Income entry deleted", {
-      duration: 6000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          cancelled = true;
-          clearTimeout(timer);
-          if (prev) queryClient.setQueryData(["income"], prev);
-        },
-      },
-    });
-  };
+  const { deleteOne } = useUndoableDelete<PlainIncomeEntry>({
+    keys: [qk.income.all],
+    domains: ["income"],
+    action: deleteIncomeAction,
+    restore: (e) =>
+      createIncomeAction({
+        amountPaise: e.amountPaise,
+        effectiveDate: e.effectiveDate,
+        note: e.note,
+      }),
+    label: () => "Income entry deleted",
+  });
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Money in"
           title="Income"
           description="Track each income rate change. The most recent entry effective on or before today is what the dashboard uses."
           action={
@@ -145,7 +116,7 @@ export function IncomeListView({
           currency={defaultCurrency}
           locale={defaultLocale}
           onEdit={(e) => setEditing(e)}
-          onDelete={(e) => setDeleting(e)}
+          onDelete={deleteOne}
         />
       </section>
 
@@ -165,27 +136,6 @@ export function IncomeListView({
         {...(editing ? { entry: editing } : {})}
       />
 
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        title="Delete this income entry?"
-        description={
-          deleting
-            ? `${formatCurrency(deleting.amountPaise, defaultCurrency, defaultLocale)} effective ${formatDate(new Date(deleting.effectiveDate), defaultLocale)}`
-            : undefined
-        }
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          if (deleting) {
-            const target = deleting;
-            setDeleting(null);
-            deleteWithUndo(target);
-          }
-        }}
-      />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { syncAllIndexes } from "@/db/indexes";
 import { connectDb, disconnectDb } from "@/db/client";
 import { Category, type CategoryType } from "@/db/models/Category";
 import { Settings } from "@/db/models/Settings";
@@ -882,8 +883,7 @@ async function run(): Promise<void> {
   console.log(`Seeding under user ${email} (${userId})`);
 
   console.log("Ensuring default categories + settings…");
-  await Category.syncIndexes();
-  await Settings.syncIndexes();
+  await syncAllIndexes();
   const catByName = await ensureCategories(userId);
   await ensureSettings(userId, catByName);
 

@@ -74,7 +74,7 @@ export function VariableRangeSummary({
     >
       <dl className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="flex flex-col gap-1">
-          <dt className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+          <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
             {eyebrow}
           </dt>
           <dd className="font-display text-3xl tabular-nums tracking-tight text-(--text) sm:text-4xl">
@@ -84,7 +84,7 @@ export function VariableRangeSummary({
 
         {count === 0 ? null : (
           <div className="flex flex-col gap-1 text-sm sm:items-end">
-            <dt className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               Activity
             </dt>
             <dd className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums text-(--text)">
@@ -129,7 +129,7 @@ function DeltaPill({
   if (Math.abs(deltaPct) < 0.5) {
     return (
       <span
-        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-[10px] font-medium text-(--muted)"
+        className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-caption font-medium text-(--muted)"
         title={tooltip ? `On par vs ${tooltip}` : "On par"}
       >
         On par
@@ -143,7 +143,7 @@ function DeltaPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums text-(--text)",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-medium tabular-nums text-(--text)",
         tone,
       )}
       title={tooltip ? `vs ${tooltip}` : undefined}

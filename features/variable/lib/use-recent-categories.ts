@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
+import { useLocalStorageStrings } from "@/lib/hooks/use-local-storage";
 
 const RECENT_KEY = "pocketbook:recent-variable-categories";
 const MAX = 10;
@@ -21,36 +22,16 @@ export function useRecentCategories(): {
   recent: string[];
   recordUse: (categoryId: string) => void;
 } {
-  const [recent, setRecent] = useState<string[]>([]);
+  const [recent, setRecent] = useLocalStorageStrings(RECENT_KEY);
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(RECENT_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setRecent(parsed.filter((x): x is string => typeof x === "string"));
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const recordUse = useCallback((categoryId: string) => {
-    setRecent((prev) => {
-      const next = [categoryId, ...prev.filter((id) => id !== categoryId)].slice(
-        0,
-        MAX,
+  const recordUse = useCallback(
+    (categoryId: string) => {
+      setRecent(
+        [categoryId, ...recent.filter((id) => id !== categoryId)].slice(0, MAX),
       );
-      try {
-        window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }, []);
+    },
+    [recent, setRecent],
+  );
 
   return { recent, recordUse };
 }

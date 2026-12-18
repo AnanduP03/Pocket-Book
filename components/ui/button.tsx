@@ -20,7 +20,9 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-10 px-4 py-2 sm:h-9",
-        sm: "h-8 px-3 text-xs",
+        // 44px touch target on phones; compact 32px from sm+ where
+        // pointer precision is higher.
+        sm: "h-11 px-3 text-xs sm:h-8",
         lg: "h-11 px-6 text-base",
         // Mobile: 44px (Apple HIG floor). Desktop (sm+): 36px where pointer
         // precision is higher and screen real estate is tighter.

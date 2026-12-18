@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { resolveIcon } from "../lib/icons";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,6 @@ export function CategoryIcon({
   className?: string;
   size?: "sm" | "md" | "lg";
 }) {
-  const Icon = resolveIcon(name);
   const dim = {
     sm: { box: "h-7 w-7", icon: "h-3.5 w-3.5" },
     md: { box: "h-9 w-9", icon: "h-4 w-4" },
@@ -28,7 +28,11 @@ export function CategoryIcon({
         className,
       )}
     >
-      <Icon className={dim.icon} style={{ color }} strokeWidth={2.25} />
+      {createElement(resolveIcon(name), {
+        className: dim.icon,
+        style: { color },
+        strokeWidth: 2.25,
+      })}
     </span>
   );
 }

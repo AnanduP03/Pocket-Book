@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import {
+  fixedSpendForMonth,
+  paymentCycleKey,
+  type FixedLike,
+  type PaymentLike,
+} from "./fixed-spend";
+
+const utc = (y: number, m: number, d: number) =>
+  new Date(Date.UTC(y, m - 1, d));
+
+const rent: FixedLike = {
+  id: "rent",
+  categoryId: "home",
+  amountPaise: 20_000_00,
+  isActive: true,
+  startDate: utc(2026, 1, 5),
+  intervalValue: 1,
+  intervalUnit: "month",
+  endDate: null,
+  skippedCycles: [],
+};
+
+const pay = (
+  amountPaise: number,
+  paidDate: Date,
+  cycleStart: Date | null,
+  fixedExpenseId = "rent",
+): PaymentLike => ({ fixedExpenseId, amountPaise, paidDate, cycleStart });
+
+describe("fixedSpendForMonth", () => {
+  it("past months use actual payment amounts, not the current price", () => {
+    const repriced = { ...rent, amountPaise: 25_000_00 };
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 3, 1),
+      nextMonthStart: utc(2026, 4, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [repriced],
+      payments: [pay(20_000_00, utc(2026, 3, 6), utc(2026, 3, 5))],
+    });
+    expect(res.totalPaise).toBe(20_000_00);
+    expect(res.projectedPaise).toBe(0);
+    expect(res.byCategory.get("home")).toBe(20_000_00);
+  });
+
+  it("pausing an expense keeps its past payments in history", () => {
+    const paused = { ...rent, isActive: false };
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 3, 1),
+      nextMonthStart: utc(2026, 4, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [paused],
+      payments: [pay(20_000_00, utc(2026, 3, 6), utc(2026, 3, 5))],
+    });
+    expect(res.totalPaise).toBe(20_000_00);
+  });
+
+  it("unpaid past cycles are not invented", () => {
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 3, 1),
+      nextMonthStart: utc(2026, 4, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [rent],
+      payments: [],
+    });
+    expect(res.totalPaise).toBe(0);
+  });
+
+  it("current month: paid cycle counts actual, unpaid future cycles projected", () => {
+    const weekly: FixedLike = {
+      ...rent,
+      id: "gym",
+      categoryId: "health",
+      amountPaise: 500_00,
+      startDate: utc(2026, 6, 1),
+      intervalUnit: "week",
+    };
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 6, 1),
+      nextMonthStart: utc(2026, 7, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [rent, weekly],
+      payments: [
+        pay(19_000_00, utc(2026, 6, 5), utc(2026, 6, 5)),
+        pay(450_00, utc(2026, 6, 1), utc(2026, 6, 1), "gym"),
+      ],
+    });
+    // rent paid 19k (actual); gym paid 450 for Jun 1, projected Jun 8/15/22/29.
+    expect(res.paidPaise).toBe(19_000_00 + 450_00);
+    expect(res.projectedPaise).toBe(4 * 500_00);
+    expect(res.byCategory.get("health")).toBe(450_00 + 4 * 500_00);
+  });
+
+  it("skipped cycles are not projected", () => {
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 7, 1),
+      nextMonthStart: utc(2026, 8, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [{ ...rent, skippedCycles: [utc(2026, 7, 5)] }],
+      payments: [],
+    });
+    expect(res.totalPaise).toBe(0);
+  });
+
+  it("a late payment is attributed to the cycle it settles", () => {
+    const res = fixedSpendForMonth({
+      monthStart: utc(2026, 5, 1),
+      nextMonthStart: utc(2026, 6, 1),
+      today: utc(2026, 6, 10),
+      fixedItems: [rent],
+      payments: [pay(20_000_00, utc(2026, 6, 2), utc(2026, 5, 5))],
+    });
+    expect(res.totalPaise).toBe(20_000_00);
+  });
+
+  it("legacy payments without cycleStart derive the cycle from paidDate", () => {
+    expect(paymentCycleKey(pay(1, utc(2026, 6, 2), null), rent)).toBe(
+      "rent:2026-05-05",
+    );
+  });
+});

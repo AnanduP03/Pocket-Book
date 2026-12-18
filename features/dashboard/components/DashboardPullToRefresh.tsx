@@ -74,10 +74,10 @@ export function DashboardPullToRefresh() {
         )}
       >
         {refreshing ? (
-          <Loader2 className="h-4 w-4 animate-spin text-(--accent)" />
+          <Loader2 className="h-4 w-4 animate-spin text-(--accent-text)" />
         ) : (
           <ArrowDown
-            className="h-4 w-4 text-(--accent)"
+            className="h-4 w-4 text-(--accent-text)"
             style={{
               transform: `rotate(${armed ? 180 : 0}deg)`,
               transition: "transform 160ms cubic-bezier(0.32, 0.72, 0, 1)",

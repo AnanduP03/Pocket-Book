@@ -28,7 +28,7 @@ export function UserMenu({ name, email }: Props) {
           size="icon-touch"
           variant="ghost"
           aria-label="Sign out"
-          className="text-(--danger)/80 hover:bg-(--danger)/15 hover:text-(--danger)"
+          className="text-(--danger-fg)/80 hover:bg-(--danger)/15 hover:text-(--danger-fg)"
         >
           <LogOut className="h-4 w-4" aria-hidden />
         </Button>

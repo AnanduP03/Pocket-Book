@@ -1,12 +1,19 @@
 import "server-only";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
-import { incomeForMonthEnd } from "@/db/repositories/income";
+import { listIncomeForWindow } from "@/db/repositories/income";
 import {
+  listPaymentsAttributedToRange,
   listPaymentsForRange,
   type PlainPayment,
 } from "@/db/repositories/payments";
-import { listVariable, type PlainVariable } from "@/db/repositories/variable";
+import {
+  listVariable,
+  sumVariableInRange,
+  variableTotalsByMonthCategory,
+  type PlainVariable,
+  type VariableMonthCategoryTotal,
+} from "@/db/repositories/variable";
 import {
   getSavingsBalance,
   getSavingsBalanceByGoal,
@@ -17,28 +24,36 @@ import {
 import {
   getSettings,
   type PlainNamedSavingsGoal,
+  type PlainSettings,
 } from "@/db/repositories/settings";
 import {
-  cycleBoundsAt,
   deriveStatus,
   renewalsInRange,
   ruleOf,
 } from "@/features/fixed/lib/billing";
 import {
-  endOfMonthUtc,
-  startOfMonthUtc,
-  toDateInputValue,
-} from "@/lib/format/date";
+  fixedSpendForMonth,
+  paidCycleKeys,
+} from "@/features/fixed/lib/fixed-spend";
+import {
+  buildPendingSweep,
+  buildShortfallHint,
+  daysElapsedIn,
+  incomeAsOf,
+  monthWindowUtc,
+  projectedFreeCash,
+  type MonthWindow,
+  type PendingSweep,
+  type ShortfallHint,
+} from "@/features/savings/lib/month-surplus";
+import { todayInTimeZone, toDateInputValue } from "@/lib/format/date";
 import { requireUser } from "@/lib/auth/server";
+
+export type { PendingSweep, ShortfallHint } from "@/features/savings/lib/month-surplus";
 
 const MONTH_LABELS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-const MONTH_LABELS_LONG = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
 ];
 
 export type FixedStatusCounts = {
@@ -111,19 +126,6 @@ export type MonthlyTotal = {
   freeCashPaise: number;
 };
 
-export type PendingSweep = {
-  monthLabel: string;
-  monthStart: string; // ISO
-  monthEnd: string;
-  surplusPaise: number;
-};
-
-export type ShortfallHint = {
-  shortfallPaise: number;
-  balancePaise: number;
-  coverablePaise: number;
-};
-
 export type SpendingClimate = "tight" | "brisk" | "steady" | "surplus";
 
 export type DashboardData = {
@@ -133,11 +135,7 @@ export type DashboardData = {
   monthlyFixedPaise: number;
   monthlyVariablePaise: number;
   remainingFixedPaise: number;
-  avgVariablePaise: number;
-  trailingMonthsForAvg: number;
   freeCashPaise: number;
-  projectedEndOfMonthFreeCashPaise: number;
-  projectedRunsOutAtIso: string | null;
   daysInMonth: number;
   daysElapsed: number;
   todaySpendPaise: number;
@@ -145,17 +143,12 @@ export type DashboardData = {
   monthlyTotals: MonthlyTotal[];
   dailySpend: MonthlyDailySpend[];
   statusCounts: FixedStatusCounts;
-  fixedHighlights: PlainFixedExpense[];
-  recentVariable: PlainVariable[];
   categories: PlainCategory[];
   autoDebitNeedsConfirm: PlainFixedExpense[];
   pendingSweep: PendingSweep | null;
   shortfallHint: ShortfallHint | null;
   savingsBalance: number;
   savingsThisMonthDeltaPaise: number;
-  savingsGoalAmountPaise: number | null;
-  savingsGoalTargetDate: string | null;
-  monthlySavingsAvgPaise: number;
   savingsGoals: PlainNamedSavingsGoal[];
   /** Serialized as plain entries since Map isn't JSON-serializable. Keyed
    *  by goalId; "" key (empty string) holds unallocated / legacy entries. */
@@ -167,19 +160,23 @@ export type DashboardData = {
   spendingClimate: SpendingClimate;
 };
 
-/** Lean payload SSR'd into the dashboard page. Excludes the heaviest pieces
- *  (`monthlyBreakdowns`, `dailySpend`) which load asynchronously via React
- *  Query in the chart components. */
-export type DashboardCoreData = Omit<
+/** Home screen payload (SSR'd). */
+export type HomeSummaryData = Omit<
   DashboardData,
-  "monthlyBreakdowns" | "dailySpend"
+  "monthlyBreakdowns" | "dailySpend" | "monthlyTotals" | "categories"
 >;
 
-/** Charts-only slice fetched client-side via React Query. */
-export type DashboardChartsData = Pick<
+/** Insights screen payload (SSR'd); charts load the rest via React Query. */
+export type InsightsCoreData = Pick<
   DashboardData,
-  "monthlyBreakdowns" | "dailySpend"
+  "currency" | "locale" | "monthlyTotals" | "categories"
 >;
+
+/** Cheap slice (aggregations only): per-category breakdowns. */
+export type DashboardBreakdownsData = Pick<DashboardData, "monthlyBreakdowns">;
+
+/** Heavy slice (row-level): per-day spend for the heatmap. */
+export type DashboardDailyData = Pick<DashboardData, "dailySpend">;
 
 /**
  * Classify the current month's spending temperature.
@@ -218,59 +215,97 @@ type MonthBucket = {
   year: number;
   month: number;
   start: Date;
-  end: Date;
+  /** Exclusive. */
+  nextStart: Date;
+  daysInMonth: number;
   fixedPaise: number;
+  /** Unpaid fixed cycles still to come (current/future months only). */
+  projectedFixedPaise: number;
   variablePaise: number;
   variableByCategory: Map<string, number>;
   fixedByCategory: Map<string, number>;
 };
 
-function buildBucket(ref: Date): MonthBucket {
-  const mStart = startOfMonthUtc(ref);
-  const mEnd = endOfMonthUtc(ref);
-  return {
-    label: MONTH_LABELS_SHORT[mStart.getUTCMonth()] ?? "",
-    year: mStart.getUTCFullYear(),
-    month: mStart.getUTCMonth(),
-    start: mStart,
-    end: mEnd,
-    fixedPaise: 0,
-    variablePaise: 0,
-    variableByCategory: new Map(),
-    fixedByCategory: new Map(),
-  };
+/** Six calendar months ending with the user's current month. */
+function sixMonthWindows(today: Date): MonthWindow[] {
+  const out: MonthWindow[] = [];
+  for (let i = 5; i >= 0; i--) out.push(monthWindowUtc(today, -i));
+  return out;
 }
 
-function fillBucket(
-  b: MonthBucket,
-  fixedItems: PlainFixedExpense[],
-  variableItems: PlainVariable[],
-): void {
-  for (const f of fixedItems) {
-    if (!f.isActive) continue;
-    const renewals = renewalsInRange(
-      ruleOf(f),
-      b.start,
-      b.end,
-      f.skippedCycles ?? null,
-    );
-    if (renewals.length === 0) continue;
-    const sum = renewals.length * f.amountPaise;
-    b.fixedPaise += sum;
-    b.fixedByCategory.set(
-      f.categoryId,
-      (b.fixedByCategory.get(f.categoryId) ?? 0) + sum,
-    );
-  }
-  for (const v of variableItems) {
-    const d = new Date(v.date);
-    if (d.getTime() < b.start.getTime() || d.getTime() > b.end.getTime()) continue;
-    b.variablePaise += v.amountPaise;
-    b.variableByCategory.set(
-      v.categoryId,
-      (b.variableByCategory.get(v.categoryId) ?? 0) + v.amountPaise,
-    );
-  }
+type WindowData = {
+  settings: PlainSettings;
+  today: Date;
+  windows: MonthWindow[];
+  fixedItems: PlainFixedExpense[];
+  payments: PlainPayment[];
+  variableRows: VariableMonthCategoryTotal[];
+};
+
+async function userToday(userId: string): Promise<{
+  settings: PlainSettings;
+  today: Date;
+}> {
+  const settings = await getSettings(userId);
+  return { settings, today: todayInTimeZone(settings.timeZone) };
+}
+
+/** Everything the six-month buckets need, in one parallel batch. */
+async function loadSixMonths(
+  userId: string,
+  settings: PlainSettings,
+  today: Date,
+): Promise<WindowData> {
+  const windows = sixMonthWindows(today);
+  const first = windows[0]!;
+  const last = windows[windows.length - 1]!;
+  const [fixedItems, payments, variableRows] = await Promise.all([
+    listFixed(userId),
+    listPaymentsAttributedToRange(userId, first.start, last.nextStart),
+    variableTotalsByMonthCategory(userId, first.start, last.lastDay),
+  ]);
+  return { settings, today, windows, fixedItems, payments, variableRows };
+}
+
+/**
+ * Fill buckets: fixed spend uses actual payments for past cycles and
+ * projects only unpaid current/future cycles (features/fixed/lib/fixed-spend).
+ */
+function buildBuckets(data: WindowData): MonthBucket[] {
+  const fixedById = new Map(data.fixedItems.map((f) => [f.id, f] as const));
+  const paidKeys = paidCycleKeys(data.payments, fixedById);
+  return data.windows.map((w) => {
+    const fixed = fixedSpendForMonth({
+      monthStart: w.start,
+      nextMonthStart: w.nextStart,
+      today: data.today,
+      fixedItems: data.fixedItems,
+      payments: data.payments,
+      paidKeys,
+    });
+    const b: MonthBucket = {
+      label: MONTH_LABELS_SHORT[w.start.getUTCMonth()] ?? "",
+      year: w.start.getUTCFullYear(),
+      month: w.start.getUTCMonth(),
+      start: w.start,
+      nextStart: w.nextStart,
+      daysInMonth: w.daysInMonth,
+      fixedPaise: fixed.totalPaise,
+      projectedFixedPaise: fixed.projectedPaise,
+      variablePaise: 0,
+      variableByCategory: new Map(),
+      fixedByCategory: fixed.byCategory,
+    };
+    for (const r of data.variableRows) {
+      if (r.year !== b.year || r.month !== b.month) continue;
+      b.variablePaise += r.totalPaise;
+      b.variableByCategory.set(
+        r.categoryId,
+        (b.variableByCategory.get(r.categoryId) ?? 0) + r.totalPaise,
+      );
+    }
+    return b;
+  });
 }
 
 function computeBreakdown(
@@ -331,7 +366,7 @@ function buildDailySpend(
     const paid = new Date(p.paidDate);
     if (
       paid.getTime() < bucket.start.getTime() ||
-      paid.getTime() > bucket.end.getTime()
+      paid.getTime() >= bucket.nextStart.getTime()
     )
       continue;
     const f = fixedById.get(p.fixedExpenseId);
@@ -352,7 +387,7 @@ function buildDailySpend(
     const renewals = renewalsInRange(
       ruleOf(f),
       bucket.start,
-      bucket.end,
+      new Date(bucket.nextStart.getTime() - 86_400_000),
       f.skippedCycles ?? null,
     );
     for (const r of renewals) {
@@ -376,7 +411,7 @@ function buildDailySpend(
     const dt = new Date(v.date);
     if (
       dt.getTime() < bucket.start.getTime() ||
-      dt.getTime() > bucket.end.getTime()
+      dt.getTime() >= bucket.nextStart.getTime()
     )
       continue;
     const d = ensure(toDateInputValue(dt));
@@ -404,74 +439,44 @@ function buildDailySpend(
     label: bucket.label,
     year: bucket.year,
     month: bucket.month,
-    daysInMonth: bucket.end.getUTCDate(),
+    daysInMonth: bucket.daysInMonth,
     totalPaise,
     maxDayPaise,
     days,
   };
 }
 
-export async function fetchDashboardCore(): Promise<DashboardCoreData> {
+/**
+ * Home screen: this month's figures, fixed status, sweep / cover offers,
+ * savings and climate. "Today" and the current month follow the user's
+ * time zone (settings.timeZone).
+ */
+export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const user = await requireUser();
-  const now = new Date();
-  const monthStart = startOfMonthUtc(now);
-  const monthEnd = endOfMonthUtc(now);
-  const lastMonthRef = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
-  );
-  const lastMonthStart = startOfMonthUtc(lastMonthRef);
-  const lastMonthEnd = endOfMonthUtc(lastMonthRef);
-  const sixMonthsAgo = startOfMonthUtc(
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)),
-  );
-  const threeMoBackStart = startOfMonthUtc(
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 3, 1)),
-  );
-
-  const fixedItemsPromise = listFixed(user.id);
-
-  const monthRefs: Date[] = [];
-  for (let i = 5; i >= 0; i--) {
-    monthRefs.push(
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)),
-    );
-  }
-  const monthIncomePromises = monthRefs.map((ref) =>
-    incomeForMonthEnd(user.id, endOfMonthUtc(ref)),
-  );
+  const { settings, today } = await userToday(user.id);
+  const windows = sixMonthWindows(today);
+  const current = windows[windows.length - 1]!;
+  const previous = windows[windows.length - 2]!;
 
   const [
-    settings,
-    fixedItems,
-    variableItems,
-    categories,
-    currentIncome,
-    lastMonthIncome,
+    data,
+    incomes,
     savingsBalance,
     monthSurplusAlreadySwept,
     monthCoverAlreadyRecorded,
     savingsThisMonthDeltaPaise,
-    monthIncomes,
-    trailingThreeMoSavingsSum,
     savingsBalanceByGoalMap,
+    todaySpendPaise,
   ] = await Promise.all([
-    getSettings(user.id),
-    fixedItemsPromise,
-    listVariable(user.id, {
-      start: sixMonthsAgo,
-      end: monthEnd,
-      limit: 10_000,
-    }),
-    listCategories(user.id),
-    incomeForMonthEnd(user.id, monthEnd),
-    incomeForMonthEnd(user.id, lastMonthEnd),
+    loadSixMonths(user.id, settings, today),
+    // Only current + previous month income are needed here.
+    listIncomeForWindow(user.id, previous.start, current.nextStart),
     getSavingsBalance(user.id),
-    hasMonthSurplus(user.id, lastMonthStart, lastMonthEnd),
-    hasMonthCover(user.id, monthStart, monthEnd),
-    sumSavingsInRange(user.id, monthStart, monthEnd),
-    Promise.all(monthIncomePromises),
-    sumSavingsInRange(user.id, threeMoBackStart, lastMonthEnd),
+    hasMonthSurplus(user.id, previous),
+    hasMonthCover(user.id, current),
+    sumSavingsInRange(user.id, current.start, current.nextStart),
     getSavingsBalanceByGoal(user.id),
+    sumVariableInRange(user.id, today, today),
   ]);
 
   const savingsBalanceByGoal: Record<string, number> = {};
@@ -479,59 +484,27 @@ export async function fetchDashboardCore(): Promise<DashboardCoreData> {
     savingsBalanceByGoal[k ?? ""] = v;
   }
 
-  const todayMidnightUtc = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-
-  const buckets: MonthBucket[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const ref = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    const b = buildBucket(ref);
-    fillBucket(b, fixedItems, variableItems);
-    buckets.push(b);
-  }
+  const buckets = buildBuckets(data);
   const currentBucket = buckets[buckets.length - 1]!;
+  const lastBucket = buckets[buckets.length - 2]!;
 
-  const lastBucket = buildBucket(lastMonthRef);
-  fillBucket(lastBucket, fixedItems, variableItems);
-
-  const monthlyIncomePaise = currentIncome?.amountPaise ?? 0;
+  const monthlyIncomePaise = incomeAsOf(incomes, current.nextStart);
   const monthlyFixedPaise = currentBucket.fixedPaise;
   const monthlyVariablePaise = currentBucket.variablePaise;
   const freeCashPaise =
     monthlyIncomePaise - monthlyFixedPaise - monthlyVariablePaise;
 
-  const today = now.getUTCDate();
-  const daysInMonth = monthEnd.getUTCDate();
-  const daysElapsed = Math.max(1, Math.min(today, daysInMonth));
-  const dailyVariableBurn = monthlyVariablePaise / daysElapsed;
-  const remainingDays = daysInMonth - daysElapsed;
-  const projectedExtraVariable = Math.round(dailyVariableBurn * remainingDays);
-  const projectedEndOfMonthFreeCashPaise =
-    monthlyIncomePaise -
-    monthlyFixedPaise -
-    monthlyVariablePaise -
-    projectedExtraVariable;
-
-  // Forecast: at current burn, when does free cash hit zero?
-  // null when free cash is already gone, when the projection ends positive
-  // ("on track"), or when burn is zero. The date is clamped to month-end
-  // since free-cash semantics reset at month boundaries.
-  let projectedRunsOutAtIso: string | null = null;
-  if (
-    freeCashPaise > 0 &&
-    projectedEndOfMonthFreeCashPaise < 0 &&
-    dailyVariableBurn > 0
-  ) {
-    const daysFromToday = Math.ceil(freeCashPaise / dailyVariableBurn);
-    const out = new Date(now.getTime());
-    out.setUTCDate(out.getUTCDate() + daysFromToday);
-    if (out.getTime() > monthEnd.getTime()) {
-      projectedRunsOutAtIso = monthEnd.toISOString();
-    } else {
-      projectedRunsOutAtIso = out.toISOString();
-    }
-  }
+  const daysInMonth = current.daysInMonth;
+  const daysElapsed = daysElapsedIn(current, today);
+  const projectedEndOfMonthFreeCashPaise = projectedFreeCash(
+    {
+      incomePaise: monthlyIncomePaise,
+      fixedPaise: monthlyFixedPaise,
+      variablePaise: monthlyVariablePaise,
+    },
+    daysElapsed,
+    daysInMonth,
+  );
 
   const statusCounts: FixedStatusCounts = {
     paid: 0,
@@ -540,131 +513,57 @@ export async function fetchDashboardCore(): Promise<DashboardCoreData> {
     inactive: 0,
     skipped: 0,
   };
-  const overdue: PlainFixedExpense[] = [];
-  const upcoming: PlainFixedExpense[] = [];
-  const paid: PlainFixedExpense[] = [];
   const autoDebitNeedsConfirm: PlainFixedExpense[] = [];
-  let remainingFixedPaise = 0;
-  for (const f of fixedItems) {
+  for (const f of data.fixedItems) {
     const status = deriveStatus(
       ruleOf(f),
       f.lastPaidDate ? new Date(f.lastPaidDate) : null,
-      now,
+      today,
       f.isActive,
       f.skippedCycles ?? null,
     );
     if (status === "paid") {
       statusCounts.paid++;
-      paid.push(f);
     } else if (status === "overdue") {
       statusCounts.overdue++;
-      overdue.push(f);
       if (f.isAutoDebit && f.isActive) autoDebitNeedsConfirm.push(f);
     } else if (status === "upcoming") {
       statusCounts.upcoming++;
-      upcoming.push(f);
     } else if (status === "skipped") {
       statusCounts.skipped++;
     } else {
       statusCounts.inactive++;
     }
-
-    if (!f.isActive) continue;
-    const lastPaid = f.lastPaidDate ? new Date(f.lastPaidDate) : null;
-    let countFrom = monthStart;
-    if (lastPaid) {
-      const bounds = cycleBoundsAt(ruleOf(f), lastPaid);
-      if (bounds) {
-        const dayAfterCycle = new Date(bounds.end.getTime() + 86_400_000);
-        if (dayAfterCycle.getTime() > countFrom.getTime()) {
-          countFrom = dayAfterCycle;
-        }
-      }
-    }
-    if (countFrom.getTime() <= monthEnd.getTime()) {
-      const renewals = renewalsInRange(
-        ruleOf(f),
-        countFrom,
-        monthEnd,
-        f.skippedCycles ?? null,
-      );
-      remainingFixedPaise += renewals.length * f.amountPaise;
-    }
   }
-  const fixedHighlights = [...overdue, ...upcoming, ...paid].slice(0, 6);
+  // Unpaid, non-skipped cycles of active bills left this month.
+  const remainingFixedPaise = currentBucket.projectedFixedPaise;
 
-  // listVariable returns items sorted by date desc, _id desc — no need
-  // to re-sort the (potentially large) trailing-6-month list here.
-  const recentVariable = variableItems.slice(0, 8);
-
-  let pendingSweep: PendingSweep | null = null;
-  if (!monthSurplusAlreadySwept) {
-    const lastIncome = lastMonthIncome?.amountPaise ?? 0;
-    const surplus = lastIncome - lastBucket.fixedPaise - lastBucket.variablePaise;
-    if (surplus > 0) {
-      pendingSweep = {
-        monthLabel: `${MONTH_LABELS_LONG[lastMonthStart.getUTCMonth()]} ${lastMonthStart.getUTCFullYear()}`,
-        monthStart: lastMonthStart.toISOString(),
-        monthEnd: lastMonthEnd.toISOString(),
-        surplusPaise: surplus,
-      };
-    }
-  }
-
-  let shortfallHint: ShortfallHint | null = null;
-  if (
-    !monthCoverAlreadyRecorded &&
-    projectedEndOfMonthFreeCashPaise < 0 &&
-    savingsBalance > 0
-  ) {
-    const shortfall = -projectedEndOfMonthFreeCashPaise;
-    shortfallHint = {
-      shortfallPaise: shortfall,
-      balancePaise: savingsBalance,
-      coverablePaise: Math.min(shortfall, savingsBalance),
-    };
-  }
-
-  const trailingBuckets = buckets.slice(0, -1);
-  const activeTrailingBuckets = trailingBuckets.filter(
-    (b) => b.variablePaise > 0 || b.fixedPaise > 0,
+  const pendingSweep: PendingSweep | null = buildPendingSweep(
+    previous,
+    {
+      incomePaise: incomeAsOf(incomes, previous.nextStart),
+      fixedPaise: lastBucket.fixedPaise,
+      variablePaise: lastBucket.variablePaise,
+    },
+    monthSurplusAlreadySwept,
   );
-  const trailingMonthsForAvg = activeTrailingBuckets.length;
+
+  const shortfallHint: ShortfallHint | null = buildShortfallHint(
+    projectedEndOfMonthFreeCashPaise,
+    savingsBalance,
+    monthCoverAlreadyRecorded,
+  );
+
+  const activeTrailingBuckets = buckets
+    .slice(0, -1)
+    .filter((b) => b.variablePaise > 0 || b.fixedPaise > 0);
   const avgVariablePaise =
-    trailingMonthsForAvg > 0
+    activeTrailingBuckets.length > 0
       ? Math.round(
           activeTrailingBuckets.reduce((s, b) => s + b.variablePaise, 0) /
-            trailingMonthsForAvg,
+            activeTrailingBuckets.length,
         )
       : 0;
-
-  const monthlyTotals: MonthlyTotal[] = buckets.map((b, i) => {
-    const incomePaise = monthIncomes[i]?.amountPaise ?? 0;
-    const freeCashPaise = incomePaise - b.fixedPaise - b.variablePaise;
-    return {
-      label: b.label,
-      year: b.year,
-      month: b.month,
-      incomePaise,
-      variablePaise: b.variablePaise,
-      fixedPaise: b.fixedPaise,
-      freeCashPaise,
-    };
-  });
-
-  const todayIso = toDateInputValue(todayMidnightUtc);
-  let todaySpendPaise = 0;
-  for (const v of variableItems) {
-    if (toDateInputValue(new Date(v.date)) === todayIso) {
-      todaySpendPaise += v.amountPaise;
-    }
-  }
-
-  const monthlySavingsAvgPaise = Math.round(trailingThreeMoSavingsSum / 3);
-  const savingsGoalAmountPaise = settings.savingsGoal?.amountPaise ?? null;
-  const savingsGoalTargetDate = settings.savingsGoal?.targetDate
-    ? settings.savingsGoal.targetDate.toISOString()
-    : null;
 
   return {
     currency: settings.defaultCurrency,
@@ -673,27 +572,16 @@ export async function fetchDashboardCore(): Promise<DashboardCoreData> {
     monthlyFixedPaise,
     monthlyVariablePaise,
     remainingFixedPaise,
-    avgVariablePaise,
-    trailingMonthsForAvg,
     freeCashPaise,
-    projectedEndOfMonthFreeCashPaise,
-    projectedRunsOutAtIso,
     daysInMonth,
     daysElapsed,
     todaySpendPaise,
-    monthlyTotals,
     statusCounts,
-    fixedHighlights,
-    recentVariable,
-    categories,
     autoDebitNeedsConfirm,
     pendingSweep,
     shortfallHint,
     savingsBalance,
     savingsThisMonthDeltaPaise,
-    savingsGoalAmountPaise,
-    savingsGoalTargetDate,
-    monthlySavingsAvgPaise,
     savingsGoals: settings.savingsGoals,
     savingsBalanceByGoal,
     spendingClimate: classifyClimate({
@@ -707,59 +595,50 @@ export async function fetchDashboardCore(): Promise<DashboardCoreData> {
   };
 }
 
-export async function fetchDashboardCharts(): Promise<DashboardChartsData> {
+/** Insights screen: six-month totals + categories (one income query). */
+export async function fetchInsightsCore(): Promise<InsightsCoreData> {
   const user = await requireUser();
-  const now = new Date();
-  const monthEnd = endOfMonthUtc(now);
-  const sixMonthsAgo = startOfMonthUtc(
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)),
-  );
-
-  const fixedItemsPromise = listFixed(user.id);
-  const paymentsPromise = fixedItemsPromise.then((items) =>
-    listPaymentsForRange(
-      user.id,
-      items.map((f) => f.id),
-      sixMonthsAgo,
-      monthEnd,
-    ),
-  );
-
-  const [fixedItems, variableItems, categories, payments] = await Promise.all([
-    fixedItemsPromise,
-    listVariable(user.id, {
-      start: sixMonthsAgo,
-      end: monthEnd,
-      limit: 10_000,
-    }),
+  const { settings, today } = await userToday(user.id);
+  const windows = sixMonthWindows(today);
+  const first = windows[0]!;
+  const last = windows[windows.length - 1]!;
+  const [data, incomes, categories] = await Promise.all([
+    loadSixMonths(user.id, settings, today),
+    listIncomeForWindow(user.id, first.start, last.nextStart),
     listCategories(user.id),
-    paymentsPromise,
+  ]);
+  const buckets = buildBuckets(data);
+  const monthlyTotals: MonthlyTotal[] = buckets.map((b) => {
+    const incomePaise = incomeAsOf(incomes, b.nextStart);
+    return {
+      label: b.label,
+      year: b.year,
+      month: b.month,
+      incomePaise,
+      variablePaise: b.variablePaise,
+      fixedPaise: b.fixedPaise,
+      freeCashPaise: incomePaise - b.fixedPaise - b.variablePaise,
+    };
+  });
+  return {
+    currency: settings.defaultCurrency,
+    locale: settings.locale,
+    monthlyTotals,
+    categories,
+  };
+}
+
+/** Per-category breakdowns. Aggregation-only: no expense rows are loaded. */
+export async function fetchDashboardBreakdowns(): Promise<DashboardBreakdownsData> {
+  const user = await requireUser();
+  const { settings, today } = await userToday(user.id);
+  const [data, categories] = await Promise.all([
+    loadSixMonths(user.id, settings, today),
+    listCategories(user.id),
   ]);
 
   const categoryById = new Map(categories.map((c) => [c.id, c] as const));
-  const fixedById = new Map(fixedItems.map((f) => [f.id, f] as const));
-
-  const paidCycleKeys = new Set<string>();
-  for (const p of payments) {
-    const f = fixedById.get(p.fixedExpenseId);
-    if (!f) continue;
-    const bounds = cycleBoundsAt(ruleOf(f), new Date(p.paidDate));
-    if (bounds) {
-      paidCycleKeys.add(`${f.id}:${toDateInputValue(bounds.start)}`);
-    }
-  }
-
-  const todayMidnightUtc = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-
-  const buckets: MonthBucket[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const ref = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    const b = buildBucket(ref);
-    fillBucket(b, fixedItems, variableItems);
-    buckets.push(b);
-  }
+  const buckets = buildBuckets(data);
 
   const monthlyBreakdowns: MonthlyBreakdown[] = buckets.map((bucket, i) => {
     const trailing = buckets.slice(0, i);
@@ -783,18 +662,66 @@ export async function fetchDashboardCharts(): Promise<DashboardChartsData> {
     };
   });
 
-  const dailySpend = buckets.map((b) =>
+  return { monthlyBreakdowns };
+}
+
+/** Max variable rows the heatmap loads (row-level: it shows notes). */
+const DAILY_ROW_CAP = 10_000;
+
+/** Per-day detail for the heatmap. Needs row-level expenses (notes). */
+export async function fetchDashboardDaily(): Promise<DashboardDailyData> {
+  const user = await requireUser();
+  const { today } = await userToday(user.id);
+  const windows = sixMonthWindows(today);
+  const first = windows[0]!;
+  const last = windows[windows.length - 1]!;
+
+  const fixedItemsPromise = listFixed(user.id);
+  const paymentsPromise = fixedItemsPromise.then((items) =>
+    listPaymentsForRange(
+      user.id,
+      items.map((f) => f.id),
+      first.start,
+      last.nextStart,
+    ),
+  );
+
+  const [fixedItems, variableItems, payments] = await Promise.all([
+    fixedItemsPromise,
+    listVariable(user.id, {
+      start: first.start,
+      end: last.lastDay,
+      limit: DAILY_ROW_CAP,
+    }),
+    paymentsPromise,
+  ]);
+
+  const fixedById = new Map(fixedItems.map((f) => [f.id, f] as const));
+  const paidKeys = paidCycleKeys(payments, fixedById);
+
+  const dailySpend = windows.map((w) =>
     buildDailySpend(
-      b,
+      {
+        label: MONTH_LABELS_SHORT[w.start.getUTCMonth()] ?? "",
+        year: w.start.getUTCFullYear(),
+        month: w.start.getUTCMonth(),
+        start: w.start,
+        nextStart: w.nextStart,
+        daysInMonth: w.daysInMonth,
+        fixedPaise: 0,
+        projectedFixedPaise: 0,
+        variablePaise: 0,
+        variableByCategory: new Map(),
+        fixedByCategory: new Map(),
+      },
       fixedItems,
       variableItems,
       payments,
       fixedById,
-      paidCycleKeys,
-      todayMidnightUtc,
+      paidKeys,
+      today,
     ),
   );
 
-  return { monthlyBreakdowns, dailySpend };
+  return { dailySpend };
 }
-

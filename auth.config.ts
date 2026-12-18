@@ -1,5 +1,8 @@
 import type { NextAuthConfig } from "next-auth";
 
+/** Route handler that clears a revoked session cookie (app/auth/expired). */
+export const SESSION_EXPIRED_PATH = "/auth/expired";
+
 /**
  * Edge-safe slice of the NextAuth config: no DB imports, no Node-only modules.
  * Imported by both `proxy.ts` (edge runtime) and `auth.ts` (server runtime).
@@ -19,6 +22,10 @@ export const authConfig = {
       if (isApiAuth) return true;
 
       if (pathname.startsWith("/api/v1")) return true;
+
+      // Clears a revoked session's cookie; must be reachable while the (now
+      // invalid) JWT is still present, or /auth/* would bounce to /dashboard.
+      if (pathname === SESSION_EXPIRED_PATH) return true;
 
       if (isAuthPage) {
         if (isLoggedIn) {
@@ -40,6 +47,7 @@ export const authConfig = {
         token.id = user.id;
         token.email = user.email;
         token.name = user.name;
+        token.sv = user.sessionVersion ?? 0;
       }
       return token;
     },
@@ -47,6 +55,9 @@ export const authConfig = {
       if (token.id) session.user.id = token.id as string;
       if (token.email) session.user.email = token.email as string;
       if (token.name) session.user.name = token.name as string;
+      // Compared against User.sessionVersion in lib/auth/server.ts (node
+      // runtime); the edge proxy only verifies the JWT signature/expiry.
+      session.sessionVersion = typeof token.sv === "number" ? token.sv : 0;
       return session;
     },
   },

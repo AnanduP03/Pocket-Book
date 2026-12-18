@@ -68,20 +68,20 @@ function ChartTooltip({
       <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-3 py-2 shadow-(--shadow-sheet)">
         <p className="text-xs font-medium text-(--text)">{p.label} · forecast</p>
         <ul className="mt-1.5 flex flex-col gap-0.5 text-xs">
-          <li className="flex items-center justify-between gap-3 tabular-nums">
+          <li className="flex items-center justify-between gap-3 pb-num">
             <span className="text-(--muted)">Likely spend</span>
             <span className="text-(--text)">
               {formatCurrency(p.forecastMean ?? 0, currency, locale)}
             </span>
           </li>
-          <li className="flex items-center justify-between gap-3 tabular-nums">
+          <li className="flex items-center justify-between gap-3 pb-num">
             <span className="text-(--muted)">Range</span>
             <span className="text-(--text)">
               {formatCurrency(p.forecastLow ?? 0, currency, locale)}–
               {formatCurrency(p.forecastHigh ?? 0, currency, locale)}
             </span>
           </li>
-          <li className="flex items-center justify-between gap-3 tabular-nums">
+          <li className="flex items-center justify-between gap-3 pb-num">
             <span className="text-(--muted)">Income</span>
             <span className="text-(--text)">
               {formatCurrency(p.forecastIncome ?? 0, currency, locale)}
@@ -95,19 +95,19 @@ function ChartTooltip({
     <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-3 py-2 shadow-(--shadow-sheet)">
       <p className="text-xs font-medium text-(--text)">{p.label}</p>
       <ul className="mt-1.5 flex flex-col gap-0.5 text-xs">
-        <li className="flex items-center justify-between gap-3 tabular-nums">
+        <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Income</span>
           <span className="text-(--text)">
             {formatCurrency(p.income, currency, locale)}
           </span>
         </li>
-        <li className="flex items-center justify-between gap-3 tabular-nums">
+        <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Fixed</span>
           <span className="text-(--text)">
             {formatCurrency(p.fixed, currency, locale)}
           </span>
         </li>
-        <li className="flex items-center justify-between gap-3 tabular-nums">
+        <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Variable</span>
           <span className="text-(--text)">
             {formatCurrency(p.variable, currency, locale)}
@@ -167,6 +167,25 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
     [data],
   );
 
+  // Screen-reader summary: the chart itself is aria-hidden.
+  const summary = useMemo(() => {
+    const fmt = (p: number) => formatCurrency(p, currency, locale);
+    const hist = monthlyTotals
+      .map(
+        (m) =>
+          `${m.label} ${m.year}: income ${fmt(m.incomePaise)}, fixed ${fmt(m.fixedPaise)}, variable ${fmt(m.variablePaise)}`,
+      )
+      .join("; ");
+    const fc = data
+      .filter((d) => d.isForecast)
+      .map(
+        (d) =>
+          `${d.label}: likely spend ${fmt(d.forecastMean ?? 0)} (range ${fmt(d.forecastLow ?? 0)} to ${fmt(d.forecastHigh ?? 0)})`,
+      )
+      .join("; ");
+    return `Monthly trend. ${hist}.${fc ? ` Forecast: ${fc}.` : ""}`;
+  }, [monthlyTotals, data, currency, locale]);
+
   if (!hasIncome && !hasSpend) {
     return (
       <Card className="flex flex-col gap-3">
@@ -190,29 +209,33 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
             6 months back, 3 months forecast · likely range shaded
           </CardDescription>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] uppercase tracking-[0.14em] text-(--muted) sm:text-[11px] sm:tracking-[0.18em]">
+        <div
+          aria-hidden
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-(--muted)"
+        >
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-2 w-2 rounded-full bg-(--accent)" />
-            Variable
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-2 w-2 rounded-full bg-(--warning)" />
+            <span className="h-2.5 w-2.5 rounded-full bg-(--series-fixed)" />
             Fixed
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-2 w-px bg-(--success)" />
+            <span className="h-2.5 w-2.5 rounded-full bg-(--series-variable)" />
+            Variable
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3 bg-(--text)" />
             Income
           </span>
           {forecastStartIdx >= 0 ? (
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-3 rounded-sm bg-(--muted)/30" />
-              Forecast cone
+              <span className="h-2.5 w-3 rounded-sm border border-dashed border-(--muted) bg-(--muted)/20" />
+              Forecast range
             </span>
           ) : null}
         </div>
       </CardHeader>
 
-      <div className="-mx-4 h-[260px] sm:mx-0">
+      <p className="sr-only">{summary}</p>
+      <div className="-mx-4 h-[260px] sm:mx-0" aria-hidden>
         <ResponsiveContainer>
           <ComposedChart
             data={data}
@@ -220,12 +243,12 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
           >
             <defs>
               <linearGradient id="varFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.65} />
-                <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.1} />
+                <stop offset="0%" stopColor="var(--series-variable)" stopOpacity={0.45} />
+                <stop offset="100%" stopColor="var(--series-variable)" stopOpacity={0.08} />
               </linearGradient>
               <linearGradient id="fixedFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--warning)" stopOpacity={0.6} />
-                <stop offset="100%" stopColor="var(--warning)" stopOpacity={0.1} />
+                <stop offset="0%" stopColor="var(--series-fixed)" stopOpacity={0.45} />
+                <stop offset="100%" stopColor="var(--series-fixed)" stopOpacity={0.08} />
               </linearGradient>
               <linearGradient id="forecastFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--muted)" stopOpacity={0.25} />
@@ -239,13 +262,13 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
             />
             <XAxis
               dataKey="label"
-              tick={{ fill: "var(--muted)", fontSize: 11 }}
+              tick={{ fill: "var(--muted)", fontSize: 12 }}
               axisLine={{ stroke: "var(--border)" }}
               tickLine={false}
             />
             <YAxis
               tickFormatter={(v: number) => compactCurrency(v, currency, locale)}
-              tick={{ fill: "var(--muted)", fontSize: 11 }}
+              tick={{ fill: "var(--muted)", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
               width={44}
@@ -284,7 +307,7 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
             <Line
               type="monotone"
               dataKey="forecastIncome"
-              stroke="var(--success)"
+              stroke="var(--text)"
               strokeWidth={2}
               strokeDasharray="4 4"
               dot={false}
@@ -295,8 +318,8 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
               type="monotone"
               dataKey="fixed"
               stackId="1"
-              stroke="var(--warning)"
-              strokeWidth={1.5}
+              stroke="var(--series-fixed)"
+              strokeWidth={2}
               fill="url(#fixedFill)"
               isAnimationActive={false}
             />
@@ -304,17 +327,17 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
               type="monotone"
               dataKey="variable"
               stackId="1"
-              stroke="var(--accent)"
-              strokeWidth={1.5}
+              stroke="var(--series-variable)"
+              strokeWidth={2}
               fill="url(#varFill)"
               isAnimationActive={false}
             />
             <Line
               type="monotone"
               dataKey="income"
-              stroke="var(--success)"
+              stroke="var(--text)"
               strokeWidth={2}
-              dot={{ r: 3, fill: "var(--success)" }}
+              dot={{ r: 3, fill: "var(--text)" }}
               activeDot={{ r: 5 }}
               isAnimationActive={false}
             />

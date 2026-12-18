@@ -15,7 +15,8 @@ type Props = {
   value?: ReactNode;
   /** Renders the row as a push-navigation link. */
   href?: string;
-  /** Renders the row as a button (e.g. to open a picker sheet). */
+  /** Renders the row as a button (e.g. to open a picker sheet). With
+   *  `href`, runs on click before navigating (e.g. to close a sheet). */
   onClick?: () => void;
   /** Custom trailing element, rendered before the chevron. */
   trailing?: ReactNode;
@@ -25,8 +26,9 @@ type Props = {
   disabled?: boolean;
 };
 
+// `pb-list-row` is the density hook (see app/globals.css).
 const ROW =
-  "flex min-h-[44px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors";
+  "pb-list-row flex min-h-[44px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors";
 const INTERACTIVE =
   "hover:bg-(--surface-2) active:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-inset";
 
@@ -64,7 +66,7 @@ export function SettingsRow({
         <span
           className={cn(
             "block truncate text-sm font-medium",
-            destructive ? "text-(--danger)" : "text-(--text)",
+            destructive ? "text-(--danger-fg)" : "text-(--text)",
           )}
         >
           {label}
@@ -89,6 +91,7 @@ export function SettingsRow({
     return (
       <Link
         href={href}
+        {...(onClick ? { onClick } : {})}
         transitionTypes={["nav-forward"]}
         className={cn(ROW, INTERACTIVE)}
       >
@@ -110,3 +113,7 @@ export function SettingsRow({
   }
   return <div className={ROW}>{inner}</div>;
 }
+
+/** Class list for a custom interactive element that must look like a
+ *  SettingsRow (e.g. a Radix trigger that needs its own <button>). */
+export const settingsRowClassName = cn(ROW, INTERACTIVE);

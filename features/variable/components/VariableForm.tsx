@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useEffect, useMemo, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
 import {
@@ -31,7 +32,7 @@ import {
 } from "../actions";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainVariable } from "@/db/repositories/variable";
-import { todayUtc } from "@/lib/format/date";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
 
 type Props = {
   open: boolean;
@@ -44,6 +45,8 @@ type Props = {
   /** Pre-fill values when creating (ignored when editing). Used by ritual
    *  chips and other "log this again" entry points. */
   initialDefaults?: Partial<VariableInput>;
+  /** Settings time zone: the default/max date is the user's "today". */
+  timeZone?: string | undefined;
 };
 
 function defaultsFor(
@@ -51,6 +54,7 @@ function defaultsFor(
   defaultCurrency: string,
   expense: PlainVariable | undefined,
   initialDefaults: Partial<VariableInput> | undefined,
+  timeZone: string,
 ): VariableInput {
   if (expense) {
     return {
@@ -65,7 +69,7 @@ function defaultsFor(
   const firstCategoryId =
     categories.find((c) => c.type === "Variable")?.id ?? "";
   const base: VariableInput = {
-    date: todayUtc(),
+    date: todayInTimeZone(timeZone),
     amountPaise: 0,
     currency: defaultCurrency,
     categoryId: firstCategoryId,
@@ -83,6 +87,7 @@ export function VariableForm({
   expense,
   recentForPrediction,
   initialDefaults,
+  timeZone = DEFAULT_TIME_ZONE,
 }: Props) {
   const editing = Boolean(expense);
   const queryClient = useQueryClient();
@@ -94,8 +99,15 @@ export function VariableForm({
       defaultCurrency,
       expense,
       initialDefaults,
+      timeZone,
     ),
-    values: defaultsFor(categories, defaultCurrency, expense, initialDefaults),
+    values: defaultsFor(
+      categories,
+      defaultCurrency,
+      expense,
+      initialDefaults,
+      timeZone,
+    ),
   });
 
   // Smart category pre-fill: build a token → category index from history,
@@ -122,40 +134,33 @@ export function VariableForm({
       .slice(0, 8)
       .map(([t]) => t);
   }, [recentForPrediction]);
-  const userTouchedCategory = useRef(false);
-  const [predictionApplied, setPredictionApplied] = useState<string | null>(
-    null,
-  );
-  const noteValue = form.watch("note");
+  const [userTouchedCategory, setUserTouchedCategory] = useState(false);
+  const noteValue = useWatch({ control: form.control, name: "note" });
+  const currencyValue = useWatch({ control: form.control, name: "currency" });
+
+  // Only predict on create; never override an existing expense's category
+  // or one the user picked by hand.
+  const predictionApplied =
+    editing || userTouchedCategory
+      ? null
+      : predictCategory(noteValue, predictionIndex, variableCategoryIds);
 
   useEffect(() => {
-    // Only predict on create; never override an existing expense's category.
-    if (editing) return;
-    if (userTouchedCategory.current) return;
-    const predicted = predictCategory(
-      noteValue,
-      predictionIndex,
-      variableCategoryIds,
-    );
-    if (predicted && predicted !== form.getValues("categoryId")) {
-      form.setValue("categoryId", predicted, {
+    if (predictionApplied && predictionApplied !== form.getValues("categoryId")) {
+      form.setValue("categoryId", predictionApplied, {
         shouldDirty: true,
         shouldTouch: false,
         shouldValidate: false,
       });
-      setPredictionApplied(predicted);
-    } else if (!predicted) {
-      setPredictionApplied(null);
     }
-  }, [noteValue, predictionIndex, variableCategoryIds, editing, form]);
+  }, [predictionApplied, form]);
 
   // Reset interaction tracking each time the sheet reopens for a fresh log.
-  useEffect(() => {
-    if (open && !editing) {
-      userTouchedCategory.current = false;
-      setPredictionApplied(null);
-    }
-  }, [open, editing]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && !editing) setUserTouchedCategory(false);
+  }
 
   const predictedCategoryName =
     predictionApplied != null
@@ -182,10 +187,7 @@ export function VariableForm({
         }
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["variable-range-summary"],
-      });
+      await invalidateFor(queryClient, "variable");
       toast.success(editing ? "Expense updated" : "Expense logged");
       onOpenChange(false);
       form.reset();
@@ -217,7 +219,7 @@ export function VariableForm({
                     value={field.value ?? null}
                     onChange={(d) => field.onChange(d ?? new Date())}
                     ariaInvalid={Boolean(form.formState.errors.date)}
-                    max={todayUtc()}
+                    max={todayInTimeZone(timeZone)}
                   />
                 )}
               />
@@ -234,7 +236,7 @@ export function VariableForm({
                     id="variable-amount"
                     valueMinor={field.value}
                     onChangeMinor={field.onChange}
-                    currency={form.watch("currency")}
+                    currency={currencyValue}
                     aria-invalid={Boolean(form.formState.errors.amountPaise)}
                   />
                 )}
@@ -249,9 +251,9 @@ export function VariableForm({
               {predictedCategoryName ? (
                 <span
                   role="status"
-                  className="inline-flex items-center gap-1 rounded-full bg-(--accent)/20 px-2 py-0.5 text-[11px] text-(--text)"
+                  className="inline-flex items-center gap-1 rounded-full bg-(--accent)/20 px-2 py-0.5 text-caption text-(--text)"
                 >
-                  <Sparkles className="h-3 w-3 text-(--accent)" aria-hidden />
+                  <Sparkles className="h-3 w-3 text-(--accent-text)" aria-hidden />
                   Auto-set: {predictedCategoryName}
                 </span>
               ) : null}
@@ -265,8 +267,7 @@ export function VariableForm({
                   categories={categories.filter((c) => c.type === "Variable")}
                   value={field.value}
                   onChange={(next) => {
-                    userTouchedCategory.current = true;
-                    setPredictionApplied(null);
+                    setUserTouchedCategory(true);
                     field.onChange(next);
                   }}
                   ariaInvalid={Boolean(form.formState.errors.categoryId)}

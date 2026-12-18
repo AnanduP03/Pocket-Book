@@ -24,8 +24,8 @@ export function InView({
     if (!node) return;
 
     if (typeof IntersectionObserver === "undefined") {
-      setMounted(true);
-      return;
+      const t = setTimeout(() => setMounted(true), 0);
+      return () => clearTimeout(t);
     }
 
     const io = new IntersectionObserver(

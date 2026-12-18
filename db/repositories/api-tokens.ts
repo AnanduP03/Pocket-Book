@@ -54,7 +54,7 @@ export async function createApiToken(
 ): Promise<PlainApiToken> {
   await connectDb();
   const created = await ApiToken.create({ ...input, userId });
-  return toPlain(created.toObject() as unknown as Lean);
+  return toPlain(created.toObject<Lean>());
 }
 
 export async function listApiTokens(userId: string): Promise<PlainApiToken[]> {

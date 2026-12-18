@@ -28,7 +28,7 @@ export function IncomeList({
       <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
         <p className="text-sm text-(--muted)">
           We need a rough income figure to show free cash. Drop one in once
-          — we'll handle the math from there.
+          — we&apos;ll handle the math from there.
         </p>
       </div>
     );
@@ -50,7 +50,7 @@ export function IncomeList({
                   {formatCurrency(e.amountPaise, currency, locale)}
                 </p>
                 {isLatest ? (
-                  <span className="rounded-full bg-(--success)/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-(--text)">
+                  <span className="rounded-full bg-(--success)/30 px-2 py-0.5 text-caption font-semibold uppercase tracking-wide text-(--text)">
                     Active
                   </span>
                 ) : null}

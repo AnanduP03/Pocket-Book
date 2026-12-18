@@ -5,6 +5,10 @@ export interface ExpensePaymentDoc {
   userId: Types.ObjectId;
   fixedExpenseId: Types.ObjectId;
   paidDate: Date;
+  /** UTC-midnight start of the billing cycle this payment settles. Null on
+   *  legacy rows recorded before cycles were stored. Unique per
+   *  (user, expense, cycle) so double-submits can't double-pay. */
+  cycleStart: Date | null;
   amountPaise: number;
   note: string | null;
   /** "Did you use it this cycle?" recorded inline at mark-paid (or via
@@ -24,6 +28,7 @@ const expensePaymentSchema = new Schema<ExpensePaymentDoc>(
       required: true,
     },
     paidDate: { type: Date, required: true },
+    cycleStart: { type: Date, default: null },
     amountPaise: {
       type: Number,
       required: true,
@@ -39,6 +44,16 @@ const expensePaymentSchema = new Schema<ExpensePaymentDoc>(
 );
 
 expensePaymentSchema.index({ userId: 1, fixedExpenseId: 1, paidDate: -1 });
+expensePaymentSchema.index({ userId: 1, paidDate: 1 });
+// Partial: legacy rows without a cycleStart are not constrained.
+expensePaymentSchema.index(
+  { userId: 1, fixedExpenseId: 1, cycleStart: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { cycleStart: { $type: "date" } },
+    name: "uniq_user_expense_cycle",
+  },
+);
 
 export const ExpensePayment: Model<ExpensePaymentDoc> =
   (models.ExpensePayment as Model<ExpensePaymentDoc> | undefined) ??

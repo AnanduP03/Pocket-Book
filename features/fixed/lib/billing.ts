@@ -1,4 +1,3 @@
-import { addDays, addMonths, addYears } from "date-fns";
 import type { IntervalUnit } from "@/db/models/FixedExpense";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 
@@ -17,29 +16,51 @@ export function utcStartOfDay(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
+/**
+ * Add `months` calendar months to a UTC-midnight date, clamping the day to
+ * the target month's length (Jan 31 + 1 → Feb 28/29). Pure `Date.UTC`
+ * arithmetic: the server/browser time zone never influences the result
+ * (date-fns' addMonths works in local time and drifts a day east/west of
+ * UTC).
+ */
+export function addMonthsUtc(d: Date, months: number): Date {
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay)));
+}
+
+/** Add whole days to a UTC-midnight date (no DST in UTC, so exact). */
+export function addDaysUtc(d: Date, days: number): Date {
+  const day = utcStartOfDay(d);
+  return new Date(day.getTime() + days * DAY_MS);
+}
+
 function addInterval(d: Date, value: number, unit: IntervalUnit): Date {
   switch (unit) {
     case "day":
-      return addDays(d, value);
+      return addDaysUtc(d, value);
     case "week":
-      return addDays(d, value * 7);
+      return addDaysUtc(d, value * 7);
     case "month":
-      return addMonths(d, value);
+      return addMonthsUtc(d, value);
     case "year":
-      return addYears(d, value);
+      return addMonthsUtc(d, value * 12);
   }
 }
 
 function nthRenewal(rule: Rule, n: number): Date {
-  return utcStartOfDay(
-    addInterval(rule.startDate, n * rule.intervalValue, rule.intervalUnit),
+  return addInterval(
+    utcStartOfDay(rule.startDate),
+    n * rule.intervalValue,
+    rule.intervalUnit,
   );
 }
 
 /**
  * Smallest n such that nthRenewal(rule, n) >= refDay. Closed-form for
  * fixed-stride units (day / week) and an approximate-then-correct
- * computation for month / year (corrects for date-fns's month-end
+ * computation for month / year (corrects for month-end
  * clamping — Jan 31 → Feb 28 — which can shift the approximation by
  * at most one cycle in either direction).
  */
@@ -113,7 +134,7 @@ export function cycleBoundsAt(
   const cycleN =
     nthRenewal(rule, n).getTime() === refDay.getTime() ? n : n - 1;
   const cycleStart = nthRenewal(rule, cycleN);
-  let cycleEnd = utcStartOfDay(addDays(nthRenewal(rule, cycleN + 1), -1));
+  let cycleEnd = addDaysUtc(nthRenewal(rule, cycleN + 1), -1);
   if (endDay && cycleEnd.getTime() > endDay.getTime()) cycleEnd = endDay;
   return { start: cycleStart, end: cycleEnd };
 }

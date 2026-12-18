@@ -3,6 +3,7 @@
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -81,7 +82,7 @@ export function IncomeForm({
         }
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["income"] });
+      await invalidateFor(queryClient, "income");
       toast.success(editing ? "Income updated" : "Income logged");
       onOpenChange(false);
       form.reset();

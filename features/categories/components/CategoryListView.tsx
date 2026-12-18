@@ -57,7 +57,6 @@ export function CategoryListView({ initial }: Props) {
     <div className="flex flex-col gap-8">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Organize"
           title="Categories"
           description="Tag every expense with a category so the dashboard can group and trend it. Pick from variable (one-off) or fixed (recurring)."
           action={

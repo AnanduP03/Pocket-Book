@@ -32,12 +32,18 @@ export function MoneyInput({
     minorToInputString(valueMinor, currency),
   );
 
-  React.useEffect(() => {
-    const parsed = parseAmountToMinor(draft, currency);
-    if (parsed !== valueMinor) {
+  // Re-sync the draft only when the parent changes the value out from under
+  // us (form reset, preset tap) — never because the draft is mid-typing.
+  // Comparing against the draft alone would wipe "0" / "0." (they parse to
+  // nothing), so a user could never type an amount like 0.50.
+  // Adjusting state during render is the React pattern for this.
+  const [prevValue, setPrevValue] = React.useState(valueMinor);
+  if (prevValue !== valueMinor) {
+    setPrevValue(valueMinor);
+    if ((parseAmountToMinor(draft, currency) ?? 0) !== valueMinor) {
       setDraft(minorToInputString(valueMinor, currency));
     }
-  }, [valueMinor, currency, draft]);
+  }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const next = e.target.value;

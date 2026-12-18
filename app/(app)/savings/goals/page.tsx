@@ -3,7 +3,7 @@ import {
   getSavingsBalanceByGoal,
 } from "@/db/repositories/savings";
 import { getSettings } from "@/db/repositories/settings";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { NavHeader } from "@/components/layout/BackLink";
 import { GoalSummaryHeader } from "@/features/savings/components/GoalSummaryHeader";
 import { GoalList } from "@/features/savings/components/GoalList";
 import { GoalEditButton } from "@/features/savings/components/GoalEditButton";
@@ -30,8 +30,8 @@ export default async function SavingsGoalsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
-          eyebrow="Savings"
+        <NavHeader
+          back={{ href: "/savings", label: "Savings" }}
           title="Goals"
           description="Name what you're saving for. Month-end sweeps split between goals by the share you set."
           action={

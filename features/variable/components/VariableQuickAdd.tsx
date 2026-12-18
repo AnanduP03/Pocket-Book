@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocalStorageRaw } from "@/lib/hooks/use-local-storage";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
-import { createVariableAction } from "../actions";
+import { useLogExpense } from "../hooks/use-log-expense";
+import { StarterCategoriesEmpty } from "./StarterCategoriesEmpty";
 import {
   rankByRecent,
   useRecentCategories,
 } from "../lib/use-recent-categories";
 import { normalizeNote } from "../lib/normalize-note";
-import { todayUtc } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import type { PlainCategory } from "@/db/repositories/categories";
 
@@ -23,6 +23,8 @@ type Props = {
   defaultCurrency: string;
   defaultLocale: string;
   compact?: boolean;
+  /** Settings time zone: the log is dated with the user's "today". */
+  timeZone?: string | undefined;
 };
 
 const LAST_CATEGORY_KEY = "pocketbook:last-variable-category";
@@ -32,8 +34,9 @@ export function VariableQuickAdd({
   defaultCurrency,
   defaultLocale,
   compact = false,
+  timeZone,
 }: Props) {
-  const queryClient = useQueryClient();
+  const logExpense = useLogExpense(timeZone);
   const { recent, recordUse } = useRecentCategories();
   const variableCats = categories.filter((c) => c.type === "Variable");
   // Recent first, fall back to original order. The chip row picks this up
@@ -42,66 +45,15 @@ export function VariableQuickAdd({
 
   const [amountPaise, setAmountPaise] = useState(0);
   const [label, setLabel] = useState("");
-  const [categoryId, setCategoryId] = useState(variableCats[0]?.id ?? "");
-
-  // Restore last-used category on mount
-  useEffect(() => {
-    if (variableCats.length === 0) return;
-    const saved =
-      typeof window === "undefined"
-        ? null
-        : window.localStorage.getItem(LAST_CATEGORY_KEY);
-    if (saved && variableCats.some((c) => c.id === saved)) {
-      setCategoryId(saved);
-    }
-    // run once per category set change
-  }, [variableCats.length]);
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      createVariableAction({
-        date: todayUtc(),
-        amountPaise,
-        currency: defaultCurrency,
-        categoryId,
-        note: normalizeNote(label),
-      }),
-    onSettled: async () => {
-      // Always reconcile with server. Invalidates both the variable list
-      // and the dashboard so today's spend / heatmap pick up the new entry.
-      await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["variable-range-summary"],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["dashboard", "charts"],
-      });
-    },
-    onSuccess: async (res) => {
-      if (!res.ok) {
-        toast.error(res.error.message);
-        return;
-      }
-      const cat = variableCats.find((c) => c.id === categoryId);
-      toast.success(`Logged${cat ? ` · ${cat.name}` : ""}`);
-      try {
-        window.localStorage.setItem(LAST_CATEGORY_KEY, categoryId);
-      } catch {
-        // ignore storage errors
-      }
-      recordUse(categoryId);
-      setAmountPaise(0);
-      setLabel("");
-      requestAnimationFrame(() => {
-        const el =
-          document.querySelector<HTMLInputElement>("#quick-add-amount");
-        el?.focus();
-      });
-    },
-    onError: () => {
-      toast.error("Couldn't log expense — try again");
-    },
-  });
+  const [picked, setCategoryId] = useState("");
+  const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
+  // Explicit pick wins, then the last-used category, then the first one.
+  const categoryId =
+    [picked, savedCategory].find(
+      (id) => id && variableCats.some((c) => c.id === id),
+    ) ??
+    variableCats[0]?.id ??
+    "";
 
   function submit() {
     if (amountPaise <= 0) {
@@ -112,7 +64,27 @@ export function VariableQuickAdd({
       toast.error("Pick a category");
       return;
     }
-    mutation.mutate();
+    // Optimistic: reset and refocus immediately; the hook's toast reports
+    // saved (Undo) / queued offline / failed (Retry).
+    const cat = variableCats.find((c) => c.id === categoryId);
+    logExpense({
+      amountPaise,
+      categoryId,
+      categoryName: cat?.name,
+      currency: defaultCurrency,
+      note: normalizeNote(label),
+    });
+    try {
+      window.localStorage.setItem(LAST_CATEGORY_KEY, categoryId);
+    } catch {
+      // ignore storage errors
+    }
+    recordUse(categoryId);
+    setAmountPaise(0);
+    setLabel("");
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLInputElement>("#quick-add-amount")?.focus();
+    });
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -123,11 +95,7 @@ export function VariableQuickAdd({
   }
 
   if (variableCats.length === 0) {
-    return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-4 text-sm text-(--muted)">
-        Add a Variable category first to start quick-logging expenses.
-      </div>
-    );
+    return <StarterCategoriesEmpty hasAnyCategory={categories.length > 0} />;
   }
 
   if (compact) {
@@ -191,16 +159,16 @@ export function VariableQuickAdd({
         <Button
           type="button"
           onClick={submit}
-          disabled={mutation.isPending}
+          disabled={amountPaise <= 0}
           className="w-full"
         >
           <Plus className="h-4 w-4" aria-hidden />
-          {mutation.isPending ? "Logging…" : "Log expense"}
+          Log expense
         </Button>
 
         <p className="text-xs text-(--muted)">
           Press{" "}
-          <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-[10px]">
+          <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
             Enter
           </kbd>{" "}
           to log · Date is today
@@ -258,17 +226,17 @@ export function VariableQuickAdd({
         <Button
           type="button"
           onClick={submit}
-          disabled={mutation.isPending}
+          disabled={amountPaise <= 0}
           className="sm:self-stretch"
         >
           <Plus className="h-4 w-4" aria-hidden />
-          {mutation.isPending ? "Logging…" : "Log"}
+          Log
         </Button>
       </div>
 
       <p className="text-xs text-(--muted)">
         Press{" "}
-        <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-[10px]">
+        <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
           Enter
         </kbd>{" "}
         to log · Date is today · Last category is remembered for next time.

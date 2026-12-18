@@ -1,13 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { Coins, Globe, CalendarDays } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Coins, Globe, CalendarDays, Clock } from "lucide-react";
 import { SettingsScreen } from "./SettingsScreen";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsRow } from "./SettingsRow";
 import { SettingPickerSheet } from "./SettingPickerSheet";
 import { type Option } from "./OptionList";
 import { useSettingsAutosave } from "../hooks/useSettingsAutosave";
+import { updateSettingsAction } from "../actions";
+import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
 import type { PlainSettings } from "@/db/repositories/settings";
 
 const CURRENCY_OPTIONS: Option<string>[] = [
@@ -50,7 +54,30 @@ function withCurrent<T extends string | number>(
     : [...options, { value, label: String(value) }];
 }
 
-type Picker = "currency" | "locale" | "weekStart" | null;
+/** IANA zones from the runtime, India Standard Time pinned first. */
+function timeZoneOptions(): Option<string>[] {
+  let zones: string[] = [];
+  try {
+    zones = Intl.supportedValuesOf("timeZone");
+  } catch {
+    zones = [DEFAULT_TIME_ZONE, "UTC"];
+  }
+  const label = (tz: string) =>
+    (tz.split("/").pop() ?? tz).replace(/_/g, " ");
+  const rest = zones
+    .filter((z) => z !== DEFAULT_TIME_ZONE)
+    .map((z) => ({ value: z, label: label(z), description: z }));
+  return [
+    {
+      value: DEFAULT_TIME_ZONE,
+      label: "India Standard Time",
+      description: DEFAULT_TIME_ZONE,
+    },
+    ...rest,
+  ];
+}
+
+type Picker = "currency" | "locale" | "weekStart" | "timeZone" | null;
 
 export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
   const { settings, save } = useSettingsAutosave(initial);
@@ -66,10 +93,52 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
     settings.locale;
   const weekLabel = settings.weekStart === 0 ? "Sunday" : "Monday";
 
+  // Time zone isn't part of the autosave hook's field set; persist it with
+  // the same settings action, sending the current required fields.
+  const [timeZone, setTimeZone] = useState(
+    initial.timeZone || DEFAULT_TIME_ZONE,
+  );
+  const tzMutation = useMutation({ mutationFn: updateSettingsAction });
+  const tzOptions = useMemo(
+    () => withCurrent(timeZoneOptions(), timeZone),
+    [timeZone],
+  );
+  const tzLabel =
+    timeZone === DEFAULT_TIME_ZONE
+      ? "India (IST)"
+      : (tzOptions.find((o) => o.value === timeZone)?.label ?? timeZone);
+
+  function saveTimeZone(next: string) {
+    const prev = timeZone;
+    setTimeZone(next);
+    tzMutation.mutate(
+      {
+        defaultCurrency: settings.defaultCurrency,
+        weekStart: settings.weekStart,
+        locale: settings.locale,
+        timeZone: next,
+      },
+      {
+        onSuccess: (res) => {
+          if (!res.ok) {
+            toast.error(res.error.message);
+            setTimeZone(prev);
+            return;
+          }
+          toast.success("Saved");
+        },
+        onError: (err) => {
+          toast.error(err.message);
+          setTimeZone(prev);
+        },
+      },
+    );
+  }
+
   return (
     <SettingsScreen
       title="Defaults"
-      description="Currency, locale, and the day your week starts. Changes save automatically."
+      description="Currency, locale, time zone and the day your week starts. Changes save automatically."
     >
       <SettingsSection>
         <SettingsRow
@@ -89,6 +158,12 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
           label="Week starts"
           value={weekLabel}
           onClick={() => setPicker("weekStart")}
+        />
+        <SettingsRow
+          icon={<Clock className="h-4 w-4" />}
+          label="Time zone"
+          value={tzLabel}
+          onClick={() => setPicker("timeZone")}
         />
       </SettingsSection>
 
@@ -117,6 +192,15 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
         options={WEEK_START_OPTIONS}
         value={settings.weekStart}
         onSelect={(v) => save({ weekStart: v as 0 | 1 })}
+      />
+      <SettingPickerSheet
+        open={picker === "timeZone"}
+        onOpenChange={close}
+        title="Time zone"
+        description="Decides when “today” starts and ends for your entries."
+        options={tzOptions}
+        value={timeZone}
+        onSelect={saveTimeZone}
       />
     </SettingsScreen>
   );

@@ -1,83 +1,118 @@
-import { requireToken } from "@/lib/api-tokens/require-token";
-import { variableApiInputSchema } from "@/features/variable/schema";
-import { createVariable, listVariable } from "@/db/repositories/variable";
+import {
+  createVariableIdempotent,
+  listVariablePage,
+} from "@/db/repositories/variable";
 import { getCategoryById } from "@/db/repositories/categories";
+import {
+  decodeVariableCursor,
+  type VariableCursor,
+} from "@/features/variable/lib/cursor";
+import { notAllowedHandler, withApi } from "@/lib/api/handler";
+import { readJsonBody } from "@/lib/api/body";
+import { apiError, apiOk, apiValidationError } from "@/lib/api/response";
+import {
+  MAX_BODY_BYTES,
+  idempotencyKeyHeader,
+  searchParamsToObject,
+  variableCreateBody,
+  variableListQuery,
+} from "@/lib/api/schemas";
+import { serializeVariable } from "@/lib/api/serialize";
+import { refreshDashboard } from "@/lib/revalidate";
 
 /**
  * External REST endpoint for variable expenses, authenticated by a Personal
- * Access Token (see `Settings → API tokens`). Reads the Authorization header,
- * so it is always dynamic — never cached.
+ * Access Token (see `Settings → API tokens`). Contract: lib/api-tokens/registry.ts.
  *
- *   GET  /api/v1/variable   → scope variable:read   → list recent expenses
- *   POST /api/v1/variable   → scope variable:write  → create an expense
+ *   GET  /api/v1/variable   → scope variable:read   → keyset-paginated list
+ *   POST /api/v1/variable   → scope variable:write  → create (Idempotency-Key)
  */
 
-const RESOURCE = "variable";
+const PATH = "/api/v1/variable";
 
-function fail(status: number, code: string, message: string): Response {
-  return Response.json({ ok: false, error: { code, message } }, { status });
-}
+export const GET = withApi("variable", async (request, { userId }) => {
+  const parsed = variableListQuery.safeParse(
+    searchParamsToObject(new URL(request.url).searchParams),
+  );
+  if (!parsed.success) return apiValidationError(parsed.error);
+  const q = parsed.data;
 
-export async function POST(request: Request): Promise<Response> {
-  const auth = await requireToken(request, RESOURCE);
-  if (!auth.ok) return fail(auth.status, auth.code, auth.message);
-
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    return fail(400, "BAD_JSON", "Request body must be valid JSON");
+  let before: VariableCursor | undefined;
+  if (q.cursor !== undefined) {
+    const decoded = decodeVariableCursor(q.cursor);
+    if (!decoded) {
+      return apiError("VALIDATION", "cursor: Invalid cursor", {
+        field: "cursor",
+      });
+    }
+    before = decoded;
   }
 
-  const parsed = variableApiInputSchema.safeParse(raw);
-  if (!parsed.success) {
-    const first = parsed.error.issues[0];
-    const field =
-      typeof first?.path[0] === "string" ? first.path[0] : undefined;
-    return fail(
-      400,
+  const { items, nextCursor } = await listVariablePage(userId, {
+    limit: q.limit,
+    ...(q.from ? { start: q.from } : {}),
+    ...(q.to ? { end: q.to } : {}),
+    ...(q.categoryId ? { categoryIds: [q.categoryId] } : {}),
+    ...(q.q ? { text: q.q } : {}),
+    before,
+  });
+  return apiOk(items.map(serializeVariable), {
+    page: { limit: q.limit, nextCursor },
+  });
+});
+
+export const POST = withApi("variable", async (request, { userId }) => {
+  const rawKey = request.headers.get("idempotency-key");
+  let clientId: string | undefined;
+  if (rawKey !== null) {
+    const key = idempotencyKeyHeader.safeParse(rawKey.trim());
+    if (!key.success) {
+      return apiError("VALIDATION", key.error.issues[0]!.message, {
+        field: "Idempotency-Key",
+      });
+    }
+    clientId = key.data;
+  }
+
+  const body = await readJsonBody(request, MAX_BODY_BYTES);
+  if (!body.ok) return apiError(body.code, body.message);
+
+  const parsed = variableCreateBody.safeParse(body.value);
+  if (!parsed.success) return apiValidationError(parsed.error);
+  const input = parsed.data;
+
+  // The category must belong to this user and be a Variable category
+  // (a Fixed category would silently vanish from variable views).
+  const category = await getCategoryById(userId, input.categoryId);
+  if (!category || category.type !== "Variable") {
+    return apiError(
       "VALIDATION",
-      field
-        ? `${field}: ${first?.message}`
-        : (first?.message ?? "Invalid input"),
+      "categoryId: no Variable category with this id",
+      { field: "categoryId" },
     );
   }
 
-  // Confirm the category exists and belongs to this user (clean 400 rather
-  // than persisting an orphaned reference).
-  const category = await getCategoryById(auth.userId, parsed.data.categoryId);
-  if (!category) return fail(400, "VALIDATION", "categoryId: not found");
-
-  try {
-    const created = await createVariable(auth.userId, {
-      amountPaise: parsed.data.amountPaise,
-      categoryId: parsed.data.categoryId,
-      date: parsed.data.date,
-      currency: parsed.data.currency,
-      note: parsed.data.note,
-      tags: parsed.data.tags,
+  const { item, replayed } = await createVariableIdempotent(userId, {
+    amountPaise: input.amountPaise,
+    categoryId: input.categoryId,
+    date: input.date,
+    currency: input.currency,
+    note: input.note,
+    tags: input.tags,
+    clientId,
+  });
+  if (replayed) {
+    return apiOk(serializeVariable(item), {
+      status: 200,
+      headers: { "Idempotent-Replay": "true" },
     });
-    return Response.json({ ok: true, data: created }, { status: 201 });
-  } catch {
-    return fail(500, "UNKNOWN", "Failed to create expense");
   }
-}
+  refreshDashboard();
+  return apiOk(serializeVariable(item), {
+    status: 201,
+    headers: { Location: `${PATH}/${item.id}` },
+  });
+});
 
-export async function GET(request: Request): Promise<Response> {
-  const auth = await requireToken(request, RESOURCE);
-  if (!auth.ok) return fail(auth.status, auth.code, auth.message);
-
-  const url = new URL(request.url);
-  const limit = Math.min(
-    200,
-    Math.max(1, Number(url.searchParams.get("limit")) || 50),
-  );
-  const skip = Math.max(0, Number(url.searchParams.get("skip")) || 0);
-
-  try {
-    const items = await listVariable(auth.userId, { limit, skip });
-    return Response.json({ ok: true, data: items });
-  } catch {
-    return fail(500, "UNKNOWN", "Failed to list expenses");
-  }
-}
+const notAllowed = notAllowedHandler(PATH);
+export { notAllowed as PUT, notAllowed as PATCH, notAllowed as DELETE };

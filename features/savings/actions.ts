@@ -2,91 +2,47 @@
 
 import { savingsInputSchema } from "./schema";
 import {
+  createDebitIfCovered,
   createSavings,
   deleteSavings,
   getSavingsBalance,
-  getSavingsBalanceByGoal,
-  hasMonthCover,
-  hasMonthSurplus,
   listSavings,
+  recordMonthSweep,
   type PlainSavingsEntry,
 } from "@/db/repositories/savings";
-import { listFixed } from "@/db/repositories/fixed";
-import { listVariable } from "@/db/repositories/variable";
-import { incomeForMonthEnd } from "@/db/repositories/income";
+import { getSettings } from "@/db/repositories/settings";
+import { isDuplicateKeyError } from "@/db/transaction";
 import {
-  endOfMonthUtc,
-  startOfMonthUtc,
-  todayUtc,
-  utcMidnight,
-} from "@/lib/format/date";
-import { renewalsInRange, type Rule } from "@/features/fixed/lib/billing";
-import type { PlainFixedExpense } from "@/db/repositories/fixed";
-import type { PlainVariable } from "@/db/repositories/variable";
+  validateSweepAllocations,
+  type PendingSweep,
+  type SweepAllocation,
+} from "./lib/month-surplus";
+import {
+  computePendingSweep,
+  computeShortfallHint,
+} from "./server/month-close";
+import {
+  fail,
+  fromUnknown,
+  fromValidation,
+  isObjectId,
+  ok,
+  type ActionResult,
+} from "@/lib/action-result";
+import { todayInTimeZone } from "@/lib/format/date";
 import { requireUser } from "@/lib/auth/server";
+import { refreshDashboard } from "@/lib/revalidate";
 
-type Ok<T> = { ok: true; data: T };
-type Fail = {
-  ok: false;
-  error: { code: string; message: string; field?: string | undefined };
-};
-export type ActionResult<T> = Ok<T> | Fail;
+export type { ActionResult } from "@/lib/action-result";
+export type { PendingSweep, ShortfallHint, SweepAllocation } from "./lib/month-surplus";
 
-function fromUnknown(err: unknown): Fail {
-  const message = err instanceof Error ? err.message : "Unexpected error";
-  return { ok: false, error: { code: "UNKNOWN", message } };
-}
-
-function fromValidation(error: {
-  issues: { path: PropertyKey[]; message: string }[];
-}): Fail {
-  const first = error.issues[0];
+async function userContext(userId: string) {
+  const settings = await getSettings(userId);
   return {
-    ok: false,
-    error: {
-      code: "VALIDATION",
-      field: typeof first?.path[0] === "string" ? first.path[0] : undefined,
-      message: first?.message ?? "Invalid input",
-    },
+    settings,
+    today: todayInTimeZone(settings.timeZone),
+    goalIds: new Set(settings.savingsGoals.map((g) => g.id)),
   };
-}
-
-function ruleOf(f: PlainFixedExpense): Rule {
-  return {
-    startDate: new Date(f.startDate),
-    intervalValue: f.intervalValue,
-    intervalUnit: f.intervalUnit,
-    endDate: f.endDate ? new Date(f.endDate) : null,
-  };
-}
-
-function sumFixedRenewalsInRange(
-  fixedItems: PlainFixedExpense[],
-  start: Date,
-  end: Date,
-): number {
-  let total = 0;
-  for (const f of fixedItems) {
-    if (!f.isActive) continue;
-    const r = renewalsInRange(ruleOf(f), start, end, f.skippedCycles ?? null);
-    total += r.length * f.amountPaise;
-  }
-  return total;
-}
-
-function sumVariableInRange(
-  items: PlainVariable[],
-  start: Date,
-  end: Date,
-): number {
-  let total = 0;
-  for (const v of items) {
-    const d = new Date(v.date);
-    if (d.getTime() >= start.getTime() && d.getTime() <= end.getTime()) {
-      total += v.amountPaise;
-    }
-  }
-  return total;
 }
 
 export async function fetchSavings(): Promise<PlainSavingsEntry[]> {
@@ -106,6 +62,10 @@ export async function createDepositAction(
   const parsed = savingsInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
+    const { goalIds } = await userContext(user.id);
+    if (parsed.data.goalId !== null && !goalIds.has(parsed.data.goalId)) {
+      return fail("VALIDATION", "Unknown savings goal.", "goalId");
+    }
     const created = await createSavings(user.id, {
       amountPaise: parsed.data.amountPaise,
       effectiveDate: parsed.data.effectiveDate,
@@ -113,7 +73,8 @@ export async function createDepositAction(
       kind: "manual_deposit",
       goalId: parsed.data.goalId,
     });
-    return { ok: true, data: created };
+    refreshDashboard();
+    return ok(created);
   } catch (err) {
     return fromUnknown(err);
   }
@@ -126,32 +87,34 @@ export async function createWithdrawalAction(
   const parsed = savingsInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    // Validate against the SELECTED bucket's balance rather than the
-    // grand total — a user with a fully-funded Goal A and nothing in
-    // Goal B shouldn't be able to "withdraw from B" just because the
-    // total is positive.
-    const balanceByGoal = await getSavingsBalanceByGoal(user.id);
-    const bucketBalance = balanceByGoal.get(parsed.data.goalId) ?? 0;
-    if (bucketBalance - parsed.data.amountPaise < 0) {
-      return {
-        ok: false,
-        error: {
-          code: "INSUFFICIENT_BALANCE",
-          field: "amountPaise",
-          message: parsed.data.goalId
-            ? "Withdrawal exceeds this goal's balance."
-            : "Withdrawal exceeds the unallocated balance.",
-        },
-      };
+    const { goalIds } = await userContext(user.id);
+    if (parsed.data.goalId !== null && !goalIds.has(parsed.data.goalId)) {
+      return fail("VALIDATION", "Unknown savings goal.", "goalId");
     }
-    const created = await createSavings(user.id, {
-      amountPaise: -parsed.data.amountPaise,
-      effectiveDate: parsed.data.effectiveDate,
-      note: parsed.data.note,
-      kind: "manual_withdrawal",
-      goalId: parsed.data.goalId,
-    });
-    return { ok: true, data: created };
+    // Checked against the SELECTED bucket's balance (not the grand total),
+    // atomically: concurrent withdrawals serialize on a per-user lock.
+    const res = await createDebitIfCovered(
+      user.id,
+      {
+        amountPaise: -parsed.data.amountPaise,
+        effectiveDate: parsed.data.effectiveDate,
+        note: parsed.data.note,
+        kind: "manual_withdrawal",
+        goalId: parsed.data.goalId,
+      },
+      "goal",
+    );
+    if (!res.ok) {
+      return fail(
+        "INSUFFICIENT_BALANCE",
+        parsed.data.goalId
+          ? "Withdrawal exceeds this goal's balance."
+          : "Withdrawal exceeds the unallocated balance.",
+        "amountPaise",
+      );
+    }
+    refreshDashboard();
+    return ok(res.entry);
   } catch (err) {
     return fromUnknown(err);
   }
@@ -161,241 +124,135 @@ export async function deleteSavingsAction(
   id: string,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUser();
+  if (!isObjectId(id)) return fail("NOT_FOUND", "Entry not found");
   try {
-    const ok = await deleteSavings(user.id, id);
-    if (!ok) {
-      return {
-        ok: false,
-        error: { code: "NOT_FOUND", message: "Entry not found" },
-      };
-    }
-    return { ok: true, data: { id } };
+    const deleted = await deleteSavings(user.id, id);
+    if (!deleted) return fail("NOT_FOUND", "Entry not found");
+    refreshDashboard();
+    return ok({ id });
   } catch (err) {
     return fromUnknown(err);
   }
 }
 
-export type PendingSweep = {
-  monthLabel: string;
-  monthStart: string;
-  monthEnd: string;
-  surplusPaise: number;
-};
-
-const MONTH_LABELS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-export async function fetchPendingSweep(): Promise<PendingSweep | null> {
-  const user = await requireUser();
-  const now = new Date();
-  const lastMonthRef = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
-  );
-  const monthStart = startOfMonthUtc(lastMonthRef);
-  const monthEnd = endOfMonthUtc(lastMonthRef);
-
-  if (await hasMonthSurplus(user.id, monthStart, monthEnd)) return null;
-
-  const [income, fixed, variable] = await Promise.all([
-    incomeForMonthEnd(user.id, monthEnd),
-    listFixed(user.id),
-    listVariable(user.id, { start: monthStart, end: monthEnd, limit: 50_000 }),
-  ]);
-
-  const incomePaise = income?.amountPaise ?? 0;
-  const fixedPaise = sumFixedRenewalsInRange(fixed, monthStart, monthEnd);
-  const variablePaise = sumVariableInRange(variable, monthStart, monthEnd);
-  const surplus = incomePaise - fixedPaise - variablePaise;
-
-  if (surplus <= 0) return null;
-
-  return {
-    monthLabel: `${MONTH_LABELS[monthStart.getUTCMonth()]} ${monthStart.getUTCFullYear()}`,
-    monthStart: monthStart.toISOString(),
-    monthEnd: monthEnd.toISOString(),
-    surplusPaise: surplus,
-  };
-}
-
-export type SweepAllocation = {
-  goalId: string;
-  goalName: string;
-  amountPaise: number;
-};
-
+/**
+ * Sweep last month's surplus into savings.
+ *
+ * The client's `pending` payload is NOT trusted: the surplus is recomputed
+ * server-side from the database for the previous month (in the user's time
+ * zone). `pending.monthStart` is only used to detect a stale banner (the
+ * month rolled over since it rendered). `allocations` are validated
+ * against the stored savings goals and must sum to the server surplus;
+ * `goalName` is ignored. Idempotent per month (ALREADY_SWEPT).
+ */
 export async function sweepMonthSurplusAction(
-  pending: PendingSweep,
-  allocations?: SweepAllocation[],
+  pending: Pick<PendingSweep, "monthStart"> | null | undefined,
+  allocations?: SweepAllocation[] | null,
 ): Promise<ActionResult<{ entries: PlainSavingsEntry[] }>> {
   const user = await requireUser();
   try {
-    const monthStart = new Date(pending.monthStart);
-    const monthEnd = new Date(pending.monthEnd);
-    if (await hasMonthSurplus(user.id, monthStart, monthEnd)) {
-      return {
-        ok: false,
-        error: {
-          code: "ALREADY_SWEPT",
-          message: "This month has already been swept.",
-        },
-      };
+    const { settings, today, goalIds } = await userContext(user.id);
+    const { window, pending: server } = await computePendingSweep(
+      user.id,
+      today,
+    );
+    const claimed =
+      pending && typeof pending.monthStart === "string"
+        ? new Date(pending.monthStart)
+        : null;
+    if (claimed && claimed.getTime() !== window.start.getTime()) {
+      return fail("STALE", "That month is no longer open for a sweep.");
     }
-    if (!Number.isInteger(pending.surplusPaise) || pending.surplusPaise <= 0) {
-      return {
-        ok: false,
-        error: { code: "VALIDATION", message: "No surplus to sweep." },
-      };
+    if (!server) {
+      return fail("NOTHING_TO_SWEEP", "No surplus to sweep for last month.");
     }
 
-    // If allocations supplied, validate sum matches the surplus and split
-    // into per-goal entries. Otherwise fall through to a single aggregate
-    // entry (back-compat for users without named goals).
-    if (allocations && allocations.length > 0) {
-      const total = allocations.reduce((s, a) => s + a.amountPaise, 0);
-      if (total !== pending.surplusPaise) {
-        return {
-          ok: false,
-          error: {
-            code: "VALIDATION",
-            message: `Allocations must total the surplus (${pending.surplusPaise} paise, got ${total}).`,
-          },
-        };
-      }
-      for (const a of allocations) {
-        if (!Number.isInteger(a.amountPaise) || a.amountPaise <= 0) {
-          return {
-            ok: false,
-            error: {
-              code: "VALIDATION",
-              message: "Each allocation must be a positive integer.",
+    const check = validateSweepAllocations(
+      allocations,
+      server.surplusPaise,
+      goalIds,
+    );
+    if (!check.ok) return fail("VALIDATION", check.message, "allocations");
+
+    const goalName = new Map(settings.savingsGoals.map((g) => [g.id, g.name]));
+    const base = `Month-end sweep — ${window.label}`;
+    const entries =
+      check.allocations.length > 0
+        ? check.allocations.map((a) => ({
+            amountPaise: a.amountPaise,
+            effectiveDate: window.lastDay,
+            note: `${base} · ${goalName.get(a.goalId) ?? "Goal"}`,
+            goalId: a.goalId,
+          }))
+        : [
+            {
+              amountPaise: server.surplusPaise,
+              effectiveDate: window.lastDay,
+              note: base,
+              goalId: null,
             },
-          };
-        }
-      }
-      const entries: PlainSavingsEntry[] = [];
-      for (const a of allocations) {
-        const entry = await createSavings(user.id, {
-          amountPaise: a.amountPaise,
-          effectiveDate: monthEnd,
-          note: `Month-end sweep — ${pending.monthLabel} · ${a.goalName}`,
-          kind: "month_surplus",
-          goalId: a.goalId,
-        });
-        entries.push(entry);
-      }
-      return { ok: true, data: { entries } };
-    }
+          ];
 
-    const created = await createSavings(user.id, {
-      amountPaise: pending.surplusPaise,
-      effectiveDate: monthEnd,
-      note: `Month-end sweep — ${pending.monthLabel}`,
-      kind: "month_surplus",
-    });
-    return { ok: true, data: { entries: [created] } };
+    const res = await recordMonthSweep(user.id, window, entries);
+    if (!res.ok) {
+      return fail("ALREADY_SWEPT", "This month has already been swept.");
+    }
+    refreshDashboard();
+    return ok({ entries: res.entries });
   } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      return fail("ALREADY_SWEPT", "This month has already been swept.");
+    }
     return fromUnknown(err);
   }
 }
 
-export type ShortfallHint = {
-  shortfallPaise: number;
-  balancePaise: number;
-  coverablePaise: number;
-};
-
-export async function fetchShortfallHint(): Promise<ShortfallHint | null> {
-  const user = await requireUser();
-  const now = new Date();
-  const monthStart = startOfMonthUtc(now);
-  const monthEnd = endOfMonthUtc(now);
-
-  if (await hasMonthCover(user.id, monthStart, monthEnd)) return null;
-
-  const [income, fixed, variable, balance] = await Promise.all([
-    incomeForMonthEnd(user.id, monthEnd),
-    listFixed(user.id),
-    listVariable(user.id, { start: monthStart, end: monthEnd, limit: 50_000 }),
-    getSavingsBalance(user.id),
-  ]);
-
-  const today = utcMidnight(todayUtc()).getUTCDate();
-  const daysInMonth = monthEnd.getUTCDate();
-  const daysElapsed = Math.max(1, Math.min(today, daysInMonth));
-
-  const incomePaise = income?.amountPaise ?? 0;
-  const fixedPaise = sumFixedRenewalsInRange(fixed, monthStart, monthEnd);
-  const variablePaise = sumVariableInRange(variable, monthStart, monthEnd);
-  const dailyBurn = variablePaise / daysElapsed;
-  const remainingDays = daysInMonth - daysElapsed;
-  const projectedExtra = Math.round(dailyBurn * remainingDays);
-  const projectedFreeCash =
-    incomePaise - fixedPaise - variablePaise - projectedExtra;
-
-  if (projectedFreeCash >= 0) return null;
-  if (balance <= 0) return null;
-
-  const shortfall = -projectedFreeCash;
-  return {
-    shortfallPaise: shortfall,
-    balancePaise: balance,
-    coverablePaise: Math.min(shortfall, balance),
-  };
-}
-
+/**
+ * Cover this month's projected shortfall from savings. The coverable
+ * amount is recomputed server-side; the request is capped to it (the
+ * client value only lets the user cover less). Once per month, and only
+ * while the savings balance covers it (checked atomically).
+ */
 export async function coverMonthShortfallAction(
   amountPaise: number,
 ): Promise<ActionResult<PlainSavingsEntry>> {
   const user = await requireUser();
-  if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
-    return {
-      ok: false,
-      error: { code: "VALIDATION", message: "Amount must be positive." },
-    };
-  }
-  const now = new Date();
-  const monthStart = startOfMonthUtc(now);
-  const monthEnd = endOfMonthUtc(now);
-  if (await hasMonthCover(user.id, monthStart, monthEnd)) {
-    return {
-      ok: false,
-      error: {
-        code: "ALREADY_COVERED",
-        message: "Cover already recorded for this month.",
-      },
-    };
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    return fail("VALIDATION", "Amount must be positive.");
   }
   try {
-    const balance = await getSavingsBalance(user.id);
-    if (balance < amountPaise) {
-      return {
-        ok: false,
-        error: {
-          code: "INSUFFICIENT_BALANCE",
-          message: "Cover exceeds the current Savings balance.",
-        },
-      };
+    const { today } = await userContext(user.id);
+    const { window, hint } = await computeShortfallHint(user.id, today);
+    if (!hint) {
+      return fail("NO_SHORTFALL", "There's no shortfall to cover this month.");
     }
-    const created = await createSavings(user.id, {
-      amountPaise: -amountPaise,
-      effectiveDate: todayUtc(),
-      note: "Cover for projected shortfall this month",
-      kind: "month_cover",
-    });
-    return { ok: true, data: created };
+    const amount = Math.min(amountPaise, hint.coverablePaise);
+    const res = await createDebitIfCovered(
+      user.id,
+      {
+        amountPaise: -amount,
+        effectiveDate: today,
+        note: "Cover for projected shortfall this month",
+        kind: "month_cover",
+        goalId: null,
+      },
+      "total",
+      window,
+    );
+    if (!res.ok) {
+      return res.reason === "ALREADY_RECORDED"
+        ? fail("ALREADY_COVERED", "Cover already recorded for this month.")
+        : fail(
+            "INSUFFICIENT_BALANCE",
+            "Cover exceeds the current Savings balance.",
+          );
+    }
+    refreshDashboard();
+    return ok(res.entry);
   } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      return fail("ALREADY_COVERED", "Cover already recorded for this month.");
+    }
     return fromUnknown(err);
   }
 }

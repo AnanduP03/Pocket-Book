@@ -4,15 +4,14 @@ import {
   getSavingsBalanceByGoal,
   sumSavingsInRange,
 } from "@/db/repositories/savings";
-import { listVariable } from "@/db/repositories/variable";
+import { variableDayCategoryTotals } from "@/db/repositories/variable-reports";
 import { getSettings } from "@/db/repositories/settings";
-import { incomeForMonthEnd } from "@/db/repositories/income";
-import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
-import {
-  renewalsInRange,
-  ruleOf,
-} from "@/features/fixed/lib/billing";
-import { endOfMonthUtc, startOfMonthUtc } from "@/lib/format/date";
+import { listIncomeForWindow } from "@/db/repositories/income";
+import { listFixed } from "@/db/repositories/fixed";
+import { listPaymentsAttributedToRange } from "@/db/repositories/payments";
+import { fixedSpendForMonth } from "@/features/fixed/lib/fixed-spend";
+import { incomeAsOf, monthWindowUtc } from "@/features/savings/lib/month-surplus";
+import { todayInTimeZone } from "@/lib/format/date";
 import { requireUser } from "@/lib/auth/server";
 
 const MONTH_LABELS_LONG = [
@@ -75,67 +74,53 @@ function classifyTone(
  */
 export async function fetchMonthEndWrapup(): Promise<MonthEndWrapup | null> {
   const user = await requireUser();
-  const now = new Date();
+  const settings = await getSettings(user.id);
+  const today = todayInTimeZone(settings.timeZone);
 
-  // Previous calendar month — handles year wrap.
-  const priorRef = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
-  );
-  const monthStart = startOfMonthUtc(priorRef);
-  const monthEnd = endOfMonthUtc(priorRef);
-  const monthIdx = monthStart.getUTCMonth();
-  const year = monthStart.getUTCFullYear();
-  const monthId = `${year}-${String(monthIdx + 1).padStart(2, "0")}`;
+  // Previous calendar month in the user's zone — handles year wrap.
+  const w = monthWindowUtc(today, -1);
+  const monthIdx = w.start.getUTCMonth();
+  const year = w.start.getUTCFullYear();
+  const monthId = w.periodKey;
 
-  // Fetch everything we need in parallel.
+  // Aggregations only: no expense rows are loaded.
   const [
     fixedItems,
-    variableItems,
-    incomeEntry,
+    dayCategoryRows,
+    incomes,
     categories,
     savingsDeltaPaise,
     savingsBalanceByGoal,
-    settings,
+    payments,
   ] = await Promise.all([
     listFixed(user.id),
-    listVariable(user.id, {
-      start: monthStart,
-      end: monthEnd,
-      limit: 50_000,
-    }),
-    incomeForMonthEnd(user.id, monthEnd),
+    variableDayCategoryTotals(user.id, w.start, w.nextStart),
+    listIncomeForWindow(user.id, w.start, w.nextStart),
     listCategories(user.id),
-    sumSavingsInRange(user.id, monthStart, monthEnd),
+    sumSavingsInRange(user.id, w.start, w.nextStart),
     getSavingsBalanceByGoal(user.id),
-    getSettings(user.id),
+    listPaymentsAttributedToRange(user.id, w.start, w.nextStart),
   ]);
 
-  if (variableItems.length === 0 && fixedItems.length === 0) {
+  if (dayCategoryRows.length === 0 && fixedItems.length === 0) {
     // No data — nothing meaningful to wrap up.
     return null;
   }
 
-  // Sums.
-  const incomePaise = incomeEntry?.amountPaise ?? 0;
-  let fixedPaise = 0;
-  for (const f of fixedItems) {
-    if (!f.isActive) continue;
-    const r = renewalsInRange(
-      ruleOf(f),
-      monthStart,
-      monthEnd,
-      f.skippedCycles ?? null,
-    );
-    fixedPaise += r.length * f.amountPaise;
-  }
+  // Sums. A closed month's fixed spend is what was actually paid.
+  const incomePaise = incomeAsOf(incomes, w.nextStart);
+  const fixedPaise = fixedSpendForMonth({
+    monthStart: w.start,
+    nextMonthStart: w.nextStart,
+    today,
+    fixedItems,
+    payments,
+  }).totalPaise;
   let variablePaise = 0;
   const byCategory = new Map<string, number>();
-  for (const v of variableItems) {
-    variablePaise += v.amountPaise;
-    byCategory.set(
-      v.categoryId,
-      (byCategory.get(v.categoryId) ?? 0) + v.amountPaise,
-    );
+  for (const r of dayCategoryRows) {
+    variablePaise += r.totalPaise;
+    byCategory.set(r.categoryId, (byCategory.get(r.categoryId) ?? 0) + r.totalPaise);
   }
   const totalSpendPaise = fixedPaise + variablePaise;
   const freeCashPaise = incomePaise - totalSpendPaise;
@@ -153,32 +138,32 @@ export async function fetchMonthEndWrapup(): Promise<MonthEndWrapup | null> {
   }
 
   // Standout day = highest single-day spend (variable only — fixed bills
-  // skew toward "rent day" otherwise). Single pass tracks both the
-  // by-day map (for the days-under-avg loop below) and the running max.
+  // skew toward "rent day" otherwise). The day's top category is the one
+  // holding its largest single expense.
   const byDay = new Map<string, { paise: number; topCat: string | null; topCatPaise: number }>();
-  let standoutDay: WrapupStandoutDay | null = null;
-  for (const v of variableItems) {
-    const d = new Date(v.date);
-    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-    const existing = byDay.get(key) ?? { paise: 0, topCat: null, topCatPaise: 0 };
-    existing.paise += v.amountPaise;
-    const cat = categoryById.get(v.categoryId);
-    if (cat && v.amountPaise > existing.topCatPaise) {
+  for (const r of dayCategoryRows) {
+    const existing = byDay.get(r.date) ?? { paise: 0, topCat: null, topCatPaise: 0 };
+    existing.paise += r.totalPaise;
+    const cat = categoryById.get(r.categoryId);
+    if (cat && r.maxSinglePaise > existing.topCatPaise) {
       existing.topCat = cat.name;
-      existing.topCatPaise = v.amountPaise;
+      existing.topCatPaise = r.maxSinglePaise;
     }
-    byDay.set(key, existing);
-    if (!standoutDay || existing.paise > standoutDay.totalPaise) {
-      standoutDay = {
-        date: key,
-        totalPaise: existing.paise,
-        topCategoryName: existing.topCat,
-      };
+    byDay.set(r.date, existing);
+  }
+  let standoutDay: WrapupStandoutDay | null = null;
+  for (const [date, d] of byDay) {
+    if (
+      !standoutDay ||
+      d.paise > standoutDay.totalPaise ||
+      (d.paise === standoutDay.totalPaise && date < standoutDay.date)
+    ) {
+      standoutDay = { date, totalPaise: d.paise, topCategoryName: d.topCat };
     }
   }
 
   // Days under daily average.
-  const daysInMonth = monthEnd.getUTCDate();
+  const daysInMonth = w.daysInMonth;
   const dailyAvg = variablePaise / daysInMonth;
   let daysUnderAverage = 0;
   // Iterate every day of the month, including zero-spend days.

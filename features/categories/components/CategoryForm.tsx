@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -56,10 +56,10 @@ export function CategoryForm({ open, onOpenChange, category }: Props) {
     },
   });
 
-  const watchedIcon = form.watch("icon");
-  const watchedColor = form.watch("color");
-  const watchedName = form.watch("name");
-  const watchedType = form.watch("type");
+  const watchedIcon = useWatch({ control: form.control, name: "icon" });
+  const watchedColor = useWatch({ control: form.control, name: "color" });
+  const watchedName = useWatch({ control: form.control, name: "name" });
+  const watchedType = useWatch({ control: form.control, name: "type" });
 
   const mutation = useMutation<ActionResult<PlainCategory>, Error, CategoryInput>({
     mutationFn: (values) =>

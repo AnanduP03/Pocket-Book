@@ -8,16 +8,36 @@
   --surface-2: #f5f0ec;
   --border: #eae2da;
   --text: #3a3530;
-  --muted: #8a7e73;
+  --muted: #6b6057;
   --accent: #b8a4d4;
   --accent-fg: #3a3530;
   --success: #9dcab0;
   --warning: #f2c879;
   --danger: #e8a6a6;
-  --ring: #b8a4d4;
+  /* Focus ring: darker than --accent so it reaches >=3:1 against bg,
+     surface and surface-2 (WCAG 1.4.11). */
+  --ring: #7d64a8;
+  /* Accent as TEXT (links, back links, checkmarks): >=4.5:1 on every
+     light surface. --accent itself is a pastel fill and fails as text. */
+  --accent-text: #6a4f9c;
+  /* Outline for unselected controls (switch track, radios): >=3:1. */
+  --control-border: #8f8175;
+  /* Chart / money-split series. Fixed (promised) vs Variable (spent) vs
+     Free — never swap these, never use --warning for normal spending.
+     Each is >=3:1 against surface, bg and surface-2 (non-text contrast). */
+  --series-fixed: #7558ad;
+  --series-variable: #c0643a;
+  --series-free: #2f8a5e;
+  /* Text-safe status colours (>=4.5:1 on surfaces). The base tokens are
+     pastel fills and fail contrast when used as text in light mode. */
+  --success-fg: #2d7550;
+  --warning-fg: #855400;
+  --danger-fg: #b03a3a;
 
-  --radius-card: 12px;
+  --radius-card: 16px;
   --radius-input: 8px;
+  /* Smallest text size allowed anywhere (captions, chart legends, badges). */
+  --text-caption: 0.75rem;
   --shadow-sheet: 0 10px 40px -12px rgb(0 0 0 / 0.18);
 
   /* Safe-area + bottom tab bar — used everywhere mobile chrome reserves space */
@@ -48,6 +68,14 @@
   --warning: #e7bc6e;
   --danger: #d99898;
   --ring: #c8b4e6;
+  --accent-text: #c8b4e6;
+  --control-border: #7a7085;
+  --series-fixed: #b9a5d6;
+  --series-variable: #e8a07f;
+  --series-free: #7fc49e;
+  --success-fg: var(--success);
+  --warning-fg: var(--warning);
+  --danger-fg: var(--danger);
 }
 
 @theme inline {
@@ -63,6 +91,14 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-ring: var(--ring);
+  --color-accent-text: var(--accent-text);
+  --color-control-border: var(--control-border);
+  --color-series-fixed: var(--series-fixed);
+  --color-series-variable: var(--series-variable);
+  --color-series-free: var(--series-free);
+  /* `text-caption` utility: 12px floor for small labels. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
   --font-sans:
     var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
@@ -94,8 +130,10 @@ body {
      Next Link + Radix Slot + Button. Touch-callout doesn't affect
      selection — it only disables the iOS preview/image popup.
    - block text-selection on tappable chrome only (selecting a tab
-     label or button text is never useful — body text, amounts, and
-     form fields stay selectable since they aren't in this list).
+     label or button text is never useful). On touch-only devices the
+     block below goes further and disables selection app-wide, then
+     re-enables it for form fields and amounts (.pb-amount / .pb-num) so
+     figures can still be copied.
    role coverage: button (Radix triggers, custom buttons), tab (TabNav),
    menuitem (UserMenu/dropdowns), switch (toggles), radio (category pickers).
 */
@@ -151,7 +189,9 @@ button,
   input,
   textarea,
   [contenteditable="true"],
-  [contenteditable=""] {
+  [contenteditable=""],
+  .pb-amount,
+  .pb-num {
     -webkit-user-select: text;
     user-select: text;
   }
@@ -179,7 +219,12 @@ body::before {
   mix-blend-mode: overlay;
 }
 
-.tabular-nums {
+/* Monospaced tabular figures for amounts. Was a global override of
+   Tailwind's `tabular-nums` utility; now an explicit opt-in class.
+   `.font-amount` is an alias. */
+.pb-num,
+.font-amount {
+  font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
   font-feature-settings: "tnum" 1, "ss01" 1;
   letter-spacing: -0.01em;
@@ -368,10 +413,12 @@ body::before {
 
 /* Calm mode — when the user toggles it on (see lib/preferences/use-calm-mode.ts),
    <html> gets `.calm-amounts`. Every element tagged `.pb-amount` then blurs
-   so the user can scan for status without dwelling on exact rupees. */
+   so the user can scan for status without dwelling on exact rupees.
+   Selection is blocked only while blurred (copying would defeat the blur). */
 .calm-amounts .pb-amount {
   filter: blur(8px);
   transition: filter 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  -webkit-user-select: none;
   user-select: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -380,22 +427,27 @@ body::before {
   }
 }
 
-/* Density: when <html>.density-compact is set, tighten paddings on cards
-   and list rows. Type sizes remain — only spacing shrinks so the layout
-   compresses without sacrificing legibility. */
-.density-compact .pb-card,
-.density-compact [data-card] {
+/* Density: when <html>.density-compact is set (lib/preferences/use-density,
+   mirrored by components/layout/PreferencesRoot), tighten paddings on
+   cards and list rows. Hooks: <Card> renders `.pb-card[data-padding]`;
+   SettingsRow / OptionList render `.pb-list-row` (hand-built cards may
+   opt in with `pb-card` + data-padding). Cards with
+   padding="none" are left alone. Type sizes remain — only spacing shrinks. */
+.density-compact .pb-card[data-padding="default"],
+.density-compact .pb-card[data-padding="md"],
+.density-compact .pb-card[data-padding="lg"] {
   padding: 0.875rem;
 }
-.density-compact .pb-list-row {
-  padding-block: 0.625rem;
+.density-compact .pb-card[data-padding="sm"] {
+  padding: 0.625rem;
 }
-.density-compact .rise-in {
-  --pb-rise-gap: 1rem;
+.density-compact .pb-list-row {
+  padding-block: 0.375rem;
+  min-height: 44px;
 }
 @media (min-width: 640px) {
-  .density-compact .pb-card,
-  .density-compact [data-card] {
+  .density-compact .pb-card[data-padding="default"],
+  .density-compact .pb-card[data-padding="lg"] {
     padding: 1rem;
   }
 }

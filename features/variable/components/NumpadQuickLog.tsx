@@ -1,19 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocalStorageRaw } from "@/lib/hooks/use-local-storage";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Check, Delete, Zap } from "lucide-react";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createVariableAction } from "../actions";
+import { useLogExpense } from "../hooks/use-log-expense";
+import {
+  entryToPaise,
+  formatEntry,
+  pressEntryKey,
+  type EntryKey,
+} from "../lib/amount-entry";
 import {
   rankByRecent,
   useRecentCategories,
 } from "../lib/use-recent-categories";
-import { todayUtc } from "@/lib/format/date";
-import { formatCurrency } from "@/lib/format/money";
+import {
+  currencySymbol,
+  formatCurrency,
+  fractionDigitsFor,
+} from "@/lib/format/money";
+import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
+import { StarterCategoriesEmpty } from "./StarterCategoriesEmpty";
 import { cn } from "@/lib/utils";
 import { normalizeNote } from "../lib/normalize-note";
 import type { PlainCategory } from "@/db/repositories/categories";
@@ -26,11 +37,13 @@ type Props = {
   defaultCurrency: string;
   defaultLocale: string;
   presets?: PlainQuickPreset[];
+  /** Settings time zone: "today" / "yesterday" are the user's dates. */
+  timeZone?: string | undefined;
   /** Called after a successful log (sheet should close on this signal). */
   onLogged: () => void;
 };
 
-const ROW_KEYS: Array<number | "00" | "back"> = [
+const ROW_KEYS: Array<Exclude<EntryKey, ".">> = [
   1,
   2,
   3,
@@ -50,9 +63,9 @@ const ROW_KEYS: Array<number | "00" | "back"> = [
  * global FAB on phone-sized viewports.
  *
  * State:
- *   - amount stored as whole rupees; paise = rupees × 100. (Variable expenses
- *     in INR rarely need sub-rupee precision; if a user truly does, they can
- *     fall back to the form on /variable.)
+ *   - amount held as the typed string, converted to minor units at the
+ *     edge. The decimal key only appears for currencies with fractional
+ *     units (INR is whole-rupee here, so it is hidden).
  *
  * Layout (top to bottom): big amount display · top-3 category chips with
  * "More" expander · 4×3 numpad · primary "Log expense" button. Designed so
@@ -63,9 +76,13 @@ export function NumpadQuickLog({
   defaultCurrency,
   defaultLocale,
   presets,
+  timeZone = DEFAULT_TIME_ZONE,
   onLogged,
 }: Props) {
-  const queryClient = useQueryClient();
+  const logExpense = useLogExpense(timeZone);
+  const [daysAgo, setDaysAgo] = useState<0 | 1>(0);
+  const allowDecimal = fractionDigitsFor(defaultCurrency) > 0;
+  const symbol = currencySymbol(defaultCurrency, defaultLocale);
   const { recent, recordUse } = useRecentCategories();
   const variableCats = useMemo(
     () => categories.filter((c) => c.type === "Variable"),
@@ -92,87 +109,65 @@ export function NumpadQuickLog({
     [categories],
   );
 
-  const [rupees, setRupees] = useState(0);
-  const amountPaise = rupees * 100;
+  const [entry, setEntry] = useState("");
+  const amountPaise = entryToPaise(entry);
   const [label, setLabel] = useState("");
 
-  const [categoryId, setCategoryId] = useState<string>("");
+  const [picked, setCategoryId] = useState<string>("");
+  const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
+  // Explicit pick wins, then the last-used category, then the first one.
+  const categoryId = [picked, savedCategory].find(
+    (id) => id && variableCats.some((c) => c.id === id),
+  ) ?? variableCats[0]?.id ?? "";
   const [showAll, setShowAll] = useState(false);
-
-  // Restore last-used category on mount; fall back to first category.
-  useEffect(() => {
-    if (variableCats.length === 0) return;
-    let next = variableCats[0]?.id ?? "";
-    try {
-      const saved = window.localStorage.getItem(LAST_CATEGORY_KEY);
-      if (saved && variableCats.some((c) => c.id === saved)) next = saved;
-    } catch {
-      /* localStorage unavailable */
-    }
-    setCategoryId(next);
-  }, [variableCats]);
 
   const rupeeFormatter = useMemo(
     () => new Intl.NumberFormat(defaultLocale),
     [defaultLocale],
   );
 
-  function pressKey(k: number | "00" | "back") {
-    if (k === "back") {
-      setRupees((r) => Math.floor(r / 10));
-      return;
-    }
-    if (k === "00") {
-      setRupees((r) => Math.min(r * 100, 99_999_999));
-      return;
-    }
-    setRupees((r) => Math.min(r * 10 + k, 99_999_999));
+  function pressKey(k: EntryKey) {
+    if (k === "." && !allowDecimal) return;
+    setEntry((s) => pressEntryKey(s, k));
   }
 
-  const mutation = useMutation({
-    mutationFn: (input: {
-      amountPaise: number;
-      categoryId: string;
-      note: string | null;
-    }) =>
-      createVariableAction({
-        date: todayUtc(),
-        amountPaise: input.amountPaise,
-        currency: defaultCurrency,
-        categoryId: input.categoryId,
-        note: input.note,
-      }),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["variable-range-summary"],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["dashboard", "charts"],
-      });
-    },
-    onSuccess: (res, vars) => {
-      if (!res.ok) {
-        toast.error(res.error.message);
-        return;
-      }
-      const cat = variableCats.find((c) => c.id === vars.categoryId);
-      toast.success(`Logged${cat ? ` · ${cat.name}` : ""}`);
-      try {
-        window.localStorage.setItem(LAST_CATEGORY_KEY, vars.categoryId);
-      } catch {
-        /* ignore */
-      }
-      recordUse(vars.categoryId);
-      setRupees(0);
-      setLabel("");
-      onLogged();
-    },
-    onError: () => toast.error("Couldn't log expense — try again"),
-  });
+  const displayAmount = formatEntry(entry, rupeeFormatter.format);
+  const spokenAmount =
+    amountPaise > 0
+      ? formatCurrency(amountPaise, defaultCurrency, defaultLocale)
+      : "No amount entered";
+
+  // Optimistic: record the log, reset the form and close the sheet right
+  // away. The hook's toast reports saved (with Undo) / queued offline / failed
+  // (with Retry), so the user never waits on the network to keep going.
+  function commit(
+    amount: number,
+    catId: string,
+    note: string | null,
+  ) {
+    const cat = variableCats.find((c) => c.id === catId);
+    logExpense({
+      amountPaise: amount,
+      categoryId: catId,
+      categoryName: cat?.name,
+      currency: defaultCurrency,
+      note,
+      daysAgo,
+    });
+    try {
+      window.localStorage.setItem(LAST_CATEGORY_KEY, catId);
+    } catch {
+      /* ignore */
+    }
+    recordUse(catId);
+    setEntry("");
+    setLabel("");
+    setDaysAgo(0);
+    onLogged();
+  }
 
   function submit() {
-    if (rupees <= 0) {
+    if (amountPaise <= 0) {
       toast.error("Enter an amount");
       return;
     }
@@ -180,32 +175,71 @@ export function NumpadQuickLog({
       toast.error("Pick a category");
       return;
     }
-    mutation.mutate({ amountPaise, categoryId, note: normalizeNote(label) });
+    commit(amountPaise, categoryId, normalizeNote(label));
   }
 
   function logPreset(p: PlainQuickPreset) {
-    mutation.mutate({
-      amountPaise: p.amountPaise,
-      categoryId: p.categoryId,
-      note: null,
-    });
+    commit(p.amountPaise, p.categoryId, null);
   }
 
   if (variableCats.length === 0) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-4 text-sm text-(--muted)">
-        Add a Variable category first to start quick-logging expenses.
-      </div>
+      <StarterCategoriesEmpty
+        hasAnyCategory={categories.length > 0}
+        onNavigate={onLogged}
+      />
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
-        <span className="font-display text-3xl text-(--muted)">₹</span>
-        <span className="font-display text-5xl tabular-nums tracking-tight">
-          {rupeeFormatter.format(rupees)}
+        <span className="font-display text-3xl text-(--muted)" aria-hidden>
+          {symbol}
         </span>
+        <span
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          aria-label={`Amount: ${spokenAmount}`}
+          className="font-display text-5xl tabular-nums tracking-tight"
+        >
+          {displayAmount}
+        </span>
+        {allowDecimal ? (
+          <button
+            type="button"
+            onClick={() => pressKey(".")}
+            aria-label="Decimal point"
+            className="ml-1 flex h-11 w-11 items-center justify-center self-center rounded-full bg-(--surface-2)/60 font-display text-xl text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+          >
+            .
+          </button>
+        ) : null}
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label="Date"
+        className="flex justify-center gap-1.5"
+      >
+        {([0, 1] as const).map((d) => (
+          <button
+            key={d}
+            type="button"
+            role="radio"
+            aria-checked={daysAgo === d}
+            onClick={() => setDaysAgo(d)}
+            className={cn(
+              "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors active:scale-[0.97]",
+              daysAgo === d
+                ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+            )}
+          >
+            {d === 0 ? "Today" : "Yesterday"}
+          </button>
+        ))}
       </div>
 
       <Input
@@ -221,14 +255,14 @@ export function NumpadQuickLog({
             (e.target as HTMLInputElement).blur();
           }
         }}
-        placeholder="Add a label (optional"
+        placeholder="Add a label (optional)"
         aria-label="Label"
       />
 
       {validPresets.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-(--muted)">
-            <Zap className="h-3 w-3 text-(--accent)" aria-hidden /> Quick log
+          <div className="flex items-center gap-1.5 text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <Zap className="h-3 w-3 text-(--accent-text)" aria-hidden /> Quick log
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {validPresets.map((p) => {
@@ -238,8 +272,7 @@ export function NumpadQuickLog({
                   key={p.id}
                   type="button"
                   onClick={() => logPreset(p)}
-                  disabled={mutation.isPending}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97] disabled:opacity-50"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97] disabled:opacity-50"
                 >
                   {cat ? (
                     <CategoryIcon name={cat.icon} color={cat.color} size="sm" />
@@ -275,7 +308,7 @@ export function NumpadQuickLog({
                 aria-checked={active}
                 onClick={() => setCategoryId(c.id)}
                 className={cn(
-                  "inline-flex min-h-[40px] items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
                   active
                     ? "border-(--accent) bg-(--accent)/30 text-(--text)"
                     : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
@@ -290,7 +323,7 @@ export function NumpadQuickLog({
             <button
               type="button"
               onClick={() => setShowAll(true)}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-dashed border-(--border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-(--border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
             >
               More →
             </button>
@@ -299,7 +332,7 @@ export function NumpadQuickLog({
       ) : (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            <span className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               All categories
             </span>
             <button
@@ -322,7 +355,7 @@ export function NumpadQuickLog({
                     setShowAll(false);
                   }}
                   className={cn(
-                    "flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
+                    "flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
                     active
                       ? "border-(--accent) bg-(--accent)/30 text-(--text)"
                       : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
@@ -345,7 +378,7 @@ export function NumpadQuickLog({
                 key="back"
                 type="button"
                 onClick={() => pressKey("back")}
-                aria-label="Backspace"
+                aria-label="Delete last digit"
                 className="flex h-14 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
               >
                 <Delete className="h-5 w-5" aria-hidden />
@@ -371,11 +404,11 @@ export function NumpadQuickLog({
       <Button
         type="button"
         onClick={submit}
-        disabled={mutation.isPending || rupees <= 0}
+        disabled={amountPaise <= 0}
         className="h-12 w-full text-base"
       >
         <Check className="h-4 w-4" aria-hidden />
-        {mutation.isPending ? "Logging…" : "Log expense"}
+        Log expense
       </Button>
     </div>
   );

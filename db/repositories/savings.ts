@@ -5,7 +5,11 @@ import {
   type SavingsEntryDoc,
   type SavingsEntryKind,
 } from "@/db/models/SavingsEntry";
+import { Recovery } from "@/db/models/Recovery";
 import { connectDb } from "@/db/client";
+import { lockKey, runInTransaction } from "@/db/transaction";
+import { isObjectId } from "@/lib/action-result";
+import type { ClientSession } from "mongoose";
 
 export type PlainSavingsEntry = {
   id: string;
@@ -98,69 +102,233 @@ export type NewSavingsInput = {
   effectiveDate: Date;
   note: string | null;
   goalId?: string | null;
+  periodKey?: string | null;
+  periodSlot?: number | null;
 };
 
+function docOf(userId: string, input: NewSavingsInput) {
+  return {
+    userId,
+    amountPaise: input.amountPaise,
+    kind: input.kind,
+    effectiveDate: input.effectiveDate,
+    note: input.note,
+    goalId: input.goalId ?? null,
+    periodKey: input.periodKey ?? null,
+    periodSlot: input.periodSlot ?? null,
+  };
+}
+
+/** Insert one entry. Pass `session` to join an outer transaction. */
 export async function createSavings(
   userId: string,
   input: NewSavingsInput,
+  session?: ClientSession,
 ): Promise<PlainSavingsEntry> {
   await connectDb();
-  const created = await SavingsEntry.create({
-    ...input,
-    goalId: input.goalId ?? null,
-    userId,
+  const [created] = await SavingsEntry.create([docOf(userId, input)], {
+    session: session ?? null,
   });
-  return toPlain(created.toObject() as unknown as Lean);
+  return toPlain(created!.toObject<Lean>());
 }
 
+/** Lock key serializing balance-checked savings writes for one user. */
+export function savingsLockKey(userId: string): string {
+  return `savings:${userId}`;
+}
+
+async function balanceIn(
+  userId: string,
+  session: ClientSession,
+  goalId?: string | null,
+): Promise<number> {
+  const match: Record<string, unknown> = { userId: toObjectId(userId) };
+  if (goalId !== undefined) match.goalId = goalId;
+  const [row] = await SavingsEntry.aggregate<{ total: number }>([
+    { $match: match },
+    { $group: { _id: null, total: { $sum: "$amountPaise" } } },
+  ])
+    .session(session)
+    .exec();
+  return row?.total ?? 0;
+}
+
+export type BalanceCheckedResult =
+  | { ok: true; entry: PlainSavingsEntry }
+  | { ok: false; reason: "INSUFFICIENT_BALANCE"; balancePaise: number }
+  | { ok: false; reason: "ALREADY_RECORDED" };
+
+/**
+ * Insert a debit only if the balance still covers it, atomically: the
+ * per-user lock makes concurrent withdrawals / covers serialize, so two
+ * requests can't both pass the check and overdraw.
+ *
+ * `scope: "goal"` checks the entry's own goal bucket (null = unallocated);
+ * `scope: "total"` checks the overall balance. With `period`, the entry is
+ * also recorded at most once per (kind, month) — legacy rows included —
+ * backed by the partial unique index on SavingsEntry.
+ */
+export async function createDebitIfCovered(
+  userId: string,
+  input: Omit<NewSavingsInput, "periodKey" | "periodSlot">,
+  scope: "goal" | "total",
+  period?: PeriodWindow,
+): Promise<BalanceCheckedResult> {
+  if (input.amountPaise >= 0) throw new Error("debit must be negative");
+  return runInTransaction(async (session) => {
+    await lockKey(savingsLockKey(userId), session);
+    if (period) {
+      const dupe = await SavingsEntry.exists(
+        periodFilter(userId, input.kind, period),
+      ).session(session);
+      if (dupe) return { ok: false, reason: "ALREADY_RECORDED" } as const;
+    }
+    const balance = await balanceIn(
+      userId,
+      session,
+      scope === "goal" ? (input.goalId ?? null) : undefined,
+    );
+    if (balance + input.amountPaise < 0) {
+      return {
+        ok: false,
+        reason: "INSUFFICIENT_BALANCE",
+        balancePaise: balance,
+      } as const;
+    }
+    const entry = await createSavings(
+      userId,
+      {
+        ...input,
+        periodKey: period?.periodKey ?? null,
+        periodSlot: period ? 0 : null,
+      },
+      session,
+    );
+    return { ok: true, entry } as const;
+  });
+}
+
+export type PeriodWindow = {
+  start: Date;
+  /** Exclusive. */
+  nextStart: Date;
+  /** "YYYY-MM" */
+  periodKey: string;
+};
+
+function periodFilter(
+  userId: string,
+  kind: SavingsEntryKind,
+  w: PeriodWindow,
+): Record<string, unknown> {
+  // New rows carry periodKey; legacy rows are matched by date.
+  return {
+    userId,
+    kind,
+    $or: [
+      { periodKey: w.periodKey },
+      {
+        periodKey: null,
+        effectiveDate: { $gte: w.start, $lt: w.nextStart },
+      },
+    ],
+  };
+}
+
+/**
+ * Record a month-end sweep as one entry per allocation, all-or-nothing,
+ * exactly once per month: an existing sweep (new or legacy) short-circuits,
+ * and the unique (userId, kind, periodKey, periodSlot) index rejects a
+ * concurrent duplicate (surfaces as E11000 to the caller).
+ */
+export async function recordMonthSweep(
+  userId: string,
+  window: PeriodWindow,
+  entries: Omit<NewSavingsInput, "kind" | "periodKey" | "periodSlot">[],
+): Promise<{ ok: true; entries: PlainSavingsEntry[] } | { ok: false; reason: "ALREADY_SWEPT" }> {
+  if (entries.length === 0) throw new Error("no sweep entries");
+  return runInTransaction(async (session) => {
+    const dupe = await SavingsEntry.exists(
+      periodFilter(userId, "month_surplus", window),
+    ).session(session);
+    if (dupe) return { ok: false, reason: "ALREADY_SWEPT" } as const;
+    const docs = entries.map((e, i) =>
+      docOf(userId, {
+        ...e,
+        kind: "month_surplus",
+        periodKey: window.periodKey,
+        periodSlot: i,
+      }),
+    );
+    const created = await SavingsEntry.insertMany(docs, { session });
+    return {
+      ok: true,
+      entries: created.map((d) => toPlain(d.toObject<Lean>())),
+    } as const;
+  });
+}
+
+/**
+ * Delete an entry. If it was a receivable recovery's savings deposit, the
+ * recovery is unlinked in the same transaction so it no longer claims a
+ * deposit that doesn't exist.
+ */
 export async function deleteSavings(
   userId: string,
   id: string,
 ): Promise<boolean> {
-  await connectDb();
-  const res = await SavingsEntry.deleteOne({ _id: id, userId }).exec();
-  return res.deletedCount === 1;
+  if (!isObjectId(id)) return false;
+  return runInTransaction(async (session) => {
+    const res = await SavingsEntry.deleteOne(
+      { _id: id, userId },
+      { session },
+    ).exec();
+    if (res.deletedCount !== 1) return false;
+    await Recovery.updateMany(
+      { userId, savingsEntryId: id },
+      { $set: { savingsEntryId: null, toSavings: false } },
+      { session },
+    ).exec();
+    return true;
+  });
 }
 
 export async function hasMonthSurplus(
   userId: string,
-  monthStart: Date,
-  monthEnd: Date,
+  window: PeriodWindow,
 ): Promise<boolean> {
   await connectDb();
-  const count = await SavingsEntry.countDocuments({
-    userId,
-    kind: "month_surplus",
-    effectiveDate: { $gte: monthStart, $lte: monthEnd },
-  }).exec();
-  return count > 0;
+  return (
+    (await SavingsEntry.exists(
+      periodFilter(userId, "month_surplus", window),
+    )) !== null
+  );
 }
 
 export async function hasMonthCover(
   userId: string,
-  monthStart: Date,
-  monthEnd: Date,
+  window: PeriodWindow,
 ): Promise<boolean> {
   await connectDb();
-  const count = await SavingsEntry.countDocuments({
-    userId,
-    kind: "month_cover",
-    effectiveDate: { $gte: monthStart, $lte: monthEnd },
-  }).exec();
-  return count > 0;
+  return (
+    (await SavingsEntry.exists(
+      periodFilter(userId, "month_cover", window),
+    )) !== null
+  );
 }
 
+/** Net savings delta for [start, endExclusive). */
 export async function sumSavingsInRange(
   userId: string,
   start: Date,
-  end: Date,
+  endExclusive: Date,
 ): Promise<number> {
   await connectDb();
   const result = await SavingsEntry.aggregate<{ total: number }>([
     {
       $match: {
         userId: toObjectId(userId),
-        effectiveDate: { $gte: start, $lte: end },
+        effectiveDate: { $gte: start, $lt: endExclusive },
       },
     },
     { $group: { _id: null, total: { $sum: "$amountPaise" } } },
@@ -189,7 +357,7 @@ export async function savingsAggregateForYear(
 ): Promise<SavingsYearAggregate> {
   await connectDb();
   const start = new Date(Date.UTC(year, 0, 1));
-  const end = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+  const endExclusive = new Date(Date.UTC(year + 1, 0, 1));
 
   const rows = await SavingsEntry.aggregate<{
     _id: { month: number; kind: SavingsEntryKind };
@@ -199,7 +367,7 @@ export async function savingsAggregateForYear(
     {
       $match: {
         userId: toObjectId(userId),
-        effectiveDate: { $gte: start, $lte: end },
+        effectiveDate: { $gte: start, $lt: endExclusive },
       },
     },
     {

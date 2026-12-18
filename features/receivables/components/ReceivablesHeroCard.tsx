@@ -24,7 +24,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
       className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-5 py-4"
     >
       <div className="flex flex-col gap-1">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+        <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
           Outstanding
         </p>
         <p className="font-display text-4xl tabular-nums tracking-tight text-(--text) lg:text-5xl">
@@ -38,7 +38,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
       </div>
       <div className="mt-4 flex gap-6 border-t border-(--border) pt-3 text-sm">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.14em] text-(--muted)">
+          <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
             Recovered
           </p>
           <p className="tabular-nums text-(--text)">
@@ -46,7 +46,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-[0.14em] text-(--muted)">
+          <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
             Overdue
           </p>
           <p

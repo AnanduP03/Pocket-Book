@@ -65,10 +65,13 @@ export function Confetti({ trigger, count = 36, duration = 1400 }: Props) {
     if (typeof window !== "undefined") {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     }
-    const key = Date.now();
-    setActiveKey(key);
-    const t = setTimeout(() => setActiveKey(null), duration + 400);
-    return () => clearTimeout(t);
+    // Start on the next tick so state isn't set synchronously in the effect.
+    const start = setTimeout(() => setActiveKey(Date.now()), 0);
+    const stop = setTimeout(() => setActiveKey(null), duration + 400);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(stop);
+    };
   }, [trigger, duration]);
 
   if (activeKey == null) return null;

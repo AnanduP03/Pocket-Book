@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Share, X } from "lucide-react";
+import { useLocalStorageRaw, writeLocal } from "@/lib/hooks/use-local-storage";
 import { useStandalone } from "@/lib/pwa/use-standalone";
 
 const DISMISS_KEY = "pb:ios-install-dismissed-v1";
@@ -23,27 +24,21 @@ function isIosSafari(): boolean {
  */
 export function IosInstallHint() {
   const standalone = useStandalone();
-  const [eligible, setEligible] = useState(false);
-  const [dismissed, setDismissed] = useState(true);
+  const eligible = useSyncExternalStore(
+    () => () => {},
+    isIosSafari,
+    () => false,
+  );
+  // `eligible` is false on the server, so the banner never flashes on first paint.
+  const dismissed = useLocalStorageRaw(DISMISS_KEY) === "1";
+  // Private mode can't persist the flag; keep it hidden for the session anyway.
+  const [sessionDismissed, setSessionDismissed] = useState(false);
 
-  useEffect(() => {
-    setEligible(isIosSafari());
-    try {
-      setDismissed(localStorage.getItem(DISMISS_KEY) === "1");
-    } catch {
-      setDismissed(false);
-    }
-  }, []);
-
-  if (standalone || !eligible || dismissed) return null;
+  if (standalone || !eligible || dismissed || sessionDismissed) return null;
 
   const dismiss = () => {
-    setDismissed(true);
-    try {
-      localStorage.setItem(DISMISS_KEY, "1");
-    } catch {
-      /* private mode — banner just stays dismissed for the session */
-    }
+    setSessionDismissed(true);
+    writeLocal(DISMISS_KEY, "1");
   };
 
   return (
@@ -56,7 +51,7 @@ export function IosInstallHint() {
           "calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.5rem)",
       }}
     >
-      <Share className="mt-0.5 h-4 w-4 flex-shrink-0 text-(--accent)" aria-hidden />
+      <Share className="mt-0.5 h-4 w-4 flex-shrink-0 text-(--accent-text)" aria-hidden />
       <p className="flex-1 leading-snug">
         Install Pocketbook: tap{" "}
         <span className="font-medium text-(--text)">Share</span>, then{" "}

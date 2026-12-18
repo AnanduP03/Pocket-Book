@@ -1,8 +1,9 @@
 "use client";
 
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -96,7 +97,7 @@ export function ReceivableForm({
     values: defaultsFor(receivable, defaultCurrency),
   });
 
-  const type = form.watch("type");
+  const type = useWatch({ control: form.control, name: "type" });
 
   const mutation = useMutation<ActionResult<PlainReceivable>, Error, ReceivableInput>({
     mutationFn: (values) =>
@@ -114,8 +115,7 @@ export function ReceivableForm({
         }
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["receivables"] });
-      await queryClient.invalidateQueries({ queryKey: ["receivables-recovered"] });
+      await invalidateFor(queryClient, "receivables");
       toast.success(editing ? "Receivable updated" : "Receivable added");
       onOpenChange(false);
       form.reset();

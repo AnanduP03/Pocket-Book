@@ -6,7 +6,10 @@ import {
   type ReceivableType,
 } from "@/db/models/Receivable";
 import { Recovery } from "@/db/models/Recovery";
+import { SavingsEntry } from "@/db/models/SavingsEntry";
 import { connectDb } from "@/db/client";
+import { lockKey, runInTransaction } from "@/db/transaction";
+import { isObjectId } from "@/lib/action-result";
 
 export type PlainReceivable = {
   id: string;
@@ -82,7 +85,7 @@ export async function createReceivable(
     userId,
     writtenOff: input.writtenOff ?? false,
   });
-  return toPlain(created.toObject() as unknown as Lean);
+  return toPlain(created.toObject<Lean>());
 }
 
 export type ReceivablePatch = Partial<NewReceivableInput>;
@@ -118,20 +121,44 @@ export async function setWrittenOff(
   return doc ? toPlain(doc) : null;
 }
 
-/** Delete a receivable and cascade-delete its recoveries.
- *  Best-effort cascade (no transaction) so it works on a standalone mongod —
- *  MongoDB transactions require a replica set. Parent is removed first; a
- *  crash mid-cascade could leave orphan recoveries, which are harmless (they
- *  surface nowhere without their parent) and cleared on next delete. */
+/** Lock key serializing writes to one receivable's recovery ledger. */
+export function receivableLockKey(id: string): string {
+  return `receivable:${id}`;
+}
+
+/**
+ * Delete a receivable and cascade, in one transaction: its recoveries and
+ * any savings deposits those recoveries created (requires a replica set,
+ * see db/client.ts).
+ */
 export async function deleteReceivable(
   userId: string,
   id: string,
 ): Promise<boolean> {
-  await connectDb();
-  const res = await Receivable.deleteOne({ _id: id, userId }).exec();
-  if (res.deletedCount !== 1) return false;
-  await Recovery.deleteMany({ receivableId: id, userId }).exec();
-  return true;
+  if (!isObjectId(id)) return false;
+  return runInTransaction(async (session) => {
+    await lockKey(receivableLockKey(id), session);
+    const res = await Receivable.deleteOne({ _id: id, userId }, { session }).exec();
+    if (res.deletedCount !== 1) return false;
+    const linked = await Recovery.find({
+      userId,
+      receivableId: id,
+      savingsEntryId: { $type: "string" },
+    })
+      .select({ savingsEntryId: 1 })
+      .session(session)
+      .lean<{ savingsEntryId: string }[]>()
+      .exec();
+    const entryIds = linked.map((r) => r.savingsEntryId).filter(isObjectId);
+    if (entryIds.length > 0) {
+      await SavingsEntry.deleteMany(
+        { userId, _id: { $in: entryIds } },
+        { session },
+      ).exec();
+    }
+    await Recovery.deleteMany({ receivableId: id, userId }, { session }).exec();
+    return true;
+  });
 }
 
 /** Total recovered per receivable, keyed by receivableId — powers the

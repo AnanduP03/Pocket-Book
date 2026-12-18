@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { emitAppEvent } from "@/lib/events";
+import { invalidateFor, qk } from "@/lib/query-keys";
+import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
+import { getInternal, toQuery } from "@/lib/internal-api";
 import { ChevronLeft, ChevronRight, Tag, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,24 +22,15 @@ import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { VariableForm } from "./VariableForm";
 import { VariableList } from "./VariableList";
 import { VariableRangeSummary } from "./VariableRangeSummary";
-import { VariableTimeChart } from "./VariableTimeChart";
 import { VariableFilterPill } from "./VariableFilterPill";
-import { CollapsibleSection } from "./CollapsibleSection";
-import { TagReflection } from "./TagReflection";
-import { RitualChips } from "./RitualChips";
-import { TaxExportCard } from "./TaxExportCard";
-import { buildTagInsights } from "../lib/build-tag-insights";
-import { detectRituals } from "../lib/detect-rituals";
 import type { VariableFiltersState } from "./VariableFilters";
 import {
   bulkDeleteVariableAction,
   bulkSetCategoryAction,
+  createVariableAction,
   deleteVariableAction,
-  fetchVariable,
-  fetchVariableRangeSummary,
   type VariablePage,
 } from "../actions";
-import { formatCurrency } from "@/lib/format/money";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type {
   PlainVariable,
@@ -43,6 +38,18 @@ import type {
 } from "@/db/repositories/variable";
 
 const PAGE_SIZE = 20;
+
+/** Date fields to revive from the JSON read endpoints. */
+const VARIABLE_DATE_KEYS = new Set([
+  "date",
+  "createdAt",
+  "updatedAt",
+  "rangeStart",
+  "rangeEnd",
+  "start",
+  "end",
+  "bucketStart",
+]);
 
 type Props = {
   initial: VariablePage;
@@ -52,6 +59,7 @@ type Props = {
   categories: PlainCategory[];
   defaultCurrency: string;
   defaultLocale: string;
+  timeZone?: string | undefined;
 };
 
 export function VariableListView({
@@ -62,6 +70,7 @@ export function VariableListView({
   categories,
   defaultCurrency,
   defaultLocale,
+  timeZone,
 }: Props) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -82,15 +91,9 @@ export function VariableListView({
   });
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<PlainVariable | null>(null);
-  const [deleting, setDeleting] = useState<PlainVariable | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
-  const [ritualPrefill, setRitualPrefill] = useState<{
-    amountPaise: number;
-    categoryId: string;
-  } | null>(null);
-  const [creatingFromRitual, setCreatingFromRitual] = useState(false);
 
   // SSR initialData hits when the user first lands (matches the
   // initialFilter* range). Filter / page changes invalidate the cache
@@ -103,25 +106,27 @@ export function VariableListView({
     filters.text === "";
 
   const { data = initial, isFetching } = useQuery<VariablePage>({
-    queryKey: [
-      "variable",
-      {
-        start: filters.start?.toISOString() ?? null,
-        end: filters.end?.toISOString() ?? null,
-        categoryIds: filters.categoryIds,
-        text: filters.text,
-        page,
-      },
-    ],
-    queryFn: () =>
-      fetchVariable({
-        start: filters.start?.toISOString() ?? null,
-        end: filters.end?.toISOString() ?? null,
-        categoryIds: filters.categoryIds,
-        text: filters.text,
-        page,
-        pageSize: PAGE_SIZE,
-      }),
+    queryKey: qk.variable.list({
+      start: filters.start?.toISOString() ?? null,
+      end: filters.end?.toISOString() ?? null,
+      categoryIds: filters.categoryIds,
+      text: filters.text,
+      page,
+    }),
+    // GET route (not a server action): parallel with the summary request
+    // and aborted when the filter changes again.
+    queryFn: ({ signal }) =>
+      getInternal<VariablePage>(
+        `/api/internal/variable${toQuery({
+          start: filters.start?.toISOString() ?? null,
+          end: filters.end?.toISOString() ?? null,
+          cat: filters.categoryIds,
+          q: filters.text,
+          page,
+          pageSize: PAGE_SIZE,
+        })}`,
+        { signal, dateKeys: VARIABLE_DATE_KEYS },
+      ),
     ...(isInitialKey ? { initialData: initial } : {}),
   });
 
@@ -135,85 +140,45 @@ export function VariableListView({
 
   const { data: summary = initialSummary, isFetching: isSummaryFetching } =
     useQuery<VariableRangeSummaryData>({
-      queryKey: [
-        "variable-range-summary",
-        {
-          start: filters.start?.toISOString() ?? null,
-          end: filters.end?.toISOString() ?? null,
-          categoryIds: filters.categoryIds,
-          text: filters.text,
-        },
-      ],
-      queryFn: () =>
-        fetchVariableRangeSummary({
-          start: filters.start?.toISOString() ?? null,
-          end: filters.end?.toISOString() ?? null,
-          categoryIds: filters.categoryIds,
-          text: filters.text,
-        }),
+      queryKey: qk.variable.summary({
+        start: filters.start?.toISOString() ?? null,
+        end: filters.end?.toISOString() ?? null,
+        categoryIds: filters.categoryIds,
+        text: filters.text,
+      }),
+      queryFn: ({ signal }) =>
+        getInternal<VariableRangeSummaryData>(
+          `/api/internal/variable/summary${toQuery({
+            start: filters.start?.toISOString() ?? null,
+            end: filters.end?.toISOString() ?? null,
+            cat: filters.categoryIds,
+            q: filters.text,
+          })}`,
+          { signal, dateKeys: VARIABLE_DATE_KEYS },
+        ),
       ...(isInitialFilterKey ? { initialData: initialSummary } : {}),
     });
 
-  // Precompute insights/rituals once so the wrapping collapsibles can
-  // auto-hide when they'd render nothing. Both helpers are pure, so
-  // useMemo is correctness-preserving (cheap on item-count changes).
-  const tagInsights = useMemo(
-    () => buildTagInsights(data.items, categories),
-    [data.items, categories],
-  );
-  const rituals = useMemo(() => detectRituals(data.items), [data.items]);
-
-  const deleteWithUndo = (item: PlainVariable) => {
-    // Optimistically remove from every cached page that contains this id.
-    queryClient.cancelQueries({ queryKey: ["variable"] });
-    queryClient.cancelQueries({ queryKey: ["variable-range-summary"] });
-    const snapshot = queryClient.getQueriesData<VariablePage>({
-      queryKey: ["variable"],
-    });
-    for (const [key, page] of snapshot) {
-      if (!page) continue;
-      if (!page.items.some((x) => x.id === item.id)) continue;
-      queryClient.setQueryData<VariablePage>(key, {
-        ...page,
-        items: page.items.filter((x) => x.id !== item.id),
-        total: Math.max(0, page.total - 1),
-      });
-    }
-
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (cancelled) return;
-      const res = await deleteVariableAction(item.id);
-      if (!res.ok) {
-        // Restore on failure so the user isn't silently inconsistent.
-        for (const [key, page] of snapshot) {
-          if (page) queryClient.setQueryData(key, page);
-        }
-        toast.error(res.error.message);
-      }
-      await queryClient.invalidateQueries({ queryKey: ["variable"] });
-      await queryClient.invalidateQueries({
-        queryKey: ["variable-range-summary"],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["dashboard", "charts"],
-      });
-    }, 6000);
-
-    toast("Expense deleted", {
-      duration: 6000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          cancelled = true;
-          clearTimeout(timer);
-          for (const [key, page] of snapshot) {
-            if (page) queryClient.setQueryData(key, page);
-          }
-        },
-      },
-    });
-  };
+  const { deleteOne, deleteMany } = useUndoableDelete<PlainVariable>({
+    keys: [qk.variable.listRoot],
+    domains: ["variable"],
+    action: deleteVariableAction,
+    bulkAction: bulkDeleteVariableAction,
+    // Re-create with the same fields; a fresh clientId keeps a double-tapped
+    // Undo from inserting twice.
+    restore: (e) =>
+      createVariableAction({
+        date: e.date,
+        amountPaise: e.amountPaise,
+        currency: e.currency,
+        categoryId: e.categoryId,
+        note: e.note,
+        tags: e.tags,
+        clientId: crypto.randomUUID(),
+      }),
+    label: () => "Expense deleted",
+    bulkLabel: (n) => `Deleted ${n} ${n === 1 ? "expense" : "expenses"}`,
+  });
 
   function updateFilters(next: VariableFiltersState) {
     setFilters(next);
@@ -241,14 +206,8 @@ export function VariableListView({
   // Tell global chrome (FAB, mobile tab bar) when select mode is on so
   // they hide and surrender the bottom safe area to the action bar.
   useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent("pocketbook:select-mode", { detail: selectMode }),
-    );
-    return () => {
-      window.dispatchEvent(
-        new CustomEvent("pocketbook:select-mode", { detail: false }),
-      );
-    };
+    emitAppEvent("pocketbook:select-mode", selectMode);
+    return () => emitAppEvent("pocketbook:select-mode", false);
   }, [selectMode]);
 
   function toggleSelect(item: PlainVariable) {
@@ -260,24 +219,12 @@ export function VariableListView({
     });
   }
 
-  async function runBulkDelete() {
-    const ids = [...selectedIds];
-    if (ids.length === 0) return;
-    const res = await bulkDeleteVariableAction(ids);
-    if (!res.ok) {
-      toast.error(res.error.message);
-      return;
-    }
-    toast.success(
-      `Deleted ${res.data.deleted} ${res.data.deleted === 1 ? "expense" : "expenses"}`,
-    );
-    exitSelectMode();
+  function runBulkDelete() {
+    const items = data.items.filter((i) => selectedIds.has(i.id));
+    if (items.length === 0) return;
     setConfirmingBulkDelete(false);
-    await queryClient.invalidateQueries({ queryKey: ["variable"] });
-    await queryClient.invalidateQueries({
-      queryKey: ["variable-range-summary"],
-    });
-    await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    exitSelectMode();
+    deleteMany(items);
   }
 
   async function runBulkSetCategory(categoryId: string) {
@@ -292,11 +239,7 @@ export function VariableListView({
       `Recategorized ${res.data.updated} ${res.data.updated === 1 ? "expense" : "expenses"}`,
     );
     exitSelectMode();
-    await queryClient.invalidateQueries({ queryKey: ["variable"] });
-    await queryClient.invalidateQueries({
-      queryKey: ["variable-range-summary"],
-    });
-    await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    await invalidateFor(queryClient, "variable");
   }
 
   const variableCategories = useMemo(
@@ -308,9 +251,8 @@ export function VariableListView({
     <div className="flex flex-col gap-6 pb-20">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Day-to-day"
-          title="Variable expenses"
-          description="One-off purchases. The floating button (or press N from anywhere) opens the quick-log."
+          title="Spending"
+          description="Everyday purchases. Tap + to add one, or press N."
         />
       </div>
 
@@ -335,16 +277,6 @@ export function VariableListView({
         />
       </div>
 
-      <div className="rise-in" style={{ animationDelay: "150ms" }}>
-        <VariableTimeChart
-          buckets={summary.buckets}
-          bucketUnit={summary.bucketUnit}
-          currency={defaultCurrency}
-          locale={defaultLocale}
-          isFetching={isSummaryFetching}
-        />
-      </div>
-
       <div
         className="rise-in flex items-center justify-between text-xs text-(--muted)"
         style={{ animationDelay: "180ms" }}
@@ -363,7 +295,7 @@ export function VariableListView({
           categories={categories}
           locale={defaultLocale}
           onEdit={(e) => setEditing(e)}
-          onDelete={(e) => setDeleting(e)}
+          onDelete={deleteOne}
           selectMode={selectMode}
           selectedIds={selectedIds}
           onLongPress={(e) => {
@@ -377,7 +309,7 @@ export function VariableListView({
             filters.categoryIds.length > 0 ||
             filters.text
               ? "Nothing matches those filters. Loosen them or clear them out."
-              : "Nothing logged yet. Tap the floating + and your day starts paying attention."
+              : "Nothing logged yet. Tap + to add your first expense."
           }
         />
       </div>
@@ -408,53 +340,6 @@ export function VariableListView({
         </div>
       ) : null}
 
-      <div
-        className="rise-in flex flex-col gap-3"
-        style={{ animationDelay: "260ms" }}
-      >
-        <CollapsibleSection
-          title="Patterns in this range"
-          hidden={tagInsights.length === 0}
-        >
-          <TagReflection
-            items={data.items}
-            categories={categories}
-            currency={defaultCurrency}
-            locale={defaultLocale}
-            insights={tagInsights}
-          />
-        </CollapsibleSection>
-
-        <CollapsibleSection title="Your usuals" hidden={rituals.length === 0}>
-          <RitualChips
-            items={data.items}
-            categories={categories}
-            currency={defaultCurrency}
-            locale={defaultLocale}
-            rituals={rituals}
-            onLog={(init) => {
-              setRitualPrefill(init);
-              setCreatingFromRitual(true);
-            }}
-          />
-        </CollapsibleSection>
-
-        <CollapsibleSection title="Tools">
-          <TaxExportCard />
-        </CollapsibleSection>
-      </div>
-
-      <VariableForm
-        open={creatingFromRitual}
-        onOpenChange={(open) => {
-          setCreatingFromRitual(open);
-          if (!open) setRitualPrefill(null);
-        }}
-        categories={categories}
-        defaultCurrency={defaultCurrency}
-        recentForPrediction={data.items}
-        {...(ritualPrefill ? { initialDefaults: ritualPrefill } : {})}
-      />
       <VariableForm
         open={Boolean(editing)}
         onOpenChange={(open) => {
@@ -463,31 +348,8 @@ export function VariableListView({
         categories={categories}
         defaultCurrency={defaultCurrency}
         recentForPrediction={data.items}
+        timeZone={timeZone}
         {...(editing ? { expense: editing } : {})}
-      />
-
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        title="Delete this expense?"
-        description={
-          deleting
-            ? `${formatCurrency(deleting.amountPaise, deleting.currency)} · ${
-                deleting.note ?? "no note"
-              }`
-            : undefined
-        }
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          if (deleting) {
-            const target = deleting;
-            setDeleting(null);
-            deleteWithUndo(target);
-          }
-        }}
       />
 
       <ConfirmDialog
@@ -496,7 +358,7 @@ export function VariableListView({
           if (!open) setConfirmingBulkDelete(false);
         }}
         title={`Delete ${selectedIds.size} ${selectedIds.size === 1 ? "expense" : "expenses"}?`}
-        description="This can't be undone."
+        description="You'll have a few seconds to undo."
         confirmLabel="Delete"
         destructive
         onConfirm={runBulkDelete}

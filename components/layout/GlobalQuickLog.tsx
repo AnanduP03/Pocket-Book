@@ -1,26 +1,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Plus } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { VariableQuickAdd } from "@/features/variable/components/VariableQuickAdd";
-import { NumpadQuickLog } from "@/features/variable/components/NumpadQuickLog";
+import { Sheet } from "@/components/ui/sheet";
+import { onAppEvent } from "@/lib/events";
+import { useQueuedLogCount } from "@/features/variable/lib/log-queue";
+import type { QuickLogSheetContentProps } from "@/features/variable/components/QuickLogSheetContent";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
-import { startsWith } from "zod";
+
+const loadSheetContent = () =>
+  import("@/features/variable/components/QuickLogSheetContent");
+
+// Client-only chunk: the numpad / form, category chips and the log hook stay
+// out of the initial bundle and load on first open (or when the browser is
+// idle, so the first tap is still instant).
+const QuickLogSheetContent = dynamic<QuickLogSheetContentProps>(loadSheetContent, {
+  ssr: false,
+});
 
 type Props = {
   categories: PlainCategory[];
   defaultCurrency: string;
   defaultLocale: string;
   presets?: PlainQuickPreset[];
+  /** Settings time zone (logs are dated with the user's "today"). */
+  timeZone?: string | undefined;
 };
 
 export function GlobalQuickLog({
@@ -28,52 +35,66 @@ export function GlobalQuickLog({
   defaultCurrency,
   defaultLocale,
   presets,
+  timeZone,
 }: Props) {
   const [open, setOpen] = useState(false);
+  // Mount the sheet body once it has been opened; keep it mounted after so
+  // the close animation and later opens don't re-suspend.
+  const [everOpened, setEverOpened] = useState(false);
   const pathname = usePathname();
-  // Numpad on phone (thumb-reach optimized), keyboard form on desktop
-  // (real keyboard available, mouse is bad at tapping huge numpad buttons).
-  // Default to mobile so SSR matches the most common surface; switch on
-  // hydration if we're actually on desktop.
-  const [isDesktop, setIsDesktop] = useState(false);
   // Hide the FAB while a page is in bulk-select mode — the bottom area
   // is taken over by a context-specific action bar there.
   const [selectMode, setSelectMode] = useState(false);
+  const pending = useQueuedLogCount();
 
-  useEffect(() => {
-    const handler = () => setOpen(true);
-    window.addEventListener("pocketbook:open-quick-log", handler);
-    return () =>
-      window.removeEventListener("pocketbook:open-quick-log", handler);
-  }, []);
+  const openSheet = () => {
+    setEverOpened(true);
+    setOpen(true);
+  };
 
+  useEffect(
+    () =>
+      onAppEvent("pocketbook:open-quick-log", () => {
+        setEverOpened(true);
+        setOpen(true);
+      }),
+    [],
+  );
+  useEffect(
+    () => onAppEvent("pocketbook:select-mode", (on) => setSelectMode(on === true)),
+    [],
+  );
+
+  // Warm the chunk when the main thread is idle.
   useEffect(() => {
-    const onSelect = (e: Event) => {
-      setSelectMode((e as CustomEvent<boolean>).detail === true);
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
     };
-    window.addEventListener("pocketbook:select-mode", onSelect);
-    return () => window.removeEventListener("pocketbook:select-mode", onSelect);
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => void loadSheetContent());
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(() => void loadSheetContent(), 2000);
+    return () => clearTimeout(t);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(min-width: 1024px)");
-    setIsDesktop(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  if (pathname?.startsWith("/settings")) return null;
+  // Keep the sheet mounted everywhere (the tab-bar Add button opens it from
+  // any screen); only the desktop floating button steps aside on Settings.
+  const hideFab = selectMode || (pathname?.startsWith("/settings") ?? false);
 
   return (
     <>
-      {selectMode ? null : (
+      {hideFab ? null : (
         <button
           type="button"
-          aria-label="Quick log expense"
-          onClick={() => setOpen(true)}
-          className="fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--accent-fg) shadow-[var(--shadow-sheet)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8"
+          aria-label={
+            pending > 0
+              ? `Quick log expense (${pending} waiting to sync)`
+              : "Quick log expense"
+          }
+          onClick={openSheet}
+          className="fixed right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--accent-fg) shadow-[var(--shadow-sheet)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8 lg:flex"
           style={{
             bottom:
               "calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.75rem)",
@@ -81,64 +102,29 @@ export function GlobalQuickLog({
           }}
         >
           <Plus className="h-5 w-5" aria-hidden />
-          <span className="sr-only">Quick log expense (press N)</span>
+          {pending > 0 ? (
+            <span
+              aria-hidden
+              className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold tabular-nums text-(--accent-fg)"
+            >
+              {pending}
+            </span>
+          ) : null}
+          <span className="sr-only">Press N to quick log</span>
         </button>
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        {isDesktop ? (
-          <SheetContent
-            className="max-w-lg gap-4 overflow-y-auto"
-            aria-describedby="quick-log-desc"
-          >
-            <SheetHeader>
-              <SheetTitle>
-                <span className="font-display text-2xl tracking-tight">
-                  Quick log
-                </span>
-              </SheetTitle>
-              <SheetDescription id="quick-log-desc">
-                Log a variable expense for today &middot; press{" "}
-                <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-[10px]">
-                  N
-                </kbd>{" "}
-                from anywhere
-              </SheetDescription>
-            </SheetHeader>
-
-            <VariableQuickAdd
-              categories={categories}
-              defaultCurrency={defaultCurrency}
-              defaultLocale={defaultLocale}
-              compact
-            />
-          </SheetContent>
-        ) : (
-          <SheetContent
-            side="bottom"
-            className="gap-4 overflow-y-auto rounded-t-[var(--radius-card)]"
-            aria-describedby="quick-log-desc"
-          >
-            <SheetHeader>
-              <SheetTitle>
-                <span className="font-display text-2xl tracking-tight">
-                  Quick log
-                </span>
-              </SheetTitle>
-              <SheetDescription id="quick-log-desc">
-                Today's variable expense — no keyboard needed.
-              </SheetDescription>
-            </SheetHeader>
-
-            <NumpadQuickLog
-              categories={categories}
-              defaultCurrency={defaultCurrency}
-              defaultLocale={defaultLocale}
-              {...(presets ? { presets } : {})}
-              onLogged={() => setOpen(false)}
-            />
-          </SheetContent>
-        )}
+        {everOpened ? (
+          <QuickLogSheetContent
+            categories={categories}
+            defaultCurrency={defaultCurrency}
+            defaultLocale={defaultLocale}
+            presets={presets}
+            timeZone={timeZone}
+            onLogged={() => setOpen(false)}
+          />
+        ) : null}
       </Sheet>
     </>
   );

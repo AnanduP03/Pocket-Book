@@ -426,3 +426,54 @@ describe("long-running rules", () => {
     expect(iso(b.end)).toBe("2026-06-18");
   });
 });
+
+describe("UTC arithmetic (time-zone independent)", () => {
+  it("addMonthsUtc clamps month-end without local-time drift", async () => {
+    const { addMonthsUtc } = await import("./billing");
+    expect(iso(addMonthsUtc(utc(2026, 1, 31), 1))).toBe("2026-02-28");
+    expect(iso(addMonthsUtc(utc(2028, 1, 31), 1))).toBe("2028-02-29");
+    expect(iso(addMonthsUtc(utc(2026, 1, 31), 3))).toBe("2026-04-30");
+    expect(iso(addMonthsUtc(utc(2026, 12, 15), 1))).toBe("2027-01-15");
+    expect(iso(addMonthsUtc(utc(2026, 3, 31), -1))).toBe("2026-02-28");
+  });
+
+  it("addDaysUtc normalizes a non-midnight instant to UTC midnight", async () => {
+    const { addDaysUtc } = await import("./billing");
+    const lateUtc = new Date(Date.UTC(2026, 2, 7, 23, 30));
+    expect(iso(addDaysUtc(lateUtc, 1))).toBe("2026-03-08");
+    expect(addDaysUtc(lateUtc, 1).getUTCHours()).toBe(0);
+  });
+
+  it("yearly leap-day schedule clamps per occurrence, not cumulatively", () => {
+    const r = baseRule({ startDate: utc(2024, 2, 29), intervalUnit: "year" });
+    expect(renewalsInRange(r, utc(2025, 1, 1), utc(2028, 12, 31)).map(iso)).toEqual([
+      "2025-02-28",
+      "2026-02-28",
+      "2027-02-28",
+      "2028-02-29",
+    ]);
+  });
+
+  it("monthly 31st schedule returns UTC-midnight renewals only", () => {
+    const r = baseRule({ startDate: utc(2026, 1, 31), intervalUnit: "month" });
+    const out = renewalsInRange(r, utc(2026, 1, 1), utc(2026, 6, 30));
+    expect(out.map(iso)).toEqual([
+      "2026-01-31",
+      "2026-02-28",
+      "2026-03-31",
+      "2026-04-30",
+      "2026-05-31",
+      "2026-06-30",
+    ]);
+    for (const d of out) {
+      expect(d.getTime() % 86_400_000).toBe(0);
+    }
+  });
+
+  it("cycle bounds of a clamped month end the day before the next renewal", () => {
+    const r = baseRule({ startDate: utc(2026, 1, 31), intervalUnit: "month" });
+    const b = cycleBoundsAt(r, utc(2026, 3, 10));
+    expect(iso(b?.start ?? null)).toBe("2026-02-28");
+    expect(iso(b?.end ?? null)).toBe("2026-03-30");
+  });
+});

@@ -78,7 +78,7 @@ export function ReceivableCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] uppercase tracking-[0.14em] text-(--muted)">
+            <span className="text-caption uppercase tracking-[0.14em] text-(--muted)">
               {TYPE_LABELS[receivable.type]}
             </span>
             <ReceivableStatusBadge status={status} overdue={overdue} />
@@ -92,14 +92,14 @@ export function ReceivableCard({
           <p className="text-lg font-semibold tabular-nums text-(--text)">
             {formatCurrency(outstanding, currency, locale)}
           </p>
-          <p className="text-[11px] text-(--muted)">
+          <p className="text-caption text-(--muted)">
             of {formatCurrency(receivable.principalPaise, currency, locale)}
           </p>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] text-(--muted)">
+        <p className="text-caption text-(--muted)">
           Out {formatDate(new Date(receivable.dateOut), locale)}
           {receivable.expectedReturnDate
             ? ` · Due ${formatDate(new Date(receivable.expectedReturnDate), locale)}`

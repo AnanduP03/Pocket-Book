@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { sweepErrorReaction } from "@/features/savings/lib/sweep-errors";
 import {
   AlertTriangle,
   ArrowRight,
@@ -87,8 +89,21 @@ export function ActionInboxCard({
   savingsBalanceByGoal,
 }: Props) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [sweepDialogOpen, setSweepDialogOpen] = useState(false);
   const [celebrate, setCelebrate] = useState<number>(0);
+
+  async function handleSweepError(error: { code: string; message: string }) {
+    const reaction = sweepErrorReaction(error);
+    if (reaction.tone === "info") toast.info(reaction.message);
+    else toast.error(reaction.message);
+    if (reaction.dismiss) setSweepDialogOpen(false);
+    if (reaction.refresh || reaction.dismiss) {
+      await queryClient.invalidateQueries({ queryKey: ["savings"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      router.refresh();
+    }
+  }
 
   const sweepMutation = useMutation({
     mutationFn: (allocations: SweepAllocation[] | null) =>
@@ -100,7 +115,7 @@ export function ActionInboxCard({
           }),
     onSuccess: async (res) => {
       if (!res.ok) {
-        toast.error(res.error.message);
+        await handleSweepError(res.error);
         return;
       }
       toast.success("Swept to Savings");
@@ -123,7 +138,7 @@ export function ActionInboxCard({
           }),
     onSuccess: async (res) => {
       if (!res.ok) {
-        toast.error(res.error.message);
+        await handleSweepError(res.error);
         return;
       }
       toast.success("Covered from Savings");
@@ -142,7 +157,6 @@ export function ActionInboxCard({
         `Confirmed ${res.data.confirmed} auto-debit${res.data.confirmed === 1 ? "" : "s"}`,
       );
       await queryClient.invalidateQueries({ queryKey: ["fixed"] });
-      await queryClient.invalidateQueries({ queryKey: ["auto-debit"] });
     },
   });
 
@@ -167,9 +181,9 @@ export function ActionInboxCard({
       action: (
         <Link
           href="/fixed"
-          className="inline-flex items-center gap-1 text-xs font-medium text-(--accent) underline-offset-2 hover:underline"
+          className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-input)] px-1 text-sm font-medium text-(--accent-text) underline-offset-2 hover:underline sm:min-h-8"
         >
-          Review <ArrowRight className="h-3 w-3" aria-hidden />
+          Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       ),
     });

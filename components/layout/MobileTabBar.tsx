@@ -2,149 +2,117 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { emitAppEvent, onAppEvent } from "@/lib/events";
+import { useQueuedLogCount } from "@/features/variable/lib/log-queue";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  Receipt,
-  Repeat,
-  ArrowDownToLine,
-  MoreHorizontal,
-  type LucideIcon,
-} from "lucide-react";
+import { Home, Plus, Receipt, ListChecks, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { directionFromTo } from "@/lib/nav/tab-order";
-import { MobileMoreSheet, type MobileMoreSheetUser } from "./MobileMoreSheet";
 
 type Tab = {
-  href?: string;
+  href: string;
   label: string;
   icon: LucideIcon;
-  matches?: (pathname: string) => boolean;
-  isMore?: boolean;
+  /** Extra path prefixes that keep this tab highlighted. */
+  also?: string[];
 };
 
-const TABS: Tab[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/fixed", label: "Fixed", icon: Repeat },
-  { href: "/variable", label: "Variable", icon: Receipt },
-  { href: "/income", label: "Income", icon: ArrowDownToLine },
+const LEFT: Tab[] = [
+  { href: "/dashboard", label: "Home", icon: Home },
+  { href: "/fixed", label: "Bills", icon: Receipt },
+];
+
+const RIGHT: Tab[] = [
+  { href: "/variable", label: "Spending", icon: ListChecks },
   {
-    label: "More",
-    icon: MoreHorizontal,
-    isMore: true,
-    matches: (p) =>
-      p.startsWith("/savings") ||
-      p.startsWith("/receivables") ||
-      p.startsWith("/categories") ||
-      p.startsWith("/settings"),
+    href: "/money",
+    label: "Money",
+    icon: Wallet,
+    also: ["/income", "/savings", "/receivables"],
   },
 ];
 
-type Props = {
-  user: MobileMoreSheetUser | null;
-};
+function isActive(pathname: string, tab: Tab): boolean {
+  return [tab.href, ...(tab.also ?? [])].some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}
 
-export function MobileTabBar({ user }: Props) {
+/**
+ * Four destinations around a centre Add button. Add opens the same quick-log
+ * sheet the desktop shortcut uses (see GlobalQuickLog), so logging is one tap
+ * from anywhere.
+ */
+export function MobileTabBar() {
   const pathname = usePathname() ?? "";
-  const [moreOpen, setMoreOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
 
-  useEffect(() => {
-    const onSelect = (e: Event) => {
-      setSelectMode((e as CustomEvent<boolean>).detail === true);
-    };
-    window.addEventListener("pocketbook:select-mode", onSelect);
-    return () => window.removeEventListener("pocketbook:select-mode", onSelect);
-  }, []);
+  const pending = useQueuedLogCount();
+
+  useEffect(
+    () => onAppEvent("pocketbook:select-mode", (on) => setSelectMode(on === true)),
+    [],
+  );
 
   if (selectMode) return null;
 
-  return (
-    <>
-      <nav
-        aria-label="Primary"
-        role="tablist"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-(--border) bg-(--surface)/95 backdrop-blur-sm lg:hidden"
-        style={{
-          paddingBottom: "var(--safe-bottom)",
-          paddingLeft: "var(--safe-left)",
-          paddingRight: "var(--safe-right)",
-          viewTransitionName: "mobile-tabbar",
-        }}
+  const renderTab = (tab: Tab) => {
+    const Icon = tab.icon;
+    const active = isActive(pathname, tab);
+    const dir = directionFromTo(pathname, tab.href);
+    return (
+      <Link
+        key={tab.href}
+        href={tab.href}
+        aria-current={active ? "page" : undefined}
+        {...(dir ? { transitionTypes: [dir] } : {})}
+        className={cn(
+          "flex h-full flex-col items-center justify-center gap-0.5 text-xs font-medium",
+          active ? "text-(--text)" : "text-(--muted)",
+        )}
       >
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = tab.isMore
-            ? moreOpen || (tab.matches?.(pathname) ?? false)
-            : tab.href === pathname || pathname.startsWith(`${tab.href}/`);
+        <Icon
+          className="h-[22px] w-[22px]"
+          aria-hidden
+          strokeWidth={active ? 2.3 : 1.8}
+        />
+        {tab.label}
+      </Link>
+    );
+  };
 
-          const content = (
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-(--border) bg-(--surface)/95 backdrop-blur-sm lg:hidden"
+      style={{
+        height: "calc(var(--mobile-tabbar-h) + var(--safe-bottom))",
+        paddingBottom: "var(--safe-bottom)",
+        paddingLeft: "var(--safe-left)",
+        paddingRight: "var(--safe-right)",
+        viewTransitionName: "mobile-tabbar",
+      }}
+    >
+      {LEFT.map(renderTab)}
+      <div className="flex justify-center">
+        <button
+          type="button"
+          aria-label="Add expense"
+          onClick={() => emitAppEvent("pocketbook:open-quick-log")}
+          className="relative flex h-14 w-14 items-center justify-center rounded-full bg-(--accent) text-(--accent-fg) shadow-[var(--shadow-sheet)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface)"
+        >
+          <Plus className="h-6 w-6" strokeWidth={2.4} aria-hidden />
+          {pending > 0 ? (
             <span
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium tracking-wide",
-                active ? "text-(--text)" : "text-(--muted)",
-              )}
+              aria-label={`${pending} expense${pending === 1 ? "" : "s"} waiting to sync`}
+              className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold text-(--warning-fg)"
             >
-              <Icon
-                className={cn(
-                  "h-5 w-5 transition-transform",
-                  active ? "scale-105" : "scale-100",
-                )}
-                aria-hidden
-                strokeWidth={active ? 2.4 : 1.8}
-              />
-              {tab.label}
+              {pending}
             </span>
-          );
-
-          if (tab.isMore) {
-            return (
-              <button
-                key="more"
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label="More — Savings, Categories, Settings"
-                onClick={() => setMoreOpen(true)}
-                className="relative flex h-14 flex-1 items-center justify-center"
-              >
-                {active ? (
-                  <span
-                    aria-hidden
-                    className="absolute inset-x-4 top-0 h-[2px] rounded-b-full bg-(--accent)"
-                  />
-                ) : null}
-                {content}
-              </button>
-            );
-          }
-
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href!}
-              role="tab"
-              aria-selected={active}
-              aria-current={active ? "page" : undefined}
-              {...(() => {
-                const dir = directionFromTo(pathname, tab.href!);
-                return dir ? { transitionTypes: [dir] } : {};
-              })()}
-              className="relative flex h-14 flex-1 items-center justify-center"
-            >
-              {active ? (
-                <span
-                  aria-hidden
-                  className="absolute inset-x-4 top-0 h-[2px] rounded-b-full bg-(--accent)"
-                />
-              ) : null}
-              {content}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <MobileMoreSheet open={moreOpen} onOpenChange={setMoreOpen} user={user} />
-    </>
+          ) : null}
+        </button>
+      </div>
+      {RIGHT.map(renderTab)}
+    </nav>
   );
 }

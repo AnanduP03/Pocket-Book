@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMounted } from "@/lib/hooks/use-local-storage";
 import { useTheme } from "next-themes";
-import { Sun, Moon, Monitor } from "lucide-react";
+import { Sun, Moon, Monitor, EyeOff, LayoutGrid } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useCalmMode } from "@/lib/preferences/use-calm-mode";
+import { useDensity, type Density } from "@/lib/preferences/use-density";
 import { SettingsScreen } from "./SettingsScreen";
+import { SettingsSection } from "./SettingsSection";
+import { SettingsRow } from "./SettingsRow";
 import { OptionList, type Option } from "./OptionList";
+import { SectionLabel } from "@/components/layout/SectionLabel";
 
 const THEME_OPTIONS: Option<string>[] = [
   {
@@ -17,10 +24,18 @@ const THEME_OPTIONS: Option<string>[] = [
   { value: "dark", label: "Dark", icon: <Moon className="h-4 w-4" /> },
 ];
 
+const DENSITY_OPTIONS = [
+  { value: "cozy", label: "Cozy" },
+  { value: "compact", label: "Compact" },
+] as const satisfies readonly { value: Density; label: string }[];
+
+/** Theme, calm mode and density — the single home for display preferences
+ *  (the profile sheet links here rather than duplicating the controls). */
 export function AppearanceScreen() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
+  const { calm, setCalm } = useCalmMode();
+  const { density, setDensity } = useDensity();
 
   // Before mount `theme` is unknown; default the selection to System.
   const value = mounted ? theme ?? "system" : "system";
@@ -30,12 +45,47 @@ export function AppearanceScreen() {
       title="Appearance"
       description="Choose how Pocketbook looks. Changes apply instantly."
     >
-      <OptionList
-        options={THEME_OPTIONS}
-        value={value}
-        onChange={setTheme}
-        ariaLabel="Theme"
-      />
+      <section className="flex flex-col gap-2">
+        <SectionLabel>Theme</SectionLabel>
+        <OptionList
+          options={THEME_OPTIONS}
+          value={value}
+          onChange={setTheme}
+          ariaLabel="Theme"
+        />
+      </section>
+
+      <SettingsSection
+        title="Display"
+        footer="Stored on this device only."
+      >
+        <SettingsRow
+          icon={<EyeOff className="h-4 w-4" />}
+          label="Calm mode"
+          description="Blur amounts so you can scan without dwelling on rupees."
+          trailing={
+            <Switch
+              checked={calm}
+              onCheckedChange={setCalm}
+              ariaLabel="Calm mode"
+            />
+          }
+        />
+        <SettingsRow
+          icon={<LayoutGrid className="h-4 w-4" />}
+          label="Density"
+          description="Compact tightens cards and rows."
+          trailing={
+            <SegmentedControl
+              ariaLabel="Density"
+              size="sm"
+              options={DENSITY_OPTIONS}
+              value={density}
+              onChange={setDensity}
+            />
+          }
+        />
+      </SettingsSection>
     </SettingsScreen>
   );
 }

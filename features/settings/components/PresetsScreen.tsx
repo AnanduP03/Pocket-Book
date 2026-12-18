@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Plus, ChevronRight, GripVertical, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { formatCurrency } from "@/lib/format/money";
 import { SettingsScreen } from "./SettingsScreen";
@@ -90,11 +91,14 @@ export function PresetsScreen({ initial, categories }: Props) {
       description="Tap a preset in the quick-log sheet to log it instantly. Drag to reorder. Up to 6."
     >
       {variableCategories.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-4 py-6 text-sm text-(--muted)">
+        <Card padding="none" className="px-4 py-6 text-sm text-(--muted)">
           Add a Variable category before creating presets.
-        </p>
+        </Card>
       ) : presets.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-4 py-10 text-center">
+        <Card
+          padding="none"
+          className="flex flex-col items-center gap-3 px-4 py-10 text-center"
+        >
           <span
             aria-hidden
             className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
@@ -105,7 +109,7 @@ export function PresetsScreen({ initial, categories }: Props) {
             No presets yet. Add one — say <em>Coffee · ₹250</em> — and it appears
             at the top of the quick-log sheet.
           </p>
-        </div>
+        </Card>
       ) : (
         <ul className="divide-y divide-(--border) overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface)">
           {presets.map((p, i) => {
@@ -153,7 +157,7 @@ export function PresetsScreen({ initial, categories }: Props) {
                       {cat?.name ?? "No category"}
                     </span>
                   </span>
-                  <span className="shrink-0 tabular-nums text-sm font-semibold text-(--text)">
+                  <span className="shrink-0 pb-num text-sm font-semibold text-(--text)">
                     {formatCurrency(
                       p.amountPaise,
                       settings.defaultCurrency,

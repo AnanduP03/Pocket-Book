@@ -137,7 +137,7 @@ export function GoalDetailView({
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               Saved so far
             </p>
             <p className="font-display text-4xl tabular-nums tracking-tight text-(--text)">
@@ -145,7 +145,7 @@ export function GoalDetailView({
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               of {formatCurrency(targetPaise, currency, locale)}
             </p>
             <p className="tabular-nums text-base font-medium text-(--text)">
@@ -177,9 +177,9 @@ export function GoalDetailView({
             className={cn(
               "tabular-nums font-medium",
               paceTone === "success"
-                ? "text-(--success)"
+                ? "text-(--success-fg)"
                 : paceTone === "warning"
-                  ? "text-(--warning)"
+                  ? "text-(--warning-fg)"
                   : "text-(--muted)",
             )}
           >
@@ -200,7 +200,7 @@ export function GoalDetailView({
             <TrendingUp className="h-3.5 w-3.5 text-(--text)" />
           </span>
           <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               Pace
             </p>
             <p className="text-sm font-medium text-(--text)">
@@ -236,7 +236,7 @@ export function GoalDetailView({
           className="rise-in flex flex-col gap-2 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
           style={{ animationDelay: "180ms" }}
         >
-          <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+          <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
             Recent contributions
           </p>
           <ul className="flex flex-col">
@@ -249,14 +249,14 @@ export function GoalDetailView({
                   <p className="truncate text-sm text-(--text)">
                     {e.note ?? `${e.kind.replace(/_/g, " ")}`}
                   </p>
-                  <p className="text-[11px] text-(--muted)">
+                  <p className="text-caption text-(--muted)">
                     {formatDate(new Date(e.effectiveDate), locale)}
                   </p>
                 </div>
                 <p
                   className={cn(
                     "shrink-0 tabular-nums text-sm font-medium",
-                    e.amountPaise >= 0 ? "text-(--success)" : "text-(--warning)",
+                    e.amountPaise >= 0 ? "text-(--success-fg)" : "text-(--warning-fg)",
                   )}
                 >
                   {e.amountPaise >= 0 ? "+" : "−"}

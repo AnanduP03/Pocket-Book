@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useLocalStorageRaw, writeLocal } from "@/lib/hooks/use-local-storage";
 
 const KEY = "pocketbook:calm-mode";
 const ROOT_CLASS = "calm-amounts";
@@ -21,46 +22,18 @@ export function useCalmMode(): {
   toggle: () => void;
   setCalm: (next: boolean) => void;
 } {
-  const [calm, setCalmState] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(KEY);
-      if (raw === "1") setCalmState(true);
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const calm = useLocalStorageRaw(KEY) === "1";
 
   // Mirror state to <html> class so CSS can target globally.
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    if (calm) root.classList.add(ROOT_CLASS);
-    else root.classList.remove(ROOT_CLASS);
+    document.documentElement.classList.toggle(ROOT_CLASS, calm);
   }, [calm]);
 
   const setCalm = useCallback((next: boolean) => {
-    setCalmState(next);
-    try {
-      window.localStorage.setItem(KEY, next ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
+    writeLocal(KEY, next ? "1" : "0");
   }, []);
 
-  const toggle = useCallback(() => {
-    setCalmState((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }, []);
+  const toggle = useCallback(() => setCalm(!calm), [calm, setCalm]);
 
   return { calm, toggle, setCalm };
 }

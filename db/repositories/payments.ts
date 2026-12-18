@@ -5,11 +5,14 @@ import {
 } from "@/db/models/ExpensePayment";
 import { FixedExpense } from "@/db/models/FixedExpense";
 import { connectDb } from "@/db/client";
+import { isDuplicateKeyError, runInTransaction } from "@/db/transaction";
 
 export type PlainPayment = {
   id: string;
   fixedExpenseId: string;
   paidDate: Date;
+  /** Start of the cycle this payment settles; null on legacy rows. */
+  cycleStart: Date | null;
   amountPaise: number;
   note: string | null;
   usedThisCycle: boolean | null;
@@ -27,6 +30,7 @@ function toPlain(p: Lean): PlainPayment {
     id: p._id.toString(),
     fixedExpenseId: p.fixedExpenseId.toString(),
     paidDate: p.paidDate,
+    cycleStart: p.cycleStart ?? null,
     amountPaise: p.amountPaise,
     note: p.note,
     usedThisCycle: p.usedThisCycle ?? null,
@@ -47,18 +51,52 @@ export async function listPaymentsFor(
   return docs.map(toPlain);
 }
 
+/** Payments for the given expenses paid in [start, endExclusive). */
 export async function listPaymentsForRange(
   userId: string,
   fixedExpenseIds: string[],
   start: Date,
-  end: Date,
+  endExclusive: Date,
 ): Promise<PlainPayment[]> {
   if (fixedExpenseIds.length === 0) return [];
   await connectDb();
   const docs = await ExpensePayment.find({
     userId,
     fixedExpenseId: { $in: fixedExpenseIds },
-    paidDate: { $gte: start, $lte: end },
+    paidDate: { $gte: start, $lt: endExclusive },
+  })
+    .lean<Lean[]>()
+    .exec();
+  return docs.map(toPlain);
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Payments whose spend belongs to [start, endExclusive): rows with a
+ * stored `cycleStart` in the window, plus legacy rows (no cycleStart) paid
+ * in the window or up to 31 days after it (a late payment for a cycle in
+ * the window). Callers attribute legacy rows precisely with
+ * `paymentCycleDate` from features/fixed/lib/fixed-spend.ts.
+ */
+export async function listPaymentsAttributedToRange(
+  userId: string,
+  start: Date,
+  endExclusive: Date,
+): Promise<PlainPayment[]> {
+  await connectDb();
+  const docs = await ExpensePayment.find({
+    userId,
+    $or: [
+      { cycleStart: { $gte: start, $lt: endExclusive } },
+      {
+        cycleStart: null,
+        paidDate: {
+          $gte: start,
+          $lt: new Date(endExclusive.getTime() + 31 * DAY_MS),
+        },
+      },
+    ],
   })
     .lean<Lean[]>()
     .exec();
@@ -77,43 +115,88 @@ export async function listAllPayments(userId: string): Promise<PlainPayment[]> {
 export type NewPaymentInput = {
   fixedExpenseId: string;
   paidDate: Date;
+  /** Cycle this payment settles. Null only when the expense has no cycle
+   *  at `paidDate` (e.g. paid before its start date). */
+  cycleStart: Date | null;
   amountPaise: number;
   note: string | null;
   usedThisCycle?: boolean | null;
 };
 
-export async function createPayment(
-  userId: string,
-  input: NewPaymentInput,
-): Promise<PlainPayment> {
-  await connectDb();
-  const created = await ExpensePayment.create({
-    ...input,
-    usedThisCycle: input.usedThisCycle ?? null,
-    userId,
-  });
-  return toPlain(created.toObject() as unknown as Lean);
-}
+export type RecordPaymentResult = {
+  payment: PlainPayment;
+  /** False when the cycle was already paid (idempotent replay). */
+  created: boolean;
+};
 
 /**
- * Update a single payment's usage flag. Used by the dashboard prompt
- * "Did you use Netflix this cycle?" — the answer accumulates per payment
- * for the subscription-review deck to read later.
+ * Record a payment for one cycle and advance the parent's `lastPaidDate`
+ * in a single transaction. Idempotent per (expense, cycle): a duplicate
+ * submit (unique index E11000) returns the existing payment instead of
+ * double-paying. Returns null when the fixed expense doesn't exist.
  */
-export async function setPaymentUsage(
+export async function recordPayment(
   userId: string,
-  paymentId: string,
-  used: boolean,
-): Promise<PlainPayment | null> {
-  await connectDb();
-  const doc = await ExpensePayment.findOneAndUpdate(
-    { _id: paymentId, userId },
-    { usedThisCycle: used },
-    { returnDocument: "after" },
-  )
-    .lean<Lean | null>()
-    .exec();
-  return doc ? toPlain(doc) : null;
+  input: NewPaymentInput,
+): Promise<RecordPaymentResult | null> {
+  const findExisting = async (): Promise<PlainPayment | null> => {
+    if (!input.cycleStart) return null;
+    const doc = await ExpensePayment.findOne({
+      userId,
+      fixedExpenseId: input.fixedExpenseId,
+      cycleStart: input.cycleStart,
+    })
+      .lean<Lean | null>()
+      .exec();
+    return doc ? toPlain(doc) : null;
+  };
+
+  try {
+    return await runInTransaction(async (session) => {
+      const parent = await FixedExpense.findOneAndUpdate(
+        { _id: input.fixedExpenseId, userId },
+        // $max: never move lastPaidDate backwards (e.g. paying an older
+        // overdue cycle after a newer one).
+        { $max: { lastPaidDate: input.paidDate } },
+        { session, returnDocument: "after" },
+      )
+        .select({ _id: 1 })
+        .lean()
+        .exec();
+      if (!parent) return null;
+      if (input.cycleStart) {
+        const existing = await ExpensePayment.findOne({
+          userId,
+          fixedExpenseId: input.fixedExpenseId,
+          cycleStart: input.cycleStart,
+        })
+          .session(session)
+          .lean<Lean | null>()
+          .exec();
+        if (existing) return { payment: toPlain(existing), created: false };
+      }
+      const [created] = await ExpensePayment.create(
+        [
+          {
+            ...input,
+            usedThisCycle: input.usedThisCycle ?? null,
+            userId,
+          },
+        ],
+        { session },
+      );
+      return {
+        payment: toPlain(created!.toObject<Lean>()),
+        created: true,
+      };
+    });
+  } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      const existing = await findExisting();
+      if (existing) return { payment: existing, created: false };
+    }
+    throw err;
+  }
 }
 
 export async function deletePayment(
@@ -223,42 +306,73 @@ export async function removePaymentAndResync(
 
 /**
  * Bulk-record payments for several fixed expenses with the same paid
- * date — used by the auto-debit confirmation flow. Single transaction
- * does insertMany + a single updateMany so partial failures don't
- * leave half-confirmed bills behind.
+ * date — used by the auto-debit confirmation flow. One transaction does
+ * the inserts + lastPaidDate updates so partial failures don't leave
+ * half-confirmed bills behind. Cycles that already have a payment are
+ * skipped, and a concurrent duplicate (E11000) retries once against the
+ * committed state, so replays are idempotent.
  */
 export async function bulkRecordPayments(
   userId: string,
-  items: { fixedExpenseId: string; amountPaise: number; note: string | null }[],
+  items: {
+    fixedExpenseId: string;
+    cycleStart: Date | null;
+    amountPaise: number;
+    note: string | null;
+  }[],
   paidDate: Date,
 ): Promise<{ inserted: number }> {
   if (items.length === 0) return { inserted: 0 };
-  await connectDb();
-  const session = await ExpensePayment.startSession();
-  try {
-    let inserted = 0;
-    await session.withTransaction(async () => {
-      const docs = items.map((it) => ({
-        userId,
-        fixedExpenseId: it.fixedExpenseId,
-        paidDate,
-        amountPaise: it.amountPaise,
-        note: it.note,
-        usedThisCycle: null,
-      }));
-      const created = await ExpensePayment.insertMany(docs, { session });
-      inserted = created.length;
-      await FixedExpense.updateMany(
-        {
+  const attempt = () =>
+    runInTransaction(async (session) => {
+      const keyed = items.filter((it) => it.cycleStart);
+      const existing = keyed.length
+        ? await ExpensePayment.find({
+            userId,
+            $or: keyed.map((it) => ({
+              fixedExpenseId: it.fixedExpenseId,
+              cycleStart: it.cycleStart,
+            })),
+          })
+            .select({ fixedExpenseId: 1, cycleStart: 1 })
+            .session(session)
+            .lean<{ fixedExpenseId: { toString(): string }; cycleStart: Date }[]>()
+            .exec()
+        : [];
+      const paid = new Set(
+        existing.map(
+          (e) => `${e.fixedExpenseId.toString()}:${e.cycleStart.getTime()}`,
+        ),
+      );
+      const fresh = items.filter(
+        (it) =>
+          !it.cycleStart ||
+          !paid.has(`${it.fixedExpenseId}:${it.cycleStart.getTime()}`),
+      );
+      if (fresh.length === 0) return 0;
+      await ExpensePayment.insertMany(
+        fresh.map((it) => ({
           userId,
-          _id: { $in: items.map((it) => it.fixedExpenseId) },
-        },
-        { lastPaidDate: paidDate },
+          fixedExpenseId: it.fixedExpenseId,
+          paidDate,
+          cycleStart: it.cycleStart,
+          amountPaise: it.amountPaise,
+          note: it.note,
+          usedThisCycle: null,
+        })),
+        { session },
+      );
+      await FixedExpense.updateMany(
+        { userId, _id: { $in: fresh.map((it) => it.fixedExpenseId) } },
+        { $max: { lastPaidDate: paidDate } },
         { session },
       ).exec();
+      return fresh.length;
     });
-    return { inserted };
-  } finally {
-    await session.endSession();
+  try {
+    return { inserted: await attempt() };
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) throw err;
+    return { inserted: await attempt() };
   }
 }

@@ -11,9 +11,8 @@ type Props = {
 };
 
 /**
- * Progress-focused dashboard for the current month. Leads with what's
- * left to pay, then reinforces it with a progress bar and a compact stat
- * row (total commitments, amount paid, bills still due). Dumb renderer —
+ * The single summary on the Bills screen: what's left to pay this month,
+ * and a progress bar for how much of it is already paid. Dumb renderer —
  * every number comes from `vm` (see hero-view-model).
  */
 export function MonthlySummary({ vm, currency, locale }: Props) {
@@ -42,21 +41,21 @@ export function MonthlySummary({ vm, currency, locale }: Props) {
       <div className="flex flex-col gap-5">
         <div className="flex items-start justify-between gap-4">
           <div aria-live="polite" className="flex min-w-0 flex-col gap-1">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
-              This month
+            <p className="text-sm font-medium text-(--muted)">
+              Still to pay · this month
             </p>
             <p
               className={cn(
                 "font-display text-4xl tabular-nums tracking-tight",
-                thisMonth.allPaid ? "text-(--success)" : "text-(--text)",
+                thisMonth.allPaid ? "text-(--success-fg)" : "text-(--text)",
               )}
             >
               {money(thisMonth.remainingPaise)}
             </p>
-            <p className="text-xs text-(--muted)">{caption}</p>
+            <p className="text-sm text-(--muted)">{caption}</p>
           </div>
           {thisMonth.upcomingCount > 0 ? (
-            <span className="shrink-0 rounded-full border border-(--border) bg-(--surface-2) px-2.5 py-1 text-[11px] font-medium tabular-nums text-(--muted)">
+            <span className="shrink-0 rounded-full border border-(--border) bg-(--surface-2) px-2.5 py-1 text-caption font-medium tabular-nums text-(--muted)">
               {thisMonth.upcomingCount} upcoming
             </span>
           ) : null}
@@ -97,49 +96,9 @@ export function MonthlySummary({ vm, currency, locale }: Props) {
                 />
               </div>
             </div>
-
-            <dl className="grid grid-cols-3 gap-3 border-t border-(--border) pt-4">
-              <Stat label="Commitments" value={money(thisMonth.duePaise)} />
-              <Stat label="Paid" value={money(thisMonth.paidPaise)} />
-              <Stat
-                label={thisMonth.overdueCount === 1 ? "Bill due" : "Bills due"}
-                value={String(thisMonth.overdueCount)}
-                tone={thisMonth.overdueCount > 0 ? "danger" : "muted"}
-              />
-            </dl>
           </>
         ) : null}
       </div>
     </section>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "danger" | "muted";
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] uppercase tracking-[0.12em] text-(--muted)">
-        {label}
-      </dt>
-      <dd
-        className={cn(
-          "tabular-nums text-sm font-semibold",
-          tone === "danger"
-            ? "text-(--danger)"
-            : tone === "muted"
-              ? "text-(--muted)"
-              : "text-(--text)",
-        )}
-      >
-        {value}
-      </dd>
-    </div>
   );
 }

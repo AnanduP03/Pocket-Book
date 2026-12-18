@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -145,7 +146,7 @@ export function SavingsForm({
         }
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["savings"] });
+      await invalidateFor(queryClient, "savings");
       toast.success(mode === "deposit" ? "Deposit added" : "Withdrawal recorded");
       onOpenChange(false);
     },
@@ -218,7 +219,7 @@ export function SavingsForm({
                   </Select>
                 )}
               />
-              <p className="text-[11px] text-(--muted)">
+              <p className="text-caption text-(--muted)">
                 {mode === "withdrawal"
                   ? `Available in this bucket: ${formatCurrency(
                       selectedBucket.bal,

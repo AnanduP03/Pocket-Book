@@ -297,7 +297,7 @@ export function SplitSweepDialog({
                       <p className="min-w-0 flex-1 truncate text-sm font-medium text-(--text)">
                         {g.name}
                         {showAsSkipped ? (
-                          <span className="ml-2 text-[11px] font-normal text-(--success)">
+                          <span className="ml-2 text-caption font-normal text-(--success-fg)">
                             ✓ goal reached
                           </span>
                         ) : null}
@@ -308,7 +308,7 @@ export function SplitSweepDialog({
                           variant="ghost"
                           size="sm"
                           onClick={() => includeAnyway(g.id)}
-                          className="text-[11px]"
+                          className="text-caption"
                         >
                           Include anyway
                         </Button>
@@ -351,7 +351,7 @@ export function SplitSweepDialog({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-(--muted)">
                   {sweepToUnallocated ? (
-                    <span className="text-(--success)">
+                    <span className="text-(--success-fg)">
                       All goals reached — surplus will land in Unallocated.
                     </span>
                   ) : (
@@ -361,8 +361,8 @@ export function SplitSweepDialog({
                         className={cn(
                           "tabular-nums font-medium",
                           sharesOk
-                            ? "text-(--success)"
-                            : "text-(--warning)",
+                            ? "text-(--success-fg)"
+                            : "text-(--warning-fg)",
                         )}
                       >
                         {Math.round(totalShare)}%

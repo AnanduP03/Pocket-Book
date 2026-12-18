@@ -1,9 +1,16 @@
 "use client";
 
+import {
+  addRupeeColumns,
+  deliverExportFiles,
+  type ExportFile,
+} from "@/features/settings/lib/export-download";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Download, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { SectionLabel } from "@/components/layout/SectionLabel";
@@ -99,18 +106,6 @@ function toExportRange(range: Range): ExportRange {
   };
 }
 
-function downloadBlob(text: string, mime: string, filename: string) {
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 export function ExportScreen() {
   const [type, setType] = useState<string>("full");
   const [selected, setSelected] = useState<Set<ExportDomain>>(
@@ -149,7 +144,9 @@ export function ExportScreen() {
         toast.error(res.error.message);
         return;
       }
-      downloadBlob(res.data.json, "application/json", res.data.filename);
+      await deliverExportFiles([
+        { filename: res.data.filename, text: res.data.json, mime: "application/json" },
+      ]);
       toast.success("Exported full backup");
       return;
     }
@@ -166,24 +163,33 @@ export function ExportScreen() {
         toast.error(res.error.message);
         return;
       }
-      downloadBlob(res.data.json, "application/json", res.data.filename);
+      await deliverExportFiles([
+        { filename: res.data.filename, text: res.data.json, mime: "application/json" },
+      ]);
       toast.success("Exported selected data");
       return;
     }
 
-    // CSV: one file per selected domain.
-    let count = 0;
+    // CSV: one file per selected domain, delivered together (share sheet /
+    // zip when several) with a rupees column next to every paise column.
+    const files: ExportFile[] = [];
     for (const domain of chosenDomains) {
       const res = await exportDomainCsvAction(domain, exportRange);
       if (!res.ok) {
         toast.error(res.error.message);
         continue;
       }
-      downloadBlob(res.data.csv, "text/csv", res.data.filename);
-      count += 1;
+      files.push({
+        filename: res.data.filename,
+        text: addRupeeColumns(res.data.csv),
+        mime: "text/csv",
+      });
     }
-    if (count > 0) {
-      toast.success(`Exported ${count} file${count === 1 ? "" : "s"}`);
+    if (files.length > 0) {
+      await deliverExportFiles(files);
+      toast.success(
+        `Exported ${files.length} file${files.length === 1 ? "" : "s"}`,
+      );
     }
   }
 
@@ -201,7 +207,7 @@ export function ExportScreen() {
   return (
     <SettingsScreen
       title="Export data"
-      description="Back up everything, or export a slice for spreadsheets. Money is exported as paise integers to preserve precision."
+      description="Back up everything, or export a slice for spreadsheets. CSV files include both paise (exact) and rupees columns."
     >
       <div className="flex flex-col gap-2">
         <SectionLabel>Export type</SectionLabel>
@@ -251,7 +257,7 @@ export function ExportScreen() {
 
           <div className="flex flex-col gap-2">
             <SectionLabel>Date range</SectionLabel>
-            <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
+            <Card padding="md" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {PRESETS.map((p) => {
                   const active = activePreset?.id === p.id;
@@ -296,7 +302,7 @@ export function ExportScreen() {
                 savings; categories and fixed-expense definitions always export
                 in full.
               </p>
-            </div>
+            </Card>
           </div>
 
           <div className="flex flex-col gap-2">

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { useLocalStorageStrings, useMounted } from "@/lib/hooks/use-local-storage";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -44,30 +45,6 @@ const TONE_COPY: Record<WrapupTone, { hint: string; bg: string }> = {
   },
 };
 
-function getSeenMonths(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return new Set(parsed.filter((x) => typeof x === "string"));
-  } catch {
-    /* ignore */
-  }
-  return new Set();
-}
-
-function recordSeen(monthId: string) {
-  if (typeof window === "undefined") return;
-  try {
-    const set = getSeenMonths();
-    set.add(monthId);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...set]));
-  } catch {
-    /* ignore */
-  }
-}
-
 /**
  * Auto-opens on the first dashboard visit of each new month (within a
  * 5-day grace window) and only if it hasn't been seen yet — tracked in
@@ -79,13 +56,10 @@ function recordSeen(monthId: string) {
 export function MonthEndWrapUp() {
   // Only fetch + render after mount — avoids SSR flash for a feature
   // that's strictly client-driven.
-  const [eligible, setEligible] = useState(false);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const day = new Date().getUTCDate();
-    if (day <= GRACE_DAYS) setEligible(true);
-  }, []);
+  const mounted = useMounted();
+  const eligible = mounted && new Date().getUTCDate() <= GRACE_DAYS;
+  const [seen, setSeen] = useLocalStorageStrings(STORAGE_KEY);
+  const [closedId, setClosedId] = useState<string | null>(null);
 
   const { data: wrapup } = useQuery<MonthEndWrapup | null>({
     queryKey: ["dashboard", "wrapup"],
@@ -94,25 +68,18 @@ export function MonthEndWrapUp() {
     staleTime: 60_000,
   });
 
-  // Auto-open when wrapup lands and the user hasn't seen this month yet.
-  const autoOpenedRef = useRef(false);
-  useEffect(() => {
-    if (!wrapup || autoOpenedRef.current) return;
-    const seen = getSeenMonths();
-    if (!seen.has(wrapup.monthId)) {
-      autoOpenedRef.current = true;
-      setOpen(true);
-    }
-  }, [wrapup]);
-
   if (!wrapup) return null;
+
+  // Open until the user has seen (or dismissed) this month's wrap-up.
+  const open = !seen.includes(wrapup.monthId) && closedId !== wrapup.monthId;
 
   return (
     <WrapUpSheet
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) recordSeen(wrapup.monthId);
+        if (next) return;
+        setClosedId(wrapup.monthId);
+        setSeen([...seen, wrapup.monthId]);
       }}
       data={wrapup}
     />
@@ -129,20 +96,12 @@ function WrapUpSheet({ open, onOpenChange, data }: SheetProps) {
   const [step, setStep] = useState(0);
   const total = 5;
 
-  // Reset to first screen every time the sheet opens.
-  useEffect(() => {
-    if (open) setStep(0);
-  }, [open]);
-
   const screens = useMemo(() => buildScreens(data), [data]);
   const isLast = step === total - 1;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="gap-4 overflow-y-auto rounded-t-[var(--radius-card)]"
-      >
+      <SheetContent side="bottom">
         <SheetHeader>
           <SheetTitle>
             <span className="font-display text-xl tracking-tight">
@@ -239,7 +198,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
       key="categories"
       className="flex flex-1 flex-col gap-3"
     >
-      <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
         Where the rupees went
       </p>
       {d.topCategories.length === 0 ? (
@@ -257,7 +216,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
                   <span className="text-sm font-medium text-(--text)">
                     {c.name}
                   </span>
-                  <span className="tabular-nums text-sm text-(--text)">
+                  <span className="pb-num text-sm text-(--text)">
                     {fmt(c.paise)}
                   </span>
                 </div>
@@ -280,7 +239,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
       key="standout"
       className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] bg-(--surface-2)/30 p-6 text-center"
     >
-      <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
         Biggest day
       </p>
       {d.standoutDay ? (
@@ -288,7 +247,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
           <p className="font-display text-2xl tracking-tight text-(--text)">
             {dateFmt(d.standoutDay.date)}
           </p>
-          <p className="tabular-nums text-3xl font-semibold text-(--text)">
+          <p className="pb-num text-3xl font-semibold text-(--text)">
             {fmt(d.standoutDay.totalPaise)}
           </p>
           {d.standoutDay.topCategoryName ? (
@@ -328,13 +287,13 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
       key="bottom"
       className="flex flex-1 flex-col gap-3 rounded-[var(--radius-card)] bg-(--accent)/15 p-6 text-center"
     >
-      <p className="text-[11px] uppercase tracking-[0.18em] text-(--muted)">
+      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
         Savings
       </p>
       <p
         className={cn(
-          "font-display text-3xl tabular-nums tracking-tight",
-          d.savingsDeltaPaise >= 0 ? "text-(--text)" : "text-(--warning)",
+          "font-display text-3xl pb-num tracking-tight",
+          d.savingsDeltaPaise >= 0 ? "text-(--text)" : "text-(--warning-fg)",
         )}
       >
         {d.savingsDeltaPaise >= 0 ? "+" : "−"}

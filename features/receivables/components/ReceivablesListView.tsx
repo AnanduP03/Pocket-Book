@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateFor, qk } from "@/lib/query-keys";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,13 +40,13 @@ export function ReceivablesListView({
   const [deleting, setDeleting] = useState<PlainReceivable | null>(null);
 
   const { data: items = initial } = useQuery<PlainReceivable[]>({
-    queryKey: ["receivables"],
+    queryKey: qk.receivables.list,
     queryFn: fetchReceivables,
     initialData: initial,
   });
 
   const { data: recovered = initialRecovered } = useQuery<Record<string, number>>({
-    queryKey: ["receivables-recovered"],
+    queryKey: qk.receivables.recovered,
     queryFn: fetchRecoveredTotals,
     initialData: initialRecovered,
   });
@@ -58,10 +59,7 @@ export function ReceivablesListView({
         return;
       }
       toast.success("Receivable deleted");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["receivables"] }),
-        queryClient.invalidateQueries({ queryKey: ["receivables-recovered"] }),
-      ]);
+      await invalidateFor(queryClient, "receivables");
     },
     onError: (err) => toast.error(err.message),
   });
@@ -70,8 +68,7 @@ export function ReceivablesListView({
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
-          eyebrow="Money out"
-          title="Receivables"
+          title="Owed to you"
           description="Money that's left your wallet but is still yours — loans given, deposits, and pending refunds. Track what's outstanding and log it as it comes back."
           action={
             <Button onClick={() => setCreating(true)}>

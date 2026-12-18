@@ -25,7 +25,7 @@ type Props = BillCardActions & {
 };
 
 const TONE_CLASS: Record<RelativeDueTone, string> = {
-  overdue: "text-(--danger)",
+  overdue: "text-(--danger-fg)",
   due: "font-medium text-(--text)",
   upcoming: "text-(--muted)",
 };

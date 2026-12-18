@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Pocketbook",
     short_name: "Pocketbook",
     description:
-      "A calm, local-only finance tracker built around free cash and recurring commitments.",
+      "A calm personal finance tracker built around free cash and recurring commitments.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

@@ -1,4 +1,5 @@
 import { Schema, model, models, type Model, type Types } from "mongoose";
+import { DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/format/date";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -42,6 +43,8 @@ export interface SettingsDoc {
   theme: ThemeMode;
   weekStart: 0 | 1;
   locale: string;
+  /** IANA time zone used for "today" (quick-log default date, spent today). */
+  timeZone: string;
   /** Deprecated — read for migration, never written by the app. */
   savingsGoal: SavingsGoalLegacy | null;
   savingsGoals: SavingsGoal[];
@@ -133,6 +136,17 @@ const settingsSchema = new Schema<SettingsDoc>(
     },
     weekStart: { type: Number, enum: [0, 1], required: true, default: 1 },
     locale: { type: String, required: true, default: "en-IN", trim: true },
+    timeZone: {
+      type: String,
+      required: true,
+      default: DEFAULT_TIME_ZONE,
+      trim: true,
+      maxlength: 64,
+      validate: {
+        validator: (v: unknown) => isValidTimeZone(v),
+        message: "Unknown time zone",
+      },
+    },
     savingsGoal: { type: savingsGoalLegacySubSchema, default: null },
     savingsGoals: {
       type: [savingsGoalSubSchema],

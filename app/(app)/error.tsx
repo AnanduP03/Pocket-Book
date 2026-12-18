@@ -1,5 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+
 export default function AppError({
   error,
   reset,
@@ -7,27 +13,58 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [showDetails, setShowDetails] = useState(false);
+
+  useEffect(() => {
+    // Keep the raw error in the console for debugging; never on screen.
+    console.error(error);
+  }, [error]);
+
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-3 rounded-[var(--radius-card)] border border-(--danger)/50 bg-(--surface) p-6"
-    >
-      <p className="text-base font-medium text-(--text)">
-        Something went wrong loading this page.
-      </p>
-      <p className="text-sm text-(--muted)">
-        {error.message || "An unexpected error occurred."}
-      </p>
+    <Card role="alert" className="flex flex-col items-start gap-4 border-(--danger)/50">
+      <div className="flex items-start gap-3">
+        <AlertCircle
+          className="mt-0.5 h-5 w-5 shrink-0 text-(--danger-fg)"
+          aria-hidden
+        />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-base font-semibold text-(--text)">
+            This page didn&rsquo;t load
+          </h1>
+          <p className="text-sm text-(--muted)">
+            Your data is safe. Try again, or head back Home.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={reset}>
+          Try again
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/dashboard">Go to Home</Link>
+        </Button>
+      </div>
+
       {error.digest ? (
-        <p className="font-mono text-xs text-(--muted)">digest: {error.digest}</p>
+        <div className="flex flex-col gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails((v) => !v)}
+            className="-ml-3 text-(--muted)"
+          >
+            {showDetails ? "Hide details" : "Show details"}
+          </Button>
+          {showDetails ? (
+            <p className="select-text font-mono text-xs text-(--muted)">
+              Reference: {error.digest}
+            </p>
+          ) : null}
+        </div>
       ) : null}
-      <button
-        type="button"
-        onClick={reset}
-        className="mt-2 inline-flex items-center justify-center rounded-[var(--radius-input)] bg-(--accent) px-4 py-2 text-sm font-medium text-(--accent-fg) hover:bg-(--accent)/85"
-      >
-        Try again
-      </button>
-    </div>
+    </Card>
   );
 }
