@@ -224,10 +224,10 @@ body::before {
    `.font-amount` is an alias. */
 .pb-num,
 .font-amount {
+  /* Figures only: keep the surrounding font (the class is also used on
+     mixed text such as dates and counts), just align the digits. */
   font-variant-numeric: lining-nums tabular-nums;
-  font-family: var(--font-mono);
   font-feature-settings: "lnum" 1, "tnum" 1;
-  letter-spacing: -0.01em;
 }
 
 /* Display (serif) figures default to old-style numerals, which dip below the

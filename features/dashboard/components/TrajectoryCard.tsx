@@ -239,7 +239,7 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
         <ResponsiveContainer>
           <ComposedChart
             data={data}
-            margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+            margin={{ top: 8, right: 24, left: 0, bottom: 0 }}
           >
             <defs>
               <linearGradient id="varFill" x1="0" y1="0" x2="0" y2="1">
@@ -271,7 +271,7 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
               tick={{ fill: "var(--muted)", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
-              width={44}
+              width={62}
             />
             <Tooltip
               content={<ChartTooltip currency={currency} locale={locale} />}
