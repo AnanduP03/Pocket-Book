@@ -116,9 +116,12 @@ export function NumpadQuickLog({
   const [picked, setCategoryId] = useState<string>("");
   const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
   // Explicit pick wins, then the last-used category, then the first one.
-  const categoryId = [picked, savedCategory].find(
-    (id) => id && variableCats.some((c) => c.id === id),
-  ) ?? variableCats[0]?.id ?? "";
+  const categoryId =
+    [picked, savedCategory].find(
+      (id) => id && variableCats.some((c) => c.id === id),
+    ) ??
+    variableCats[0]?.id ??
+    "";
   const [showAll, setShowAll] = useState(false);
 
   const rupeeFormatter = useMemo(
@@ -140,11 +143,7 @@ export function NumpadQuickLog({
   // Optimistic: record the log, reset the form and close the sheet right
   // away. The hook's toast reports saved (with Undo) / queued offline / failed
   // (with Retry), so the user never waits on the network to keep going.
-  function commit(
-    amount: number,
-    catId: string,
-    note: string | null,
-  ) {
+  function commit(amount: number, catId: string, note: string | null) {
     const cat = variableCats.find((c) => c.id === catId);
     logExpense({
       amountPaise: amount,
@@ -192,224 +191,235 @@ export function NumpadQuickLog({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
-        <span className="font-display text-3xl text-(--muted)" aria-hidden>
-          {symbol}
-        </span>
-        <span
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          aria-label={`Amount: ${spokenAmount}`}
-          className="font-display text-5xl tabular-nums tracking-tight"
-        >
-          {displayAmount}
-        </span>
-        {allowDecimal ? (
-          <button
-            type="button"
-            onClick={() => pressKey(".")}
-            aria-label="Decimal point"
-            className="ml-1 flex h-11 w-11 items-center justify-center self-center rounded-full bg-(--surface-2)/60 font-display text-xl text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {/* Amount, date, label and categories scroll; the numpad and the
+          submit button stay pinned so they are always reachable. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain">
+        <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
+          <span className="font-display text-3xl text-(--muted)" aria-hidden>
+            {symbol}
+          </span>
+          <span
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            aria-label={`Amount: ${spokenAmount}`}
+            className="font-display text-5xl tabular-nums tracking-tight"
           >
-            .
-          </button>
-        ) : null}
-      </div>
-
-      <div
-        role="radiogroup"
-        aria-label="Date"
-        className="flex justify-center gap-1.5"
-      >
-        {([0, 1] as const).map((d) => (
-          <button
-            key={d}
-            type="button"
-            role="radio"
-            aria-checked={daysAgo === d}
-            onClick={() => setDaysAgo(d)}
-            className={cn(
-              "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors active:scale-[0.97]",
-              daysAgo === d
-                ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
-            )}
-          >
-            {d === 0 ? "Today" : "Yesterday"}
-          </button>
-        ))}
-      </div>
-
-      <Input
-        type="text"
-        inputMode="text"
-        autoComplete="off"
-        maxLength={280}
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            (e.target as HTMLInputElement).blur();
-          }
-        }}
-        placeholder="Add a label (optional)"
-        aria-label="Label"
-      />
-
-      {validPresets.length > 0 ? (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5 text-caption uppercase tracking-[0.18em] text-(--muted)">
-            <Zap className="h-3 w-3 text-(--accent-text)" aria-hidden /> Quick log
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {validPresets.map((p) => {
-              const cat = categoryById.get(p.categoryId);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => logPreset(p)}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97] disabled:opacity-50"
-                >
-                  {cat ? (
-                    <CategoryIcon name={cat.icon} color={cat.color} size="sm" />
-                  ) : null}
-                  <span>{p.label}</span>
-                  <span className="tabular-nums text-(--muted)">
-                    {formatCurrency(
-                      p.amountPaise,
-                      defaultCurrency,
-                      defaultLocale,
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {!showAll ? (
-        <div
-          role="radiogroup"
-          aria-label="Category"
-          className="flex flex-wrap gap-1.5"
-        >
-          {top3.map((c) => {
-            const active = categoryId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setCategoryId(c.id)}
-                className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
-                  active
-                    ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                    : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
-                )}
-              >
-                <CategoryIcon name={c.icon} color={c.color} size="sm" />
-                {c.name}
-              </button>
-            );
-          })}
-          {variableCats.length > top3.length ? (
+            {displayAmount}
+          </span>
+          {allowDecimal ? (
             <button
               type="button"
-              onClick={() => setShowAll(true)}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-(--border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
+              onClick={() => pressKey(".")}
+              aria-label="Decimal point"
+              className="ml-1 flex h-11 w-11 items-center justify-center self-center rounded-full bg-(--surface-2)/60 font-display text-xl text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
             >
-              More →
+              .
             </button>
           ) : null}
         </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-caption uppercase tracking-[0.18em] text-(--muted)">
-              All categories
-            </span>
+
+        <div
+          role="radiogroup"
+          aria-label="Date"
+          className="flex justify-center gap-1.5"
+        >
+          {([0, 1] as const).map((d) => (
             <button
+              key={d}
               type="button"
-              onClick={() => setShowAll(false)}
-              className="text-xs text-(--muted) underline-offset-2 hover:underline"
+              role="radio"
+              aria-checked={daysAgo === d}
+              onClick={() => setDaysAgo(d)}
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors active:scale-[0.97]",
+                daysAgo === d
+                  ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                  : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+              )}
             >
-              Show fewer
+              {d === 0 ? "Today" : "Yesterday"}
             </button>
+          ))}
+        </div>
+
+        <Input
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          maxLength={280}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              (e.target as HTMLInputElement).blur();
+            }
+          }}
+          placeholder="Add a label (optional)"
+          aria-label="Label"
+        />
+
+        {validPresets.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-1.5 text-caption uppercase tracking-[0.18em] text-(--muted)">
+              <Zap className="h-3 w-3 text-(--accent-text)" aria-hidden /> Quick
+              log
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {validPresets.map((p) => {
+                const cat = categoryById.get(p.categoryId);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => logPreset(p)}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97] disabled:opacity-50"
+                  >
+                    {cat ? (
+                      <CategoryIcon
+                        name={cat.icon}
+                        color={cat.color}
+                        size="sm"
+                      />
+                    ) : null}
+                    <span>{p.label}</span>
+                    <span className="tabular-nums text-(--muted)">
+                      {formatCurrency(
+                        p.amountPaise,
+                        defaultCurrency,
+                        defaultLocale,
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="grid max-h-[180px] grid-cols-3 gap-2 overflow-y-auto">
-            {rankedCats.map((c) => {
+        ) : null}
+
+        {!showAll ? (
+          <div
+            role="radiogroup"
+            aria-label="Category"
+            className="flex flex-wrap gap-1.5"
+          >
+            {top3.map((c) => {
               const active = categoryId === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => {
-                    setCategoryId(c.id);
-                    setShowAll(false);
-                  }}
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setCategoryId(c.id)}
                   className={cn(
-                    "flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
+                    "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
                     active
                       ? "border-(--accent) bg-(--accent)/30 text-(--text)"
                       : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
                   )}
                 >
                   <CategoryIcon name={c.icon} color={c.color} size="sm" />
-                  <span className="truncate">{c.name}</span>
+                  {c.name}
                 </button>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-3 gap-2" aria-label="Numpad">
-        {ROW_KEYS.map((k) => {
-          if (k === "back") {
-            return (
+            {variableCats.length > top3.length ? (
               <button
-                key="back"
                 type="button"
-                onClick={() => pressKey("back")}
-                aria-label="Delete last digit"
-                className="flex h-14 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+                onClick={() => setShowAll(true)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-(--border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
               >
-                <Delete className="h-5 w-5" aria-hidden />
+                More →
               </button>
-            );
-          }
-          return (
-            <button
-              key={k}
-              type="button"
-              onClick={() => pressKey(k)}
-              className={cn(
-                "h-14 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) tabular-nums transition-colors active:scale-[0.97] active:bg-(--surface-2)",
-                k === "00" ? "text-xl" : "text-2xl",
-              )}
-            >
-              {k}
-            </button>
-          );
-        })}
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+                All categories
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAll(false)}
+                className="text-xs text-(--muted) underline-offset-2 hover:underline"
+              >
+                Show fewer
+              </button>
+            </div>
+            <div className="grid max-h-[180px] grid-cols-3 gap-2 overflow-y-auto">
+              {rankedCats.map((c) => {
+                const active = categoryId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryId(c.id);
+                      setShowAll(false);
+                    }}
+                    className={cn(
+                      "flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
+                      active
+                        ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                        : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+                    )}
+                  >
+                    <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                    <span className="truncate">{c.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
-      <Button
-        type="button"
-        onClick={submit}
-        disabled={amountPaise <= 0}
-        className="h-12 w-full text-base"
-      >
-        <Check className="h-4 w-4" aria-hidden />
-        Log expense
-      </Button>
+      <div className="flex shrink-0 flex-col gap-2">
+        <div className="grid grid-cols-3 gap-2" aria-label="Numpad">
+          {ROW_KEYS.map((k) => {
+            if (k === "back") {
+              return (
+                <button
+                  key="back"
+                  type="button"
+                  onClick={() => pressKey("back")}
+                  aria-label="Delete last digit"
+                  className="flex h-12 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+                >
+                  <Delete className="h-5 w-5" aria-hidden />
+                </button>
+              );
+            }
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => pressKey(k)}
+                className={cn(
+                  "h-12 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) tabular-nums transition-colors active:scale-[0.97] active:bg-(--surface-2)",
+                  k === "00" ? "text-xl" : "text-2xl",
+                )}
+              >
+                {k}
+              </button>
+            );
+          })}
+        </div>
+
+        <Button
+          type="button"
+          onClick={submit}
+          disabled={amountPaise <= 0}
+          className="h-12 w-full text-base"
+        >
+          <Check className="h-4 w-4" aria-hidden />
+          Log expense
+        </Button>
+      </div>
     </div>
   );
 }
