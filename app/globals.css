@@ -238,6 +238,10 @@ body::before {
 }
 .font-display.pb-num,
 .font-display.font-amount {
+  /* The subsetted Fraunces build ignores lnum, so amounts use the sans
+     face, whose figures are lining by default. */
+  font-family: var(--font-sans);
+  font-weight: 500;
   font-variant-numeric: lining-nums tabular-nums;
   font-feature-settings: "lnum" 1, "tnum" 1;
 }
