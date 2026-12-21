@@ -45,6 +45,8 @@ export interface SettingsDoc {
   locale: string;
   /** IANA time zone used for "today" (quick-log default date, spent today). */
   timeZone: string;
+  /** Auto-debit bills count as paid on their due date (no confirm step). */
+  autoSettleAutoDebits: boolean;
   /** Deprecated — read for migration, never written by the app. */
   savingsGoal: SavingsGoalLegacy | null;
   savingsGoals: SavingsGoal[];
@@ -147,6 +149,7 @@ const settingsSchema = new Schema<SettingsDoc>(
         message: "Unknown time zone",
       },
     },
+    autoSettleAutoDebits: { type: Boolean, required: true, default: true },
     savingsGoal: { type: savingsGoalLegacySubSchema, default: null },
     savingsGoals: {
       type: [savingsGoalSubSchema],

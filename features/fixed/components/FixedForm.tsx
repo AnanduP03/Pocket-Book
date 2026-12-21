@@ -301,7 +301,7 @@ export function FixedForm({
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-(--text)">Auto-debit</p>
                 <p className="text-xs text-(--muted)">
-                  You&rsquo;ll confirm it each cycle
+                  Counts as paid on its due date
                 </p>
               </div>
               <Switch

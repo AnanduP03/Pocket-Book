@@ -28,8 +28,14 @@ export async function updateSettingsAction(
   const parsed = settingsInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    const { savingsGoal, savingsGoals, quickPresets, timeZone, ...rest } =
-      parsed.data;
+    const {
+      savingsGoal,
+      savingsGoals,
+      quickPresets,
+      timeZone,
+      autoSettleAutoDebits,
+      ...rest
+    } = parsed.data;
 
     // Presets log variable expenses: each must point at one of the user's
     // own Variable categories.
@@ -78,6 +84,7 @@ export async function updateSettingsAction(
       // not wipe them.
       ...(quickPresets !== undefined ? { quickPresets } : {}),
       ...(timeZone !== undefined ? { timeZone } : {}),
+      ...(autoSettleAutoDebits !== undefined ? { autoSettleAutoDebits } : {}),
       ...(resolvedGoals !== undefined ? { savingsGoals: resolvedGoals } : {}),
     });
     revalidatePath("/", "layout");

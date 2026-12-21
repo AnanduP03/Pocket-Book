@@ -4,6 +4,8 @@ import { listPaymentsForRange } from "@/db/repositories/payments";
 import { getSettings } from "@/db/repositories/settings";
 import { fetchAutoDebitNeedsConfirm } from "@/features/fixed/actions";
 import { FixedListView } from "@/features/fixed/components/FixedListView";
+import { AutoSettledToast } from "@/features/fixed/components/AutoSettledToast";
+import { settleDueAutoDebits } from "@/features/fixed/server/auto-settle";
 import { requireUser } from "@/lib/auth/server";
 import {
   startOfMonthUtc,
@@ -15,37 +17,50 @@ export const dynamic = "force-dynamic";
 
 export default async function FixedPage() {
   const user = await requireUser();
-  const itemsP = listFixed(user.id);
   const settingsP = getSettings(user.id);
+  // Due auto-debits are recorded before the list is read, so they show as
+  // paid (and drop out of the confirm prompt) on this very load.
+  const autoSettledP = settingsP.then((s) =>
+    s.autoSettleAutoDebits
+      ? settleDueAutoDebits(user.id, todayInTimeZone(s.timeZone))
+      : 0,
+  );
+  const itemsP = autoSettledP.then(() => listFixed(user.id));
   // Month payments only wait on the two reads they need, not the whole
   // batch, so the page does one round of parallel queries (no waterfall).
-  const paymentsP = Promise.all([itemsP, settingsP]).then(([items, settings]) => {
-    const today = todayInTimeZone(settings.timeZone);
-    return listPaymentsForRange(
-      user.id,
-      items.map((f) => f.id),
-      startOfMonthUtc(today),
-      startOfNextMonthUtc(today),
-    );
-  });
-  const [items, autoDebit, categories, settings, monthPayments] =
+  const paymentsP = Promise.all([itemsP, settingsP]).then(
+    ([items, settings]) => {
+      const today = todayInTimeZone(settings.timeZone);
+      return listPaymentsForRange(
+        user.id,
+        items.map((f) => f.id),
+        startOfMonthUtc(today),
+        startOfNextMonthUtc(today),
+      );
+    },
+  );
+  const [items, autoDebit, categories, settings, monthPayments, autoSettled] =
     await Promise.all([
       itemsP,
-      fetchAutoDebitNeedsConfirm(),
+      autoSettledP.then(() => fetchAutoDebitNeedsConfirm()),
       listCategories(user.id),
       settingsP,
       paymentsP,
+      autoSettledP,
     ]);
 
   return (
-    <FixedListView
-      initial={items}
-      initialAutoDebit={autoDebit}
-      initialMonthPayments={monthPayments}
-      categories={categories}
-      defaultCurrency={settings.defaultCurrency}
-      defaultLocale={settings.locale}
-      timeZone={settings.timeZone}
-    />
+    <>
+      <AutoSettledToast count={autoSettled} />
+      <FixedListView
+        initial={items}
+        initialAutoDebit={autoDebit}
+        initialMonthPayments={monthPayments}
+        categories={categories}
+        defaultCurrency={settings.defaultCurrency}
+        defaultLocale={settings.locale}
+        timeZone={settings.timeZone}
+      />
+    </>
   );
 }

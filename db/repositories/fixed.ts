@@ -20,6 +20,8 @@ export type PlainFixedExpense = {
   endDate: Date | null;
   lastPaidDate: Date | null;
   skippedCycles: Date[];
+  /** Cycles the user un-paid on an auto-debit bill (auto-settle skips). */
+  heldCycles?: Date[];
   note: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -44,6 +46,7 @@ function toPlain(d: Lean): PlainFixedExpense {
     endDate: d.endDate,
     lastPaidDate: d.lastPaidDate,
     skippedCycles: Array.isArray(d.skippedCycles) ? [...d.skippedCycles] : [],
+    heldCycles: Array.isArray(d.heldCycles) ? [...d.heldCycles] : [],
     note: d.note,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
@@ -173,6 +176,19 @@ export async function addSkippedCycle(
     .lean<Lean | null>()
     .exec();
   return doc ? toPlain(doc) : null;
+}
+
+/** Mark a cycle as held: auto-settle won't record a payment for it. */
+export async function addHeldCycle(
+  userId: string,
+  id: string,
+  cycleDate: Date,
+): Promise<void> {
+  await connectDb();
+  await FixedExpense.updateOne(
+    { _id: id, userId },
+    { $addToSet: { heldCycles: cycleDate } },
+  ).exec();
 }
 
 export async function removeSkippedCycle(

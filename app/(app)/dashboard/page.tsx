@@ -5,6 +5,7 @@ import { CategoryGlance } from "@/features/dashboard/components/CategoryGlance";
 import { SavingsGlance } from "@/features/dashboard/components/SavingsGlance";
 import { DashboardPullToRefresh } from "@/features/dashboard/components/DashboardPullToRefresh";
 import { UpcomingBills } from "@/features/dashboard/components/UpcomingBills";
+import { AutoSettledToast } from "@/features/fixed/components/AutoSettledToast";
 import { MonthEndWrapUp } from "@/features/dashboard/components/MonthEndWrapUp";
 import { homeHero } from "@/features/dashboard/lib/home-hero";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
@@ -38,6 +39,7 @@ export default async function DashboardPage() {
   return (
     <div className="dashboard-pull flex flex-col gap-5">
       {seeded > 0 ? <RefreshOnMount /> : null}
+      <AutoSettledToast count={data.autoSettled} />
       <DashboardPullToRefresh />
       <MonthEndWrapUp />
 

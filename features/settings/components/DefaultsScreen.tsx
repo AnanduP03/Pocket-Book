@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Coins, Globe, CalendarDays, Clock } from "lucide-react";
+import { Coins, Globe, CalendarDays, Clock, Zap } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { SettingsScreen } from "./SettingsScreen";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsRow } from "./SettingsRow";
@@ -135,6 +136,35 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
     );
   }
 
+  const [autoSettle, setAutoSettle] = useState(initial.autoSettleAutoDebits);
+  const autoSettleMutation = useMutation({ mutationFn: updateSettingsAction });
+  function saveAutoSettle(next: boolean) {
+    const prev = autoSettle;
+    setAutoSettle(next);
+    autoSettleMutation.mutate(
+      {
+        defaultCurrency: settings.defaultCurrency,
+        weekStart: settings.weekStart,
+        locale: settings.locale,
+        autoSettleAutoDebits: next,
+      },
+      {
+        onSuccess: (res) => {
+          if (!res.ok) {
+            toast.error(res.error.message);
+            setAutoSettle(prev);
+            return;
+          }
+          toast.success("Saved");
+        },
+        onError: (err) => {
+          toast.error(err.message);
+          setAutoSettle(prev);
+        },
+      },
+    );
+  }
+
   return (
     <SettingsScreen
       title="Defaults"
@@ -164,6 +194,22 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
           label="Time zone"
           value={tzLabel}
           onClick={() => setPicker("timeZone")}
+        />
+      </SettingsSection>
+
+      <SettingsSection>
+        <SettingsRow
+          icon={<Zap className="h-4 w-4" />}
+          label="Auto-debits pay themselves"
+          description="Bills set to auto-debit count as paid on their due date. Turn off to confirm each one."
+          trailing={
+            <Switch
+              checked={autoSettle}
+              onCheckedChange={saveAutoSettle}
+              disabled={autoSettleMutation.isPending}
+              ariaLabel="Auto-debits pay themselves"
+            />
+          }
         />
       </SettingsSection>
 

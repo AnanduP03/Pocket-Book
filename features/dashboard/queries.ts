@@ -1,4 +1,5 @@
 import "server-only";
+import { settleDueAutoDebits } from "@/features/fixed/server/auto-settle";
 import { upcomingBills, type UpcomingBill } from "./lib/upcoming-bills";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
@@ -168,6 +169,8 @@ export type HomeSummaryData = Omit<
 > & {
   /** Next few renewals of active bills (the "Coming up" list). */
   upcomingBills: UpcomingBill[];
+  /** Auto-debit payments recorded on this load (for a one-off toast). */
+  autoSettled: number;
 };
 
 /** Insights screen payload (SSR'd); charts load the rest via React Query. */
@@ -458,6 +461,10 @@ function buildDailySpend(
 export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const user = await requireUser();
   const { settings, today } = await userToday(user.id);
+  // Settle due auto-debits first so everything below reads them as paid.
+  const autoSettled = settings.autoSettleAutoDebits
+    ? await settleDueAutoDebits(user.id, today)
+    : 0;
   const windows = sixMonthWindows(today);
   const current = windows[windows.length - 1]!;
   const previous = windows[windows.length - 2]!;
@@ -581,6 +588,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     daysElapsed,
     todaySpendPaise,
     upcomingBills: upcomingBills(data.fixedItems, today),
+    autoSettled,
     statusCounts,
     autoDebitNeedsConfirm,
     pendingSweep,

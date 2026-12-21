@@ -41,6 +41,8 @@ export type PlainSettings = {
   locale: string;
   /** IANA time zone (defaults to Asia/Kolkata for legacy documents). */
   timeZone: string;
+  /** Auto-debit bills settle themselves on their due date. */
+  autoSettleAutoDebits: boolean;
   /** Derived: the first named goal (or legacy single goal) for callers that
    *  haven't been updated yet. New code should use `savingsGoals`. */
   savingsGoal: PlainSavingsGoal | null;
@@ -90,6 +92,8 @@ function toPlain(d: SettingsDoc): PlainSettings {
     weekStart: d.weekStart,
     locale: d.locale,
     timeZone: isValidTimeZone(d.timeZone) ? d.timeZone : DEFAULT_TIME_ZONE,
+    // Absent on documents created before the setting existed: default on.
+    autoSettleAutoDebits: d.autoSettleAutoDebits !== false,
     savingsGoal: firstGoal,
     savingsGoals: goals,
     quickPresets: Array.isArray(d.quickPresets)

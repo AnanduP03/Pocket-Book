@@ -76,6 +76,7 @@ export const settingsInputSchema = z.object({
     .max(20, "Locale is too long"),
   /** Optional so existing clients that don't send it keep working. */
   timeZone: timeZoneSchema.optional(),
+  autoSettleAutoDebits: z.boolean().optional(),
   /** Legacy single-goal field — sent by SettingsForm. Translated to a
    *  one-entry savingsGoals array on the server. */
   savingsGoal: savingsGoalInputSchema.nullable().optional(),

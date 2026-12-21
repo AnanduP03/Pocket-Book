@@ -2,6 +2,7 @@
 
 import { fixedInputSchema } from "./schema";
 import {
+  addHeldCycle,
   addSkippedCycle,
   createFixed,
   deleteFixed,
@@ -200,6 +201,28 @@ export async function markPaidAction(
   }
 }
 
+/**
+ * After a payment is removed from an auto-debit bill, hold the now-unpaid
+ * cycle so auto-settle doesn't immediately record it again: the user is
+ * telling us the debit didn't go through.
+ */
+async function holdAutoDebitCycle(userId: string, id: string): Promise<void> {
+  const f = await getFixedById(userId, id);
+  if (!f || !f.isAutoDebit) return;
+  const today = await userToday(userId);
+  const rule = ruleOf(f);
+  const status = deriveStatus(
+    rule,
+    f.lastPaidDate ? new Date(f.lastPaidDate) : null,
+    today,
+    f.isActive,
+    f.skippedCycles ?? null,
+  );
+  if (status !== "overdue") return;
+  const bounds = cycleBoundsAt(rule, today);
+  if (bounds) await addHeldCycle(userId, id, bounds.start);
+}
+
 export async function unmarkPaidAction(
   id: string,
 ): Promise<ActionResult<{ fixed: PlainFixedExpense }>> {
@@ -213,6 +236,7 @@ export async function unmarkPaidAction(
         error: { code: "NO_PAYMENTS", message: "No payments to undo" },
       };
     }
+    await holdAutoDebitCycle(user.id, id);
     const updated = await getFixedById(user.id, id);
     if (!updated) {
       return notFound();
@@ -295,6 +319,7 @@ export async function deletePaymentAction(
         error: { code: "NOT_FOUND", message: "Payment not found" },
       };
     }
+    await holdAutoDebitCycle(user.id, fixedExpenseId);
     refreshDashboard();
     return {
       ok: true,

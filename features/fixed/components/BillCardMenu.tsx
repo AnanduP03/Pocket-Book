@@ -115,7 +115,7 @@ export function BillCardMenu({
         {f.lastPaidDate && section !== "overdue" ? (
           <DropdownMenuItem onSelect={() => onUnmarkPaid(f)}>
             <Undo2 className="h-4 w-4 text-(--muted)" aria-hidden />
-            Unmark last payment
+            Mark unpaid
           </DropdownMenuItem>
         ) : null}
         {section !== "ended" ? (
