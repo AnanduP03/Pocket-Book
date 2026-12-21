@@ -141,7 +141,7 @@ export function FixedForm({
             <FormError message={form.formState.errors.name?.message} />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <FormField>
               <Label htmlFor="fixed-amount">Amount</Label>
               <Controller
@@ -207,7 +207,7 @@ export function FixedForm({
               />
             </FormField>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <FormField>
                 <Label htmlFor="fixed-start">Start date</Label>
                 <Controller

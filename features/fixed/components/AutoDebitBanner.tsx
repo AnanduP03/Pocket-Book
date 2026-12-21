@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format/money";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
@@ -36,32 +36,41 @@ export function AutoDebitBanner({
   const singleName = count === 1 ? first?.name : null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--accent)/10 px-5 py-3">
-      <div className="flex min-w-0 items-center gap-2">
-        <Zap aria-hidden className="h-4 w-4 shrink-0 text-(--text)" />
-        <p className="min-w-0 text-sm text-(--text)">
-          {count === 1
-            ? `Auto-debit to confirm — ${singleName} · ${formatCurrency(total, currency, locale)}`
-            : `${count} auto-debits to confirm · ${formatCurrency(total, currency, locale)}`}
+    <div className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) py-3 pl-4 pr-3">
+      <span
+        aria-hidden
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-(--series-fixed)/20 text-(--series-fixed)"
+      >
+        <Zap className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-(--text)">
+          {count === 1 ? singleName : `${count} auto-debits`}
+        </p>
+        <p className="pb-num truncate text-xs text-(--muted)">
+          {formatCurrency(total, currency, locale)} to confirm
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {showReview ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onReview}
-            disabled={busy}
-          >
-            Review
-          </Button>
-        ) : null}
-        <Button type="button" size="sm" onClick={onConfirm} disabled={busy}>
-          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-          {count === 1 ? "Confirm" : "Confirm all"}
+      {showReview ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onReview}
+          disabled={busy}
+        >
+          Review
         </Button>
-      </div>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        className="rounded-full"
+        onClick={onConfirm}
+        disabled={busy}
+      >
+        Confirm
+      </Button>
     </div>
   );
 }

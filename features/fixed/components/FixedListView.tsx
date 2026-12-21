@@ -13,7 +13,7 @@ import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { upcomingBills } from "@/features/dashboard/lib/upcoming-bills";
 import { FixedForm } from "./FixedForm";
 import { FixedList } from "./FixedList";
 import { FixedHistorySheet } from "./FixedHistorySheet";
@@ -298,26 +298,45 @@ export function FixedListView({
     onDelete: (f: PlainFixedExpense) => deleteOne(f),
   };
 
+  const unpaidCount = groups.overdue.length;
+  const settledCount = groups.paused.length + groups.ended.length;
+  const headerCaption = [
+    unpaidCount > 0 ? `${unpaidCount} unpaid` : null,
+    groups.paid.length > 0 ? `${groups.paid.length} paid` : null,
+    settledCount > 0 ? `${settledCount} ended` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const nextBill = upcomingBills(items, todayInTimeZone(timeZone), {
+    limit: 1,
+  })[0];
+
   return (
-    <div className="flex flex-col gap-6 pb-20">
-      <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
-          title="Bills"
-          description="Rent, subscriptions and everything else you've promised to pay."
-          action={
-            <Button
-              onClick={() => setFormState({ mode: "create" })}
-              disabled={hasNoFixedCategories}
-            >
-              <Plus className="h-4 w-4" aria-hidden /> New
-            </Button>
-          }
-        />
-      </div>
+    <div className="flex flex-col gap-5 pb-20">
+      <header className="rise-in flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          {headerCaption ? (
+            <p className="pb-num text-sm text-(--muted)">{headerCaption}</p>
+          ) : null}
+          <h1 className="font-display text-3xl tracking-tight text-(--text)">
+            Bills
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFormState({ mode: "create" })}
+          disabled={hasNoFixedCategories}
+          aria-label="New bill"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--accent) text-(--accent-fg) transition-transform hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) active:scale-[0.95] disabled:opacity-50"
+        >
+          <Plus className="h-5 w-5" aria-hidden />
+        </button>
+      </header>
 
       <div className="rise-in" style={{ animationDelay: "30ms" }}>
         <MonthlySummary
           vm={vm}
+          next={nextBill}
           currency={defaultCurrency}
           locale={defaultLocale}
         />
@@ -340,6 +359,11 @@ export function FixedListView({
 
       <div className="rise-in" style={{ animationDelay: "90ms" }}>
         <FilterBar
+          counts={{
+            upcoming: groups.overdue.length + groups.upcoming.length + groups.skipped.length,
+            paid: groups.paid.length,
+            ended: settledCount,
+          }}
           filters={filters}
           onChange={setFilters}
           categories={categories}

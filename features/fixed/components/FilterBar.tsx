@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +20,7 @@ export type FixedFiltersState = {
 };
 
 const STATUS_FILTERS: { value: BillStatusFilter; label: string }[] = [
-  { value: "upcoming", label: "Upcoming" },
+  { value: "upcoming", label: "Unpaid" },
   { value: "paid", label: "Paid" },
   { value: "ended", label: "Ended" },
 ];
@@ -29,6 +29,8 @@ type Props = {
   filters: FixedFiltersState;
   onChange: (next: FixedFiltersState) => void;
   categories: PlainCategory[];
+  /** Bills per status chip (before the status filter is applied). */
+  counts?: Partial<Record<BillStatusFilter, number>>;
 };
 
 function toggle<T>(list: T[], value: T): T[] {
@@ -44,7 +46,7 @@ function toggle<T>(list: T[], value: T): T[] {
  * pattern where the search field replaces the trigger row rather than
  * stacking below it.
  */
-export function FilterBar({ filters, onChange, categories }: Props) {
+export function FilterBar({ filters, onChange, categories, counts }: Props) {
   const [open, setOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const panelId = useId();
@@ -54,14 +56,15 @@ export function FilterBar({ filters, onChange, categories }: Props) {
     [categories],
   );
 
-  const activeCount =
-    filters.categoryIds.length +
-    filters.statuses.length +
-    filters.frequencies.length;
-  const isDefaultState = activeCount === 0 && filters.text.length === 0;
+  // Status is a single-choice chip row; the panel holds the rarer
+  // frequency and category filters.
+  const activeCount = filters.categoryIds.length + filters.frequencies.length;
+  const panelOrTextActive = activeCount > 0 || filters.text.length > 0;
+  const status = filters.statuses.length === 1 ? filters.statuses[0] : null;
+  const allSelected = filters.statuses.length === 0;
 
-  function clearAll() {
-    onChange({ categoryIds: [], text: "", statuses: [], frequencies: [] });
+  function clearPanel() {
+    onChange({ ...filters, categoryIds: [], text: "", frequencies: [] });
   }
 
   return (
@@ -89,34 +92,63 @@ export function FilterBar({ filters, onChange, categories }: Props) {
           </div>
         ) : null}
 
+        <div
+          role="radiogroup"
+          aria-label="Bill status"
+          className={cn(
+            "-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            mobileSearchOpen && "hidden sm:flex",
+          )}
+        >
+          <StatusChip
+            selected={allSelected}
+            onClick={() => onChange({ ...filters, statuses: [] })}
+          >
+            All
+          </StatusChip>
+          {STATUS_FILTERS.map((st) => {
+            const n = counts?.[st.value];
+            return (
+              <StatusChip
+                key={st.value}
+                selected={status === st.value}
+                onClick={() =>
+                  onChange({
+                    ...filters,
+                    statuses: status === st.value ? [] : [st.value],
+                  })
+                }
+              >
+                {st.label}
+                {n ? <span className="pb-num opacity-70">{n}</span> : null}
+              </StatusChip>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
+          aria-label={
+            activeCount > 0 ? `More filters, ${activeCount} active` : "More filters"
+          }
           onClick={() => setOpen((o) => !o)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && open) setOpen(false);
           }}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border border-(--border) bg-(--surface) px-3 py-1.5 text-sm font-medium text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+            "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
             open && "bg-(--surface-2)",
-            mobileSearchOpen && "sm:inline-flex hidden",
+            mobileSearchOpen && "hidden sm:inline-flex",
           )}
         >
-          <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
-          <span>Filters</span>
+          <SlidersHorizontal aria-hidden className="h-4 w-4" />
           {activeCount > 0 ? (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-(--accent)/30 px-1 text-caption font-semibold pb-num text-(--text)">
+            <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-caption font-semibold leading-none pb-num text-(--accent-fg)">
               {activeCount}
             </span>
           ) : null}
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none",
-              open && "rotate-180",
-            )}
-          />
         </button>
 
         <div className="relative hidden flex-1 sm:block">
@@ -140,14 +172,14 @@ export function FilterBar({ filters, onChange, categories }: Props) {
             aria-label="Open search"
             aria-expanded={false}
             onClick={() => setMobileSearchOpen(true)}
-            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) sm:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) sm:hidden"
           >
             <Search aria-hidden className="h-4 w-4" />
           </button>
         ) : null}
 
-        {!isDefaultState ? (
-          <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
+        {panelOrTextActive ? (
+          <Button type="button" variant="ghost" size="sm" onClick={clearPanel}>
             <X className="h-3.5 w-3.5" aria-hidden /> Clear
           </Button>
         ) : null}
@@ -164,23 +196,6 @@ export function FilterBar({ filters, onChange, categories }: Props) {
       >
         <div className="overflow-hidden">
           <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
-            <FilterGroup label="Status">
-              {STATUS_FILTERS.map((s) => (
-                <ChipToggle
-                  key={s.value}
-                  selected={filters.statuses.includes(s.value)}
-                  onClick={() =>
-                    onChange({
-                      ...filters,
-                      statuses: toggle(filters.statuses, s.value),
-                    })
-                  }
-                >
-                  {s.label}
-                </ChipToggle>
-              ))}
-            </FilterGroup>
-
             <FilterGroup label="Frequency">
               {FREQUENCY_FILTERS.map((f) => (
                 <ChipToggle
@@ -262,6 +277,33 @@ function ChipToggle({
         selected
           ? "border-(--accent) bg-(--accent)/45 text-(--text) ring-1 ring-(--accent)"
           : "border-(--border) bg-(--surface) text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function StatusChip({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+        selected
+          ? "border-(--text) bg-(--text) text-(--bg)"
+          : "border-(--border) bg-(--surface) text-(--muted) hover:text-(--text)",
       )}
     >
       {children}

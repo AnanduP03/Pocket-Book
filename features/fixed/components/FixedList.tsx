@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { formatCurrency } from "@/lib/format/money";
 import { UpcomingBillCard } from "./UpcomingBillCard";
 import { CompactBillCard } from "./CompactBillCard";
 import { BillSection } from "./BillSection";
@@ -8,6 +9,13 @@ import type { BillCardActions } from "./BillCardMenu";
 import type { StatusGroups } from "../lib/group-by-status";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainCategory } from "@/db/repositories/categories";
+
+/** One card per section, bills as divided rows (not a card each). */
+const LIST_CLASS =
+  "overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface) divide-y divide-(--border)";
+
+const sum = (list: PlainFixedExpense[]) =>
+  list.reduce((s, f) => s + f.amountPaise, 0);
 
 type Props = BillCardActions & {
   groups: StatusGroups;
@@ -74,9 +82,10 @@ export function FixedList({
           id="status-overdue"
           title="Due now"
           count={groups.overdue.length}
+          total={formatCurrency(sum(groups.overdue), currency, locale)}
           tone="danger"
         >
-          <ul className="flex flex-col gap-2">
+          <ul className={LIST_CLASS}>
             {groups.overdue.map((f) => (
               <UpcomingBillCard
                 key={f.id}
@@ -96,9 +105,10 @@ export function FixedList({
           id="status-upcoming"
           title="Upcoming"
           count={groups.upcoming.length}
+          total={formatCurrency(sum(groups.upcoming), currency, locale)}
           tone="muted"
         >
-          <ul className="flex flex-col gap-2">
+          <ul className={LIST_CLASS}>
             {groups.upcoming.map((f) => (
               <UpcomingBillCard
                 key={f.id}
@@ -120,7 +130,7 @@ export function FixedList({
           count={groups.skipped.length}
           tone="warning"
         >
-          <ul className="flex flex-col gap-2">
+          <ul className={LIST_CLASS}>
             {groups.skipped.map((f) => (
               <UpcomingBillCard
                 key={f.id}
@@ -142,7 +152,7 @@ export function FixedList({
           count={groups.paid.length}
           collapsible
         >
-          <ul className="flex flex-col gap-2">
+          <ul className={LIST_CLASS}>
             {groups.paid.map((f) => (
               <CompactBillCard
                 key={f.id}
@@ -164,7 +174,7 @@ export function FixedList({
           count={groups.paused.length + groups.ended.length}
           collapsible
         >
-          <ul className="flex flex-col gap-2">
+          <ul className={LIST_CLASS}>
             {groups.paused.map((f) => (
               <CompactBillCard
                 key={f.id}

@@ -613,3 +613,22 @@ body::before {
     opacity: 0;
   }
 }
+
+/* Form controls: native checkboxes/radios take the app accent instead of
+   the platform blue, and iOS date inputs (which refuse to shrink below
+   their intrinsic width) fit their grid cell. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  min-width: 0;
+  width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}

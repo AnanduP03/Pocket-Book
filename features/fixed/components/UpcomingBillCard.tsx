@@ -1,9 +1,8 @@
 "use client";
 
-import { CheckCircle2, Pencil, SkipForward, Undo2 } from "lucide-react";
+import { Check, CheckCircle2, SkipForward, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
-import { cn } from "@/lib/utils";
 import { BillCard } from "./BillCard";
 import { BillCardMenu, type BillCardActions } from "./BillCardMenu";
 import { cycleBoundsAt, nextRenewalDate, ruleOf } from "../lib/billing";
@@ -67,49 +66,38 @@ export function UpcomingBillCard({
     return <MetaLine tone={tone} label={label} freq={freq} />;
   })();
 
-  const footer = (() => {
+  // One inline action per row; everything else lives in the ⋮ menu.
+  const trailing = (() => {
     if (section === "overdue") {
       return (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => actions.onMarkPaid(f)}
-            disabled={busy}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-            Mark paid
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => actions.onEdit(f)}
-            disabled={busy}
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden />
-            Edit
-          </Button>
-        </div>
+        <button
+          type="button"
+          onClick={() => actions.onMarkPaid(f)}
+          disabled={busy}
+          aria-label={`Mark ${f.name} paid`}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-(--muted) transition-colors hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) active:scale-[0.95] disabled:opacity-50"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border-[1.5px] border-(--control-border)">
+            <Check className="h-4 w-4" aria-hidden />
+          </span>
+        </button>
       );
     }
     if (section === "skipped") {
       return (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => actions.onUnskip(f)}
-            disabled={busy}
-          >
-            <Undo2 className="h-3.5 w-3.5" aria-hidden />
-            Undo skip
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => actions.onUnskip(f)}
+          disabled={busy}
+        >
+          <Undo2 className="h-3.5 w-3.5" aria-hidden />
+          Undo
+        </Button>
       );
     }
-    return null;
+    return undefined;
   })();
 
   const swipeDisabled = busy || !f.isActive;
@@ -166,8 +154,7 @@ export function UpcomingBillCard({
       currency={currency}
       locale={locale}
       meta={meta}
-      footer={footer}
-      accent={section === "overdue"}
+      trailing={trailing}
       menu={
         <BillCardMenu fixed={f} section={section} busy={busy} {...actions} />
       }
@@ -186,12 +173,9 @@ function MetaLine({
   freq: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
-      <span className={cn("truncate", TONE_CLASS[tone])}>{label}</span>
-      <span aria-hidden className="text-(--muted)">
-        ·
-      </span>
-      <span className="text-(--muted)">{freq}</span>
-    </div>
+    <p className="truncate text-xs">
+      <span className={TONE_CLASS[tone]}>{label}</span>
+      <span className="text-(--muted)"> · {freq.toLowerCase()}</span>
+    </p>
   );
 }

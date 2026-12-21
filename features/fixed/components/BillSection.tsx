@@ -10,6 +10,8 @@ type Props = {
   id?: string;
   title: string;
   count: number;
+  /** Optional formatted total shown at the right of the header. */
+  total?: string;
   tone?: SectionTone;
   /** When true the section body collapses behind a tappable header. */
   collapsible?: boolean;
@@ -33,6 +35,7 @@ export function BillSection({
   id,
   title,
   count,
+  total,
   tone = "muted",
   collapsible = false,
   defaultOpen = false,
@@ -45,16 +48,21 @@ export function BillSection({
   if (!collapsible) {
     return (
       <section aria-labelledby={id}>
-        <h2
-          id={id}
-          className={cn(
-            "mb-2 flex items-center gap-1.5 text-caption font-semibold uppercase tracking-[0.18em]",
-            TONE_CLASS[tone],
-          )}
-        >
-          {Icon ? <Icon className="h-3 w-3" aria-hidden /> : null}
-          {title} ({count})
-        </h2>
+        <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
+          <h2
+            id={id}
+            className={cn(
+              "flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.08em]",
+              TONE_CLASS[tone],
+            )}
+          >
+            {Icon ? <Icon className="h-3 w-3" aria-hidden /> : null}
+            {title} &middot; {count}
+          </h2>
+          {total ? (
+            <span className="pb-num text-xs text-(--muted)">{total}</span>
+          ) : null}
+        </div>
         {children}
       </section>
     );
@@ -68,7 +76,7 @@ export function BillSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-1.5 text-left text-caption font-semibold uppercase tracking-[0.18em] text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
+          className="flex w-full items-center gap-1.5 px-1 text-left text-caption font-medium uppercase tracking-[0.08em] text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
         >
           <ChevronRight
             aria-hidden
@@ -77,7 +85,7 @@ export function BillSection({
               open && "rotate-90",
             )}
           />
-          {title} ({count})
+          {title} &middot; {count}
         </button>
       </h2>
       <div

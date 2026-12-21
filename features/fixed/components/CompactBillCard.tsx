@@ -75,11 +75,9 @@ export function CompactBillCard({
       currency={currency}
       locale={locale}
       meta={
-        <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-(--muted)">
-          <span className="truncate">{statusText}</span>
-          <span aria-hidden>·</span>
-          <span>{freq}</span>
-        </div>
+        <p className="truncate text-xs text-(--muted)">
+          {statusText} · {freq.toLowerCase()}
+        </p>
       }
       trailing={
         section === "paid" ? undefined : (
