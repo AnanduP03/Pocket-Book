@@ -73,8 +73,8 @@ export const viewport: Viewport = {
   // Initial values follow the OS; ThemeColorSync rewrites them to match the
   // in-app theme once next-themes resolves it.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf7f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#16121c" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f8f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1512" },
   ],
 };
 

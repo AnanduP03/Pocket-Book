@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useTheme } from "next-themes";
 
 /** Must match --bg in app/globals.css (:root and .dark). */
-const THEME_COLOR = { light: "#faf7f5", dark: "#16121c" } as const;
+const THEME_COLOR = { light: "#f5f8f4", dark: "#0f1512" } as const;
 
 /**
  * Keeps <meta name="theme-color"> in step with the in-app theme. The

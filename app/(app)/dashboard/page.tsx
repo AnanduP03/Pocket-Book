@@ -4,10 +4,10 @@ import { ActionInboxCard } from "@/features/dashboard/components/ActionInboxCard
 import { CategoryGlance } from "@/features/dashboard/components/CategoryGlance";
 import { SavingsGlance } from "@/features/dashboard/components/SavingsGlance";
 import { DashboardPullToRefresh } from "@/features/dashboard/components/DashboardPullToRefresh";
+import { UpcomingBills } from "@/features/dashboard/components/UpcomingBills";
 import { MonthEndWrapUp } from "@/features/dashboard/components/MonthEndWrapUp";
 import { homeHero } from "@/features/dashboard/lib/home-hero";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
-import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import { ensureStarterCategories } from "@/features/categories/actions";
 import { RefreshOnMount } from "@/features/shared/components/RefreshOnMount";
@@ -31,6 +31,10 @@ export default async function DashboardPage() {
     daysElapsed: data.daysElapsed,
   });
 
+  const monthName = new Intl.DateTimeFormat(data.locale, {
+    month: "long",
+  }).format(new Date());
+
   return (
     <div className="dashboard-pull flex flex-col gap-5">
       {seeded > 0 ? <RefreshOnMount /> : null}
@@ -40,10 +44,11 @@ export default async function DashboardPage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-(--muted)">
-            {formatDate(new Date(), data.locale)}
+            {formatDate(new Date(), data.locale)} &middot; {hero.daysLeft}{" "}
+            {hero.daysLeft === 1 ? "day" : "days"} left
           </p>
           <h1 className="font-display text-3xl tracking-tight text-(--text)">
-            Home
+            {monthName}
           </h1>
         </div>
         <div className="lg:hidden">
@@ -58,16 +63,8 @@ export default async function DashboardPage() {
         climate={data.spendingClimate}
         fixedPaise={data.monthlyFixedPaise}
         variablePaise={data.monthlyVariablePaise}
+        todaySpendPaise={data.todaySpendPaise}
       />
-
-      <div className="flex items-baseline justify-between px-1">
-        <span className="text-base text-(--muted)">Spent today</span>
-        <span className="pb-amount text-lg font-semibold pb-num text-(--text)">
-          {data.todaySpendPaise > 0
-            ? formatCurrency(data.todaySpendPaise, data.currency, data.locale)
-            : "Nothing yet"}
-        </span>
-      </div>
 
       <ActionInboxCard
         currency={data.currency}
@@ -79,6 +76,12 @@ export default async function DashboardPage() {
         autoDebitNeedsConfirm={data.autoDebitNeedsConfirm}
         savingsGoals={data.savingsGoals}
         savingsBalanceByGoal={data.savingsBalanceByGoal}
+      />
+
+      <UpcomingBills
+        bills={data.upcomingBills}
+        currency={data.currency}
+        locale={data.locale}
       />
 
       <CategoryGlance currency={data.currency} locale={data.locale} />

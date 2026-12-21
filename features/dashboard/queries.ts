@@ -1,4 +1,5 @@
 import "server-only";
+import { upcomingBills, type UpcomingBill } from "./lib/upcoming-bills";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
 import { listIncomeForWindow } from "@/db/repositories/income";
@@ -164,7 +165,10 @@ export type DashboardData = {
 export type HomeSummaryData = Omit<
   DashboardData,
   "monthlyBreakdowns" | "dailySpend" | "monthlyTotals" | "categories"
->;
+> & {
+  /** Next few renewals of active bills (the "Coming up" list). */
+  upcomingBills: UpcomingBill[];
+};
 
 /** Insights screen payload (SSR'd); charts load the rest via React Query. */
 export type InsightsCoreData = Pick<
@@ -576,6 +580,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     daysInMonth,
     daysElapsed,
     todaySpendPaise,
+    upcomingBills: upcomingBills(data.fixedItems, today),
     statusCounts,
     autoDebitNeedsConfirm,
     pendingSweep,

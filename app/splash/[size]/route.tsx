@@ -34,7 +34,7 @@ export async function GET(
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        background: "#16121c",
+        background: "#0f1512",
       }}
     >
       <div
@@ -45,7 +45,7 @@ export async function GET(
           alignItems: "center",
           justifyContent: "center",
           background:
-            "linear-gradient(135deg, #c8b6e2 0%, #b8a4d4 60%, #9c83be 100%)",
+            "linear-gradient(135deg, #a6e3c4 0%, #7fd1a8 60%, #5fb98c 100%)",
           borderRadius: radius,
         }}
       >
@@ -57,7 +57,7 @@ export async function GET(
             fontSize: Math.round(glyph * 0.62),
             fontWeight: 700,
             fontFamily: "ui-serif, Georgia, serif",
-            color: "#1f1a28",
+            color: "#0f1512",
             letterSpacing: -Math.round(glyph * 0.025),
             lineHeight: 1,
             paddingBottom: Math.round(glyph * 0.04),
@@ -71,7 +71,7 @@ export async function GET(
           marginTop: Math.round(min * 0.06),
           fontSize: wordmark,
           fontFamily: "ui-serif, Georgia, serif",
-          color: "#ece5f0",
+          color: "#e9efe9",
           letterSpacing: -Math.round(wordmark * 0.04),
         }}
       >

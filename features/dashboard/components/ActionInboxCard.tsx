@@ -13,12 +13,7 @@ import {
   HandCoins,
   Zap,
 } from "lucide-react";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Confetti } from "@/components/ui/confetti";
 import { confirmAutoDebitAction } from "@/features/fixed/actions";
@@ -49,32 +44,15 @@ type Props = {
   savingsBalanceByGoal: Record<string, number>;
 };
 
-type Tone = "danger" | "accent" | "success" | "warning";
+type Tone = "danger" | "bills" | "success" | "warning";
 
-const toneClasses: Record<
-  Tone,
-  { swatch: string; iconBg: string; rule: string }
-> = {
-  danger: {
-    swatch: "bg-(--danger)/20",
-    iconBg: "bg-(--danger)/40",
-    rule: "border-(--danger)/30",
-  },
-  warning: {
-    swatch: "bg-(--warning)/20",
-    iconBg: "bg-(--warning)/40",
-    rule: "border-(--warning)/30",
-  },
-  accent: {
-    swatch: "bg-(--accent)/20",
-    iconBg: "bg-(--accent)/40",
-    rule: "border-(--accent)/30",
-  },
-  success: {
-    swatch: "bg-(--success)/20",
-    iconBg: "bg-(--success)/40",
-    rule: "border-(--success)/30",
-  },
+/** Icon chip colours per kind. Tones map to the money vocabulary: bills use
+ *  the Promised colour, savings the Free colour. */
+const toneClasses: Record<Tone, string> = {
+  danger: "bg-(--danger)/20 text-(--danger-fg)",
+  warning: "bg-(--warning)/20 text-(--warning-fg)",
+  bills: "bg-(--series-fixed)/20 text-(--series-fixed)",
+  success: "bg-(--series-free)/20 text-(--series-free)",
 };
 
 export function ActionInboxCard({
@@ -177,11 +155,11 @@ export function ActionInboxCard({
       tone: "danger",
       icon: AlertTriangle,
       title: `${statusCounts.overdue} overdue ${statusCounts.overdue === 1 ? "bill" : "bills"}`,
-      detail: `${formatCurrency(remainingFixedPaise, currency, locale)} due this month`,
+      detail: `${formatCurrency(remainingFixedPaise, currency, locale)} this month`,
       action: (
         <Link
           href="/fixed"
-          className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-input)] px-1 text-sm font-medium text-(--accent-text) underline-offset-2 hover:underline sm:min-h-8"
+          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-(--control-border) px-3 text-sm font-medium text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
@@ -193,10 +171,10 @@ export function ActionInboxCard({
     const total = autoDebitNeedsConfirm.reduce((s, f) => s + f.amountPaise, 0);
     items.push({
       key: "autodebit",
-      tone: "accent",
+      tone: "bills",
       icon: Zap,
-      title: `${autoDebitNeedsConfirm.length} auto-debit${autoDebitNeedsConfirm.length === 1 ? "" : "s"} to confirm`,
-      detail: `${formatCurrency(total, currency, locale)} should have hit your account`,
+      title: `${autoDebitNeedsConfirm.length} auto-debit${autoDebitNeedsConfirm.length === 1 ? "" : "s"}`,
+      detail: `${formatCurrency(total, currency, locale)} to confirm`,
       action: (
         <Button
           type="button"
@@ -243,7 +221,7 @@ export function ActionInboxCard({
       key: "sweep",
       tone: "success",
       icon: CalendarCheck,
-      title: `${pendingSweep.monthLabel} surplus ready`,
+      title: `${pendingSweep.monthLabel} surplus`,
       detail: `+${formatCurrency(pendingSweep.surplusPaise, currency, locale)} can move to Savings`,
       action: (
         <Button
@@ -261,55 +239,40 @@ export function ActionInboxCard({
   if (items.length === 0) return null;
 
   return (
-    <Card className="flex flex-col gap-3">
+    <section aria-label="Needs you" className="flex flex-col gap-2">
       <Confetti trigger={celebrate} />
-      <CardHeader>
-        <div>
-          <CardTitle>Inbox</CardTitle>
-          <CardDescription>
-            {items.length} {items.length === 1 ? "thing needs" : "things need"}{" "}
-            your attention
-          </CardDescription>
-        </div>
-      </CardHeader>
-
-      <ul className="flex flex-col gap-2">
-        {items.map((it) => {
-          const Icon = it.icon;
-          const tone = toneClasses[it.tone];
-          return (
-            <li
-              key={it.key}
-              className={cn(
-                "flex flex-col gap-2 rounded-[var(--radius-input)] border p-3 sm:flex-row sm:items-center sm:gap-3",
-                tone.rule,
-                tone.swatch,
-              )}
-            >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+      <h2 className="px-1 text-caption font-medium uppercase tracking-[0.08em] text-(--muted)">
+        Needs you &middot; {items.length}
+      </h2>
+      <Card padding="none" className="overflow-hidden">
+        <ul className="divide-y divide-(--border)">
+          {items.map((it) => {
+            const Icon = it.icon;
+            return (
+              <li key={it.key} className="flex items-center gap-3 px-4 py-3">
                 <span
                   aria-hidden
                   className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                    tone.iconBg,
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
+                    toneClasses[it.tone],
                   )}
                 >
-                  <Icon className="h-4 w-4 text-(--text)" />
+                  <Icon className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-(--text)">
                     {it.title}
                   </p>
-                  <p className="truncate text-xs text-(--muted)">{it.detail}</p>
+                  <p className="pb-num truncate text-xs text-(--muted)">
+                    {it.detail}
+                  </p>
                 </div>
-              </div>
-              <div className="flex shrink-0 justify-end pl-11 sm:pl-0">
-                {it.action}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                <div className="shrink-0">{it.action}</div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
 
       {pendingSweep ? (
         <SplitSweepDialog
@@ -325,6 +288,6 @@ export function ActionInboxCard({
           onConfirm={(allocations) => sweepMutation.mutate(allocations)}
         />
       ) : null}
-    </Card>
+    </section>
   );
 }

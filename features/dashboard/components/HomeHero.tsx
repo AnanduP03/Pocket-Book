@@ -13,6 +13,7 @@ type Props = {
   climate: SpendingClimate;
   fixedPaise: number;
   variablePaise: number;
+  todaySpendPaise: number;
 };
 
 const CLIMATE_TONE: Record<SpendingClimate, string> = {
@@ -28,6 +29,63 @@ const CLIMATE_TONE: Record<SpendingClimate, string> = {
  * second thing to read. Replaces the old Free cash / Remaining / Burn rate /
  * Income allocation cards, which showed the same money from four angles.
  */
+/** Today's spend against the safe daily amount: the one comparison the
+ *  hero's "safe per day" figure exists for. */
+function TodayMeter({
+  todayPaise,
+  safePaise,
+  daysLeft,
+  money,
+}: {
+  todayPaise: number;
+  safePaise: number | null;
+  daysLeft: number;
+  money: (p: number) => string;
+}) {
+  const pct =
+    safePaise && safePaise > 0
+      ? Math.min(100, Math.round((todayPaise / safePaise) * 100))
+      : todayPaise > 0
+        ? 100
+        : 0;
+  const over = safePaise === null ? todayPaise > 0 : todayPaise > safePaise;
+  return (
+    <div className="rounded-[var(--radius-input)] bg-(--bg) p-3">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-(--text)">Today</span>
+        <span className="pb-amount pb-num text-(--text)">
+          <b className="font-medium">{money(todayPaise)}</b>
+          {safePaise !== null ? (
+            <span className="text-(--muted)"> of {money(safePaise)} safe</span>
+          ) : null}
+        </span>
+      </div>
+      <div
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-(--surface-2)"
+        role="img"
+        aria-label={
+          safePaise !== null
+            ? `Spent ${money(todayPaise)} today of ${money(safePaise)} safe to spend`
+            : `Spent ${money(todayPaise)} today`
+        }
+      >
+        <div
+          className={cn(
+            "h-full rounded-full",
+            over ? "bg-(--warning)" : "bg-(--series-free)",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="mt-2 text-caption text-(--muted)">
+        {safePaise !== null
+          ? `Safe daily amount for the next ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`
+          : "Free cash is used up for this month. Bills are still covered."}
+      </p>
+    </div>
+  );
+}
+
 export function HomeHero({
   currency,
   locale,
@@ -35,6 +93,7 @@ export function HomeHero({
   climate,
   fixedPaise,
   variablePaise,
+  todaySpendPaise,
 }: Props) {
   const money = (p: number) => formatCurrency(p, currency, locale);
 
@@ -77,7 +136,7 @@ export function HomeHero({
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-(--muted)">
-          {over ? "Over this month by" : "Free cash this month"}
+          {over ? "Over this month by" : "Free cash"}
         </h2>
         <span
           className={cn(
@@ -98,20 +157,12 @@ export function HomeHero({
         {money(Math.abs(free))}
       </p>
 
-      <p className="text-base leading-snug text-(--text)">
-        {hero.safePerDayPaise !== null ? (
-          <>
-            Safe to spend about{" "}
-            <b className="pb-amount pb-num">
-              {money(hero.safePerDayPaise)}
-            </b>{" "}
-            a day for the next {hero.daysLeft}{" "}
-            {hero.daysLeft === 1 ? "day" : "days"}.
-          </>
-        ) : (
-          <>You&rsquo;ve used this month&rsquo;s free cash. Bills are still covered by your income.</>
-        )}
-      </p>
+      <TodayMeter
+        todayPaise={todaySpendPaise}
+        safePaise={hero.safePerDayPaise}
+        daysLeft={hero.daysLeft}
+        money={money}
+      />
 
       <div
         className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"

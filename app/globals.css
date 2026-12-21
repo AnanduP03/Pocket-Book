@@ -3,36 +3,36 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #faf7f5;
+  --bg: #f5f8f4;
   --surface: #ffffff;
-  --surface-2: #f5f0ec;
-  --border: #eae2da;
-  --text: #3a3530;
-  --muted: #6b6057;
-  --accent: #b8a4d4;
-  --accent-fg: #3a3530;
-  --success: #9dcab0;
-  --warning: #f2c879;
-  --danger: #e8a6a6;
+  --surface-2: #e9efe6;
+  --border: #d9e2d6;
+  --text: #1b2a21;
+  --muted: #56665b;
+  --accent: #7fd1a8;
+  --accent-fg: #0f1512;
+  --success: #8fd1ac;
+  --warning: #f0b95a;
+  --danger: #eba09c;
   /* Focus ring: darker than --accent so it reaches >=3:1 against bg,
      surface and surface-2 (WCAG 1.4.11). */
-  --ring: #7d64a8;
+  --ring: #2a8a5c;
   /* Accent as TEXT (links, back links, checkmarks): >=4.5:1 on every
      light surface. --accent itself is a pastel fill and fails as text. */
-  --accent-text: #6a4f9c;
+  --accent-text: #1d7048;
   /* Outline for unselected controls (switch track, radios): >=3:1. */
-  --control-border: #8f8175;
+  --control-border: #76867b;
   /* Chart / money-split series. Fixed (promised) vs Variable (spent) vs
      Free — never swap these, never use --warning for normal spending.
      Each is >=3:1 against surface, bg and surface-2 (non-text contrast). */
-  --series-fixed: #7558ad;
-  --series-variable: #c0643a;
-  --series-free: #2f8a5e;
+  --series-fixed: #9a7512;
+  --series-variable: #c4532f;
+  --series-free: #1d8057;
   /* Text-safe status colours (>=4.5:1 on surfaces). The base tokens are
      pastel fills and fail contrast when used as text in light mode. */
-  --success-fg: #2d7550;
-  --warning-fg: #855400;
-  --danger-fg: #b03a3a;
+  --success-fg: #1d6a44;
+  --warning-fg: #7a5200;
+  --danger-fg: #a8362f;
 
   --radius-card: 16px;
   --radius-input: 8px;
@@ -56,23 +56,23 @@
 }
 
 .dark {
-  --bg: #16121c;
-  --surface: #1f1a28;
-  --surface-2: #252030;
-  --border: #332b3d;
-  --text: #ece5f0;
-  --muted: #9890a0;
-  --accent: #b9a5d6;
-  --accent-fg: #16121c;
-  --success: #8ec0a3;
-  --warning: #e7bc6e;
-  --danger: #d99898;
-  --ring: #c8b4e6;
-  --accent-text: #c8b4e6;
-  --control-border: #7a7085;
-  --series-fixed: #b9a5d6;
-  --series-variable: #e8a07f;
-  --series-free: #7fc49e;
+  --bg: #0f1512;
+  --surface: #161f1a;
+  --surface-2: #1c2721;
+  --border: #263229;
+  --text: #e9efe9;
+  --muted: #93a198;
+  --accent: #7fd1a8;
+  --accent-fg: #0f1512;
+  --success: #7fd1a8;
+  --warning: #f0a64a;
+  --danger: #e8837f;
+  --ring: #7fd1a8;
+  --accent-text: #7fd1a8;
+  --control-border: #6f8077;
+  --series-fixed: #d9b86c;
+  --series-variable: #ee8f72;
+  --series-free: #7fd1a8;
   --success-fg: var(--success);
   --warning-fg: var(--warning);
   --danger-fg: var(--danger);

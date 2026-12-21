@@ -20,7 +20,7 @@
  * Bump VERSION to invalidate all caches on deploy-time SW changes.
  */
 // v2: pages cached by v1 predate the session check, so drop them.
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `pb-static-${VERSION}`;
 const PAGE_CACHE = `pb-pages-${VERSION}`;
 const OFFLINE_URL = "/offline.html";

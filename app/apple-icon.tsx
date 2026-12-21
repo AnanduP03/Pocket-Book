@@ -13,7 +13,7 @@ export default function AppleIcon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #c8b6e2 0%, #b8a4d4 60%, #9c83be 100%)",
+          background: "linear-gradient(135deg, #a6e3c4 0%, #7fd1a8 60%, #5fb98c 100%)",
         }}
       >
         <div
@@ -24,7 +24,7 @@ export default function AppleIcon() {
             fontSize: 112,
             fontWeight: 700,
             fontFamily: "ui-serif, Georgia, serif",
-            color: "#1f1a28",
+            color: "#0f1512",
             letterSpacing: -4,
             lineHeight: 1,
             paddingBottom: 8,
