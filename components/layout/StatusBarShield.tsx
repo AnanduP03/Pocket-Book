@@ -4,7 +4,7 @@ import { CSSProperties } from "react";
  * iOS PWA / Safari with `viewport-fit: cover` + `statusBarStyle:
  * black-translucent` lets content scroll under the status bar, which makes
  * the time / Dynamic Island / wifi indicators sit on top of arbitrary page
- * content. This is a fixed, translucent frosted-glass backdrop covering
+ * content. This is a fixed, opaque fading backdrop covering
  * exactly the safe-area-top region so the OS chrome always reads against
  * a clean surface — same trick UIKit uses for navigation bars.
  *
@@ -16,9 +16,11 @@ import { CSSProperties } from "react";
  */
 const SHIELD_STYLE: CSSProperties = {
   height: "var(--safe-top)",
-  background: "color-mix(in oklab, var(--bg) 30%, transparent)",
-  WebkitBackdropFilter: "blur(14px) saturate(180%)",
-  backdropFilter: "blur(14px) saturate(180%)",
+  // Opaque fade, no backdrop blur: scrolled content disappears cleanly
+  // under the clock instead of smearing, and nothing near the strip's
+  // edge can pick up a blur halo.
+  background:
+    "linear-gradient(to bottom, var(--bg) 0%, var(--bg) 70%, color-mix(in oklab, var(--bg) 0%, transparent) 100%)",
 };
 
 export function StatusBarShield() {
