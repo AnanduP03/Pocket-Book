@@ -70,7 +70,7 @@ export default function QuickLogSheetContent({
   return (
     <SheetContent
       side="bottom"
-      className="gap-3 overflow-hidden rounded-t-[var(--radius-card)]"
+      className="max-h-[92dvh] gap-3 overflow-hidden rounded-t-[var(--radius-card)]"
       aria-describedby="quick-log-desc"
     >
       <SheetHeader>

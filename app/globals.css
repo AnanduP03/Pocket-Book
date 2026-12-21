@@ -224,10 +224,22 @@ body::before {
    `.font-amount` is an alias. */
 .pb-num,
 .font-amount {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   font-family: var(--font-mono);
-  font-feature-settings: "tnum" 1, "ss01" 1;
+  font-feature-settings: "lnum" 1, "tnum" 1;
   letter-spacing: -0.01em;
+}
+
+/* Display (serif) figures default to old-style numerals, which dip below the
+   baseline and look ragged in amounts. Force lining figures. */
+.font-display {
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "lnum" 1;
+}
+.font-display.pb-num,
+.font-display.font-amount {
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
 }
 
 .font-display {

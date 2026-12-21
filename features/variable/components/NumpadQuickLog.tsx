@@ -388,7 +388,7 @@ export function NumpadQuickLog({
                   type="button"
                   onClick={() => pressKey("back")}
                   aria-label="Delete last digit"
-                  className="flex h-12 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+                  className="flex h-11 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
                 >
                   <Delete className="h-5 w-5" aria-hidden />
                 </button>
@@ -400,7 +400,7 @@ export function NumpadQuickLog({
                 type="button"
                 onClick={() => pressKey(k)}
                 className={cn(
-                  "h-12 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
+                  "h-11 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
                   k === "00" ? "text-xl" : "text-2xl",
                 )}
               >
