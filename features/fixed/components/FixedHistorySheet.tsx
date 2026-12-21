@@ -78,7 +78,7 @@ export function FixedHistorySheet({
                 className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-3"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium tabular-nums text-(--text)">
+                  <p className="text-sm font-medium pb-num text-(--text)">
                     {formatCurrency(p.amountPaise, currency, locale)}
                   </p>
                   <p className="text-xs text-(--muted)">

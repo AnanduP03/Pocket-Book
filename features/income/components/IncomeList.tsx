@@ -46,7 +46,7 @@ export function IncomeList({
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <p className="tabular-nums text-base font-semibold text-(--text)">
+                <p className="pb-num text-base font-semibold text-(--text)">
                   {formatCurrency(e.amountPaise, currency, locale)}
                 </p>
                 {isLatest ? (

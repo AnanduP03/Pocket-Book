@@ -141,7 +141,7 @@ export function VariableList({
                       <p className="truncate text-sm font-medium text-(--text)">
                         {c?.name ?? "Unknown"}
                       </p>
-                      <p className="shrink-0 tabular-nums text-sm font-semibold text-(--text)">
+                      <p className="shrink-0 pb-num text-sm font-semibold text-(--text)">
                         {formatCurrency(e.amountPaise, e.currency)}
                       </p>
                     </div>

@@ -25,7 +25,7 @@ export function GoalSummaryHeader({
         <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
           Reserve
         </p>
-        <p className="font-display text-xl tabular-nums tracking-tight text-(--text) sm:text-2xl">
+        <p className="font-display text-xl pb-num tracking-tight text-(--text) sm:text-2xl">
           {formatCurrency(reservePaise, currency, locale)}
         </p>
       </div>
@@ -33,7 +33,7 @@ export function GoalSummaryHeader({
         <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
           Total target
         </p>
-        <p className="tabular-nums text-base font-semibold text-(--text) sm:text-lg">
+        <p className="pb-num text-base font-semibold text-(--text) sm:text-lg">
           {formatCurrency(totalTargetPaise, currency, locale)}
         </p>
       </div>
@@ -41,7 +41,7 @@ export function GoalSummaryHeader({
         <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
           Active
         </p>
-        <p className="tabular-nums text-base font-semibold text-(--text) sm:text-lg">
+        <p className="pb-num text-base font-semibold text-(--text) sm:text-lg">
           {goalCount} {goalCount === 1 ? "goal" : "goals"}
         </p>
       </div>

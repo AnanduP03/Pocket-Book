@@ -106,7 +106,7 @@ export function FilterBar({ filters, onChange, categories }: Props) {
           <SlidersHorizontal aria-hidden className="h-3.5 w-3.5" />
           <span>Filters</span>
           {activeCount > 0 ? (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-(--accent)/30 px-1 text-caption font-semibold tabular-nums text-(--text)">
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-(--accent)/30 px-1 text-caption font-semibold pb-num text-(--text)">
               {activeCount}
             </span>
           ) : null}

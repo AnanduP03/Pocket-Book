@@ -127,8 +127,8 @@ export function SavingsListView({
           <p
             className={
               balance >= 0
-                ? "font-display text-4xl tabular-nums tracking-tight text-(--text) lg:text-5xl"
-                : "font-display text-4xl tabular-nums tracking-tight text-(--danger-fg) lg:text-5xl"
+                ? "font-display text-4xl pb-num tracking-tight text-(--text) lg:text-5xl"
+                : "font-display text-4xl pb-num tracking-tight text-(--danger-fg) lg:text-5xl"
             }
           >
             {formatCurrency(balance, defaultCurrency, defaultLocale)}

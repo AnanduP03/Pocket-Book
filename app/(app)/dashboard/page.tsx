@@ -62,7 +62,7 @@ export default async function DashboardPage() {
 
       <div className="flex items-baseline justify-between px-1">
         <span className="text-base text-(--muted)">Spent today</span>
-        <span className="pb-amount text-lg font-semibold tabular-nums text-(--text)">
+        <span className="pb-amount text-lg font-semibold pb-num text-(--text)">
           {data.todaySpendPaise > 0
             ? formatCurrency(data.todaySpendPaise, data.currency, data.locale)
             : "Nothing yet"}

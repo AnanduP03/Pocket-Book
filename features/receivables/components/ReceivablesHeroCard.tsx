@@ -27,7 +27,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
         <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
           Outstanding
         </p>
-        <p className="font-display text-4xl tabular-nums tracking-tight text-(--text) lg:text-5xl">
+        <p className="font-display text-4xl pb-num tracking-tight text-(--text) lg:text-5xl">
           {formatCurrency(summary.outstandingPaise, currency, locale)}
         </p>
         <p className="text-xs text-(--muted)">
@@ -41,7 +41,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
           <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
             Recovered
           </p>
-          <p className="tabular-nums text-(--text)">
+          <p className="pb-num text-(--text)">
             {formatCurrency(summary.recoveredPaise, currency, locale)}
           </p>
         </div>
@@ -52,8 +52,8 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
           <p
             className={
               summary.overdueCount > 0
-                ? "tabular-nums text-(--text)"
-                : "tabular-nums text-(--muted)"
+                ? "pb-num text-(--text)"
+                : "pb-num text-(--muted)"
             }
           >
             {summary.overdueCount}

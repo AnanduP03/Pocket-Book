@@ -89,7 +89,7 @@ export function ReceivableCard({
           ) : null}
         </div>
         <div className="text-right">
-          <p className="text-lg font-semibold tabular-nums text-(--text)">
+          <p className="text-lg font-semibold pb-num text-(--text)">
             {formatCurrency(outstanding, currency, locale)}
           </p>
           <p className="text-caption text-(--muted)">

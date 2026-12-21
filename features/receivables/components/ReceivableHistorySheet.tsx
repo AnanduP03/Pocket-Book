@@ -310,7 +310,7 @@ export function ReceivableHistorySheet({
                       className="flex items-center justify-between gap-2 rounded-[var(--radius-input)] border border-(--border) px-3 py-2"
                     >
                       <div className="flex flex-col">
-                        <span className="tabular-nums text-(--text)">
+                        <span className="pb-num text-(--text)">
                           {formatCurrency(r.amountPaise, currency, locale)}
                         </span>
                         <span className="text-caption text-(--muted)">

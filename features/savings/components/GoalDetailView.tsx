@@ -140,7 +140,7 @@ export function GoalDetailView({
             <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               Saved so far
             </p>
-            <p className="font-display text-4xl tabular-nums tracking-tight text-(--text)">
+            <p className="font-display text-4xl pb-num tracking-tight text-(--text)">
               {formatCurrency(currentPaise, currency, locale)}
             </p>
           </div>
@@ -148,7 +148,7 @@ export function GoalDetailView({
             <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               of {formatCurrency(targetPaise, currency, locale)}
             </p>
-            <p className="tabular-nums text-base font-medium text-(--text)">
+            <p className="pb-num text-base font-medium text-(--text)">
               {Math.round(progressPct)}%
             </p>
           </div>
@@ -175,7 +175,7 @@ export function GoalDetailView({
           </p>
           <p
             className={cn(
-              "tabular-nums font-medium",
+              "pb-num font-medium",
               paceTone === "success"
                 ? "text-(--success-fg)"
                 : paceTone === "warning"
@@ -208,7 +208,7 @@ export function GoalDetailView({
               {requiredAvg !== null && remainingPaise > 0 ? (
                 <>
                   {" · need "}
-                  <span className="tabular-nums">
+                  <span className="pb-num">
                     {formatCurrency(requiredAvg, currency, locale)}
                   </span>
                   /mo
@@ -255,7 +255,7 @@ export function GoalDetailView({
                 </div>
                 <p
                   className={cn(
-                    "shrink-0 tabular-nums text-sm font-medium",
+                    "shrink-0 pb-num text-sm font-medium",
                     e.amountPaise >= 0 ? "text-(--success-fg)" : "text-(--warning-fg)",
                   )}
                 >

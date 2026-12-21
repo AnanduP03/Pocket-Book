@@ -72,7 +72,7 @@ export function IntervalPicker({
               onIntervalValueChange(1);
             }
           }}
-          className="w-20 tabular-nums"
+          className="w-20 pb-num"
         />
         <span className="text-sm text-(--muted)">{noun}</span>
       </div>

@@ -246,7 +246,7 @@ export function SplitSweepDialog({
         <div className="flex flex-col gap-4">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-sm text-(--muted)">Surplus</span>
-            <span className="font-display text-3xl tabular-nums tracking-tight text-(--text)">
+            <span className="font-display text-3xl pb-num tracking-tight text-(--text)">
               {formatCurrency(surplusPaise, currency, locale)}
             </span>
           </div>
@@ -336,7 +336,7 @@ export function SplitSweepDialog({
                           <span className="text-xs text-(--muted)">%</span>
                         </div>
                       )}
-                      <p className="basis-full text-right text-xs tabular-nums text-(--muted) sm:basis-auto sm:w-24">
+                      <p className="basis-full text-right text-xs pb-num text-(--muted) sm:basis-auto sm:w-24">
                         {showAsSkipped
                           ? "—"
                           : sharesOk
@@ -359,7 +359,7 @@ export function SplitSweepDialog({
                       Total share:{" "}
                       <span
                         className={cn(
-                          "tabular-nums font-medium",
+                          "pb-num font-medium",
                           sharesOk
                             ? "text-(--success-fg)"
                             : "text-(--warning-fg)",

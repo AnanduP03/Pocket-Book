@@ -95,8 +95,8 @@ export function SavingsList({
             <p
               className={
                 credit
-                  ? "shrink-0 tabular-nums text-sm font-semibold text-(--success-fg)"
-                  : "shrink-0 tabular-nums text-sm font-semibold text-(--warning-fg)"
+                  ? "shrink-0 pb-num text-sm font-semibold text-(--success-fg)"
+                  : "shrink-0 pb-num text-sm font-semibold text-(--warning-fg)"
               }
             >
               {credit ? "+" : "−"}

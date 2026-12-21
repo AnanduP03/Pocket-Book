@@ -98,7 +98,7 @@ export default async function MoneyPage() {
                 </span>
                 <span className="block truncate text-sm text-(--muted)">{sub}</span>
               </span>
-              <span className="pb-amount text-lg font-semibold tabular-nums text-(--text)">
+              <span className="pb-amount text-lg font-semibold pb-num text-(--text)">
                 {value}
               </span>
               <ChevronRight className="h-4 w-4 text-(--muted)" aria-hidden />

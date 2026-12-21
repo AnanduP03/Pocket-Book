@@ -77,7 +77,7 @@ export function VariableRangeSummary({
           <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
             {eyebrow}
           </dt>
-          <dd className="font-display text-3xl tabular-nums tracking-tight text-(--text) sm:text-4xl">
+          <dd className="font-display text-3xl pb-num tracking-tight text-(--text) sm:text-4xl">
             {formatCurrency(totalPaise, currency, locale)}
           </dd>
         </div>
@@ -87,7 +87,7 @@ export function VariableRangeSummary({
             <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
               Activity
             </dt>
-            <dd className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums text-(--text)">
+            <dd className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-num text-(--text)">
               <span>
                 {count} {count === 1 ? "expense" : "expenses"}
               </span>
@@ -143,7 +143,7 @@ function DeltaPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-medium tabular-nums text-(--text)",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-medium pb-num text-(--text)",
         tone,
       )}
       title={tooltip ? `vs ${tooltip}` : undefined}

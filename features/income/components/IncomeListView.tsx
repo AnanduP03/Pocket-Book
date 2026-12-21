@@ -91,8 +91,8 @@ export function IncomeListView({
           <p
             className={
               active
-                ? "font-display text-4xl tabular-nums tracking-tight text-(--text) lg:text-5xl"
-                : "font-display text-4xl tabular-nums tracking-tight text-(--muted) lg:text-5xl"
+                ? "font-display text-4xl pb-num tracking-tight text-(--text) lg:text-5xl"
+                : "font-display text-4xl pb-num tracking-tight text-(--muted) lg:text-5xl"
             }
           >
             {active

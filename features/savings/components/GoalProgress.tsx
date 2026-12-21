@@ -52,14 +52,14 @@ export function GoalProgress({
       </div>
       {barOnly ? null : (
         <div className="flex items-baseline justify-between gap-2 text-xs">
-          <span className="tabular-nums text-(--muted)">
+          <span className="pb-num text-(--muted)">
             {formatCurrency(currentPaise, currency, locale)}
             <span className="text-(--muted)/70">
               {" / "}
               {formatCurrency(targetPaise, currency, locale)}
             </span>
           </span>
-          <span className="tabular-nums font-medium text-(--text)">
+          <span className="pb-num font-medium text-(--text)">
             {Math.round(pct)}%
           </span>
         </div>

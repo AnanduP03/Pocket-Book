@@ -105,7 +105,7 @@ export function GlobalQuickLog({
           {pending > 0 ? (
             <span
               aria-hidden
-              className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold tabular-nums text-(--accent-fg)"
+              className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold pb-num text-(--accent-fg)"
             >
               {pending}
             </span>

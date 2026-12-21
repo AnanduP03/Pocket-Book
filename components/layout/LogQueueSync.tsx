@@ -116,7 +116,7 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
           {rejected.map((r) => (
             <li key={r.payload.clientId} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium tabular-nums text-(--text)">
+                <p className="text-sm font-medium pb-num text-(--text)">
                   {formatCurrency(r.payload.amountPaise, r.payload.currency)}
                   <span className="ml-2 text-xs font-normal text-(--muted)">
                     {formatDate(new Date(r.payload.dateIso))}

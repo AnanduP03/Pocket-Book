@@ -74,7 +74,7 @@ export function MoneyInput({
         value={draft}
         onChange={handleChange}
         onBlur={handleBlur}
-        className={cn("pl-8 tabular-nums", className)}
+        className={cn("pl-8 pb-num", className)}
         {...props}
       />
     </div>

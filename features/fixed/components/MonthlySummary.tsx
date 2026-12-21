@@ -46,7 +46,7 @@ export function MonthlySummary({ vm, currency, locale }: Props) {
             </p>
             <p
               className={cn(
-                "font-display text-4xl tabular-nums tracking-tight",
+                "font-display text-4xl pb-num tracking-tight",
                 thisMonth.allPaid ? "text-(--success-fg)" : "text-(--text)",
               )}
             >
@@ -55,7 +55,7 @@ export function MonthlySummary({ vm, currency, locale }: Props) {
             <p className="text-sm text-(--muted)">{caption}</p>
           </div>
           {thisMonth.upcomingCount > 0 ? (
-            <span className="shrink-0 rounded-full border border-(--border) bg-(--surface-2) px-2.5 py-1 text-caption font-medium tabular-nums text-(--muted)">
+            <span className="shrink-0 rounded-full border border-(--border) bg-(--surface-2) px-2.5 py-1 text-caption font-medium pb-num text-(--muted)">
               {thisMonth.upcomingCount} upcoming
             </span>
           ) : null}
@@ -67,15 +67,15 @@ export function MonthlySummary({ vm, currency, locale }: Props) {
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-xs text-(--muted)">
                   Paid{" "}
-                  <span className="tabular-nums text-(--text)">
+                  <span className="pb-num text-(--text)">
                     {money(thisMonth.paidPaise)}
                   </span>{" "}
                   of{" "}
-                  <span className="tabular-nums">
+                  <span className="pb-num">
                     {money(thisMonth.duePaise)}
                   </span>
                 </p>
-                <p className="tabular-nums text-xs font-medium text-(--muted)">
+                <p className="pb-num text-xs font-medium text-(--muted)">
                   {progressPct}%
                 </p>
               </div>

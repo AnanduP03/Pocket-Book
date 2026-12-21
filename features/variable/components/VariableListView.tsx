@@ -383,7 +383,7 @@ export function VariableListView({
             >
               <X className="h-3.5 w-3.5" aria-hidden /> Cancel
             </Button>
-            <span className="whitespace-nowrap px-1 text-sm tabular-nums text-(--text)">
+            <span className="whitespace-nowrap px-1 text-sm pb-num text-(--text)">
               {selectedIds.size} selected
             </span>
             <div className="ml-auto flex items-center gap-1.5">

@@ -255,7 +255,7 @@ function GoalEditorForm({
         <FormField>
           <div className="flex items-center justify-between">
             <Label htmlFor="goal-share">Sweep share</Label>
-            <span className="tabular-nums text-sm font-semibold text-(--text)">
+            <span className="pb-num text-sm font-semibold text-(--text)">
               {Math.round(target.sharePct)}%
             </span>
           </div>

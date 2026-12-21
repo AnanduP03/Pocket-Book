@@ -99,7 +99,7 @@ export function BillCard({
 
             <p
               className={cn(
-                "shrink-0 tabular-nums font-semibold text-(--text)",
+                "shrink-0 pb-num font-semibold text-(--text)",
                 compact ? "text-sm" : "text-sm sm:text-base",
               )}
             >

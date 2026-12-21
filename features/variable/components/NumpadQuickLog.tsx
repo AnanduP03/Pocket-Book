@@ -204,7 +204,7 @@ export function NumpadQuickLog({
             aria-live="polite"
             aria-atomic="true"
             aria-label={`Amount: ${spokenAmount}`}
-            className="font-display text-5xl tabular-nums tracking-tight"
+            className="font-display text-5xl pb-num tracking-tight"
           >
             {displayAmount}
           </span>
@@ -285,7 +285,7 @@ export function NumpadQuickLog({
                       />
                     ) : null}
                     <span>{p.label}</span>
-                    <span className="tabular-nums text-(--muted)">
+                    <span className="pb-num text-(--muted)">
                       {formatCurrency(
                         p.amountPaise,
                         defaultCurrency,
@@ -400,7 +400,7 @@ export function NumpadQuickLog({
                 type="button"
                 onClick={() => pressKey(k)}
                 className={cn(
-                  "h-12 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) tabular-nums transition-colors active:scale-[0.97] active:bg-(--surface-2)",
+                  "h-12 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
                   k === "00" ? "text-xl" : "text-2xl",
                 )}
               >
