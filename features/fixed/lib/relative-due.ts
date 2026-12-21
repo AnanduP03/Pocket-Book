@@ -10,7 +10,7 @@ export type RelativeDue = {
 
 /**
  * Relative phrasing for a bill's due date, e.g. "Today", "Tomorrow",
- * "In 3 days", "Overdue by 2 days", or an absolute "Due Jul 30" once the
+ * "In 3 days", "2 days late", or an absolute "Due Jul 30" once the
  * date is more than a week out. Pure — the caller passes `now` so this
  * stays testable. Day math reuses the billing engine's UTC `daysBetween`.
  */
@@ -24,7 +24,7 @@ export function relativeDue(
   if (diff < 0) {
     const overdueBy = -diff;
     return {
-      label: `Overdue by ${overdueBy} ${overdueBy === 1 ? "day" : "days"}`,
+      label: `${overdueBy} ${overdueBy === 1 ? "day" : "days"} late`,
       tone: "overdue",
     };
   }

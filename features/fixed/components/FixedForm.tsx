@@ -1,8 +1,10 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, Repeat, SlidersHorizontal, Zap } from "lucide-react";
 import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
@@ -15,11 +17,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
-import { CategorySelect } from "@/features/shared/components/CategorySelect";
+import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
+import { cn } from "@/lib/utils";
 import { IntervalPicker } from "./IntervalPicker";
+import { frequencyLabel } from "../lib/frequency";
 import { fixedInputSchema, type FixedInput } from "../schema";
 import {
   createFixedAction,
@@ -28,7 +33,7 @@ import {
 } from "../actions";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
-import { todayUtc } from "@/lib/format/date";
+import { formatDate, todayUtc } from "@/lib/format/date";
 
 type Props = {
   open: boolean;
@@ -72,6 +77,11 @@ function defaultsFor(
   };
 }
 
+/**
+ * Add / edit a bill. Leads with the amount, then name and category; the
+ * schedule and the rarely-used end date / note sit behind summary rows so
+ * the sheet asks for three things up front instead of nine.
+ */
 export function FixedForm({
   open,
   onOpenChange,
@@ -82,6 +92,8 @@ export function FixedForm({
 }: Props) {
   const editing = Boolean(fixed);
   const queryClient = useQueryClient();
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const form = useForm<FixedInput>({
     resolver: zodResolver(fixedInputSchema),
@@ -89,7 +101,25 @@ export function FixedForm({
     values: defaultsFor(categories, fixed),
   });
 
-  const isAutoDebit = useWatch({ control: form.control, name: "isAutoDebit" });
+  const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note] =
+    useWatch({
+      control: form.control,
+      name: [
+        "isAutoDebit",
+        "intervalUnit",
+        "intervalValue",
+        "startDate",
+        "endDate",
+        "note",
+      ],
+    });
+
+  const errors = form.formState.errors;
+  // A validation error inside a folded section opens it.
+  const showRepeat =
+    repeatOpen ||
+    Boolean(errors.startDate || errors.intervalValue || errors.intervalUnit);
+  const showMore = moreOpen || Boolean(errors.endDate || errors.note);
 
   const mutation = useMutation<ActionResult<PlainFixedExpense>, Error, FixedInput>({
     mutationFn: (values) =>
@@ -108,85 +138,128 @@ export function FixedForm({
         return;
       }
       await invalidateFor(queryClient, "fixed");
-      toast.success(editing ? "Fixed expense updated" : "Fixed expense added");
+      toast.success(editing ? "Bill updated" : "Bill added");
       onOpenChange(false);
       form.reset();
+      setRepeatOpen(false);
+      setMoreOpen(false);
     },
     onError: (err) => form.setError("root", { message: err.message }),
   });
 
   const fixedCategories = categories.filter((c) => c.type === "Fixed");
 
+  const repeatSummary = `${frequencyLabel(intervalUnit, intervalValue)}, from ${
+    startDate ? formatDate(new Date(startDate), defaultLocale) : "today"
+  }`;
+  const moreSummary =
+    [
+      endDate ? `Ends ${formatDate(new Date(endDate), defaultLocale)}` : null,
+      note ? "Note" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Optional";
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>{editing ? "Edit fixed expense" : "New fixed expense"}</SheetTitle>
+          <SheetTitle>
+            <span className="font-display text-2xl tracking-tight">
+              {editing ? "Edit bill" : "New bill"}
+            </span>
+          </SheetTitle>
         </SheetHeader>
 
         <form
           onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-          className="flex flex-1 flex-col gap-5"
+          className="flex flex-1 flex-col gap-4"
           noValidate
         >
           <FormField>
-            <Label htmlFor="fixed-name">Name</Label>
-            <Input
-              id="fixed-name"
-              autoFocus
-              placeholder="Rent, Spotify, EMI…"
-              {...form.register("name")}
-              aria-invalid={Boolean(form.formState.errors.name)}
+            <Label htmlFor="fixed-amount" className="sr-only">
+              Amount
+            </Label>
+            <Controller
+              name="amountPaise"
+              control={form.control}
+              render={({ field }) => (
+                <MoneyInput
+                  id="fixed-amount"
+                  variant="hero"
+                  valueMinor={field.value}
+                  onChangeMinor={field.onChange}
+                  currency={defaultCurrency}
+                  locale={defaultLocale}
+                  aria-invalid={Boolean(errors.amountPaise)}
+                />
+              )}
             />
-            <FormError message={form.formState.errors.name?.message} />
+            <FormError message={errors.amountPaise?.message} />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-            <FormField>
-              <Label htmlFor="fixed-amount">Amount</Label>
-              <Controller
-                name="amountPaise"
-                control={form.control}
-                render={({ field }) => (
-                  <MoneyInput
-                    id="fixed-amount"
-                    valueMinor={field.value}
-                    onChangeMinor={field.onChange}
-                    currency={defaultCurrency}
-                    locale={defaultLocale}
-                    aria-invalid={Boolean(form.formState.errors.amountPaise)}
-                  />
-                )}
-              />
-              <FormError message={form.formState.errors.amountPaise?.message} />
-            </FormField>
+          <FormField>
+            <Label htmlFor="fixed-name" className="sr-only">
+              Name
+            </Label>
+            <Input
+              id="fixed-name"
+              autoFocus={!editing}
+              placeholder="Name: Rent, Netflix, EMI…"
+              {...form.register("name")}
+              aria-invalid={Boolean(errors.name)}
+            />
+            <FormError message={errors.name?.message} />
+          </FormField>
 
-            <FormField>
-              <Label htmlFor="fixed-category">Category</Label>
-              <Controller
-                name="categoryId"
-                control={form.control}
-                render={({ field }) => (
-                  <CategorySelect
-                    id="fixed-category"
-                    categories={fixedCategories}
-                    value={field.value}
-                    onChange={field.onChange}
-                    ariaInvalid={Boolean(form.formState.errors.categoryId)}
-                  />
-                )}
-              />
-              <FormError message={form.formState.errors.categoryId?.message} />
-            </FormField>
-          </div>
+          <FormField>
+            <Label id="fixed-category-label" className="sr-only">
+              Category
+            </Label>
+            <Controller
+              name="categoryId"
+              control={form.control}
+              render={({ field }) => (
+                <div
+                  role="radiogroup"
+                  aria-labelledby="fixed-category-label"
+                  className="-mx-6 flex gap-1.5 overflow-x-auto px-6 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {fixedCategories.map((c) => {
+                    const selected = field.value === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => field.onChange(c.id)}
+                        className={cn(
+                          "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                          selected
+                            ? "border-(--text) bg-(--text) text-(--bg)"
+                            : "border-(--border) bg-(--surface) text-(--muted) hover:text-(--text)",
+                        )}
+                      >
+                        <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            />
+            <FormError message={errors.categoryId?.message} />
+          </FormField>
 
-          <div className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface-2)/50 p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--muted)">
-              Schedule
-            </p>
-
-            <FormField>
-              <Label>Repeats</Label>
+          <div className="overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface) divide-y divide-(--border)">
+            <SettingsRow
+              icon={<Repeat className="h-4 w-4" aria-hidden />}
+              label="Repeats"
+              value={repeatSummary}
+              open={showRepeat}
+              onToggle={() => setRepeatOpen((o) => !o)}
+            >
               <Controller
                 name="intervalValue"
                 control={form.control}
@@ -205,11 +278,8 @@ export function FixedForm({
                   />
                 )}
               />
-            </FormField>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 [&>*]:min-w-0">
-              <FormField>
-                <Label htmlFor="fixed-start">Start date</Label>
+              <FormField className="mt-3">
+                <Label htmlFor="fixed-start">First due on</Label>
                 <Controller
                   name="startDate"
                   control={form.control}
@@ -218,15 +288,40 @@ export function FixedForm({
                       id="fixed-start"
                       value={field.value ?? null}
                       onChange={(d) => field.onChange(d ?? new Date())}
-                      ariaInvalid={Boolean(form.formState.errors.startDate)}
+                      ariaInvalid={Boolean(errors.startDate)}
                     />
                   )}
                 />
-                <FormError message={form.formState.errors.startDate?.message} />
+                <FormError message={errors.startDate?.message} />
               </FormField>
+            </SettingsRow>
 
+            <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+              <Zap className="h-4 w-4 shrink-0 text-(--muted)" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-(--text)">Auto-debit</p>
+                <p className="text-xs text-(--muted)">
+                  You&rsquo;ll confirm it each cycle
+                </p>
+              </div>
+              <Switch
+                checked={isAutoDebit}
+                onCheckedChange={(v) =>
+                  form.setValue("isAutoDebit", v, { shouldDirty: true })
+                }
+                ariaLabel="Auto-debit"
+              />
+            </div>
+
+            <SettingsRow
+              icon={<SlidersHorizontal className="h-4 w-4" aria-hidden />}
+              label="End date and note"
+              value={moreSummary}
+              open={showMore}
+              onToggle={() => setMoreOpen((o) => !o)}
+            >
               <FormField>
-                <Label htmlFor="fixed-end">End date (optional)</Label>
+                <Label htmlFor="fixed-end">Ends on</Label>
                 <Controller
                   name="endDate"
                   control={form.control}
@@ -235,56 +330,32 @@ export function FixedForm({
                       id="fixed-end"
                       value={field.value}
                       onChange={(d) => field.onChange(d)}
-                      ariaInvalid={Boolean(form.formState.errors.endDate)}
+                      ariaInvalid={Boolean(errors.endDate)}
                     />
                   )}
                 />
-                <FormError message={form.formState.errors.endDate?.message} />
+                <FormError message={errors.endDate?.message} />
               </FormField>
-            </div>
+              <FormField className="mt-3">
+                <Label htmlFor="fixed-note">Note</Label>
+                <Input
+                  id="fixed-note"
+                  placeholder="Account, due-date quirks…"
+                  {...form.register("note", {
+                    setValueAs: (v: unknown) => {
+                      if (typeof v !== "string") return null;
+                      const trimmed = v.trim();
+                      return trimmed === "" ? null : trimmed;
+                    },
+                  })}
+                />
+              </FormField>
+            </SettingsRow>
           </div>
 
-          <FormField>
-            <label className="flex cursor-pointer items-start gap-3 rounded-[var(--radius-input)] border border-(--border) bg-(--surface) p-3">
-              <input
-                type="checkbox"
-                checked={isAutoDebit}
-                onChange={(e) =>
-                  form.setValue("isAutoDebit", e.target.checked, {
-                    shouldDirty: true,
-                  })
-                }
-                className="mt-0.5 h-4 w-4"
-              />
-              <span>
-                <span className="block text-sm font-medium text-(--text)">
-                  Auto-debit
-                </span>
-                <span className="block text-xs text-(--muted)">
-                  Dashboard will prompt you to confirm each cycle.
-                </span>
-              </span>
-            </label>
-          </FormField>
+          <FormError message={errors.root?.message} />
 
-          <FormField>
-            <Label htmlFor="fixed-note">Note</Label>
-            <Input
-              id="fixed-note"
-              placeholder="Any extra context"
-              {...form.register("note", {
-                setValueAs: (v: unknown) => {
-                  if (typeof v !== "string") return null;
-                  const trimmed = v.trim();
-                  return trimmed === "" ? null : trimmed;
-                },
-              })}
-            />
-          </FormField>
-
-          <FormError message={form.formState.errors.root?.message} />
-
-          <SheetFooter>
+          <SheetFooter className="mt-auto flex-col-reverse gap-2 pt-2 sm:flex-col-reverse sm:justify-stretch">
             <Button
               type="button"
               variant="ghost"
@@ -293,16 +364,60 @@ export function FixedForm({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              disabled={mutation.isPending}
+            >
               {mutation.isPending
                 ? "Saving…"
                 : editing
                   ? "Save changes"
-                  : "Add fixed expense"}
+                  : "Add bill"}
             </Button>
           </SheetFooter>
         </form>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function SettingsRow({
+  icon,
+  label,
+  value,
+  open,
+  onToggle,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
+      >
+        <span className="shrink-0 text-(--muted)">{icon}</span>
+        <span className="flex-1 text-sm text-(--text)">{label}</span>
+        <span className="truncate text-sm text-(--muted)">{value}</span>
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            "h-4 w-4 shrink-0 text-(--muted) transition-transform duration-200 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+      </button>
+      {open ? <div className="px-4 pb-4">{children}</div> : null}
+    </div>
   );
 }

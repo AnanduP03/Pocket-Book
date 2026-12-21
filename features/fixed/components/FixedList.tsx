@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { formatCurrency } from "@/lib/format/money";
 import { UpcomingBillCard } from "./UpcomingBillCard";
 import { CompactBillCard } from "./CompactBillCard";
 import { BillSection } from "./BillSection";
@@ -13,9 +12,6 @@ import type { PlainCategory } from "@/db/repositories/categories";
 /** One card per section, bills as divided rows (not a card each). */
 const LIST_CLASS =
   "overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface) divide-y divide-(--border)";
-
-const sum = (list: PlainFixedExpense[]) =>
-  list.reduce((s, f) => s + f.amountPaise, 0);
 
 type Props = BillCardActions & {
   groups: StatusGroups;
@@ -82,7 +78,6 @@ export function FixedList({
           id="status-overdue"
           title="Due now"
           count={groups.overdue.length}
-          total={formatCurrency(sum(groups.overdue), currency, locale)}
           tone="danger"
         >
           <ul className={LIST_CLASS}>
@@ -105,7 +100,6 @@ export function FixedList({
           id="status-upcoming"
           title="Upcoming"
           count={groups.upcoming.length}
-          total={formatCurrency(sum(groups.upcoming), currency, locale)}
           tone="muted"
         >
           <ul className={LIST_CLASS}>

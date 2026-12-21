@@ -96,7 +96,7 @@ export function FilterBar({ filters, onChange, categories, counts }: Props) {
           role="radiogroup"
           aria-label="Bill status"
           className={cn(
-            "-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            "-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             mobileSearchOpen && "hidden sm:flex",
           )}
         >
@@ -300,7 +300,7 @@ function StatusChip({
       aria-checked={selected}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+        "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
         selected
           ? "border-(--text) bg-(--text) text-(--bg)"
           : "border-(--border) bg-(--surface) text-(--muted) hover:text-(--text)",

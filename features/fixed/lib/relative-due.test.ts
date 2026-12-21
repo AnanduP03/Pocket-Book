@@ -32,11 +32,11 @@ describe("relativeDue", () => {
 
   it("labels overdue bills, pluralizing days", () => {
     expect(relativeDue(utc(2026, 7, 14), now)).toEqual({
-      label: "Overdue by 1 day",
+      label: "1 day late",
       tone: "overdue",
     });
     expect(relativeDue(utc(2026, 7, 13), now)).toEqual({
-      label: "Overdue by 2 days",
+      label: "2 days late",
       tone: "overdue",
     });
   });
