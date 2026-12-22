@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
-import { Search, SlidersHorizontal, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
-import { cn } from "@/lib/utils";
+import { useMemo, useState, type ReactNode } from "react";
+import { FilterToolbar } from "@/components/filters/filter-toolbar";
+import {
+  ActiveFilterChips,
+  CategoryChecklist,
+  FilterSection,
+  FilterSheet,
+  type ActiveFilter,
+} from "@/components/filters/filter-sheet";
 import { chipClassName } from "@/components/ui/chip";
-import { Collapse } from "@/components/ui/collapse";
+import { cn } from "@/lib/utils";
 import { FREQUENCY_FILTERS, type FrequencyBucket } from "../lib/frequency";
 import type { PlainCategory } from "@/db/repositories/categories";
 
@@ -36,241 +38,132 @@ type Props = {
   /** Overrides chip labels so they match the list's section titles
    *  (e.g. "Paused" when every inactive bill is paused, not ended). */
   labels?: Partial<Record<BillStatusFilter, string>>;
+  /** Bills left after every filter, for the sheet's button. */
+  resultCount?: number;
 };
 
 function toggle<T>(list: T[], value: T): T[] {
-  const set = new Set(list);
-  if (set.has(value)) set.delete(value);
-  else set.add(value);
-  return [...set];
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
 /**
- * Unified filter bar for /fixed: free-text search plus an expandable panel
- * that filters by status, frequency, and category. Mirrors the mobile
- * pattern where the search field replaces the trigger row rather than
- * stacking below it.
+ * Bills filters: status chips in the row (the common switch), search, and a
+ * sheet for the rarer frequency and category filters.
  */
-export function FilterBar({ filters, onChange, categories, counts, labels }: Props) {
-  const [open, setOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const panelId = useId();
+export function FilterBar({ filters, onChange, categories, counts, labels, resultCount }: Props) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const fixedCats = useMemo(() => categories.filter((c) => c.type === "Fixed"), [categories]);
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const status = filters.statuses.length === 1 ? filters.statuses[0] : null;
+  const set = (patch: Partial<FixedFiltersState>) => onChange({ ...filters, ...patch });
 
-  const fixedCats = useMemo(
-    () => categories.filter((c) => c.type === "Fixed"),
-    [categories],
+  const active: ActiveFilter[] = [
+    ...filters.frequencies.map((f) => ({
+      key: `freq:${f}`,
+      label: FREQUENCY_FILTERS.find((x) => x.bucket === f)?.label ?? f,
+      onRemove: () => set({ frequencies: filters.frequencies.filter((x) => x !== f) }),
+    })),
+    ...filters.categoryIds.map((id) => ({
+      key: `cat:${id}`,
+      label: catById.get(id)?.name ?? "Category",
+      onRemove: () => set({ categoryIds: filters.categoryIds.filter((c) => c !== id) }),
+    })),
+  ];
+  const clearSheet = () => set({ categoryIds: [], frequencies: [] });
+
+  const statusChips = (
+    <div
+      role="radiogroup"
+      aria-label="Bill status"
+      className="-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] [scrollbar-width:none] sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <StatusChip selected={filters.statuses.length === 0} onClick={() => set({ statuses: [] })}>
+        All
+      </StatusChip>
+      {STATUS_FILTERS.map((st) => {
+        const n = counts?.[st.value];
+        return (
+          <StatusChip
+            key={st.value}
+            selected={status === st.value}
+            onClick={() => set({ statuses: status === st.value ? [] : [st.value] })}
+          >
+            {labels?.[st.value] ?? st.label}
+            {n ? <span className="pb-num opacity-70">{n}</span> : null}
+          </StatusChip>
+        );
+      })}
+    </div>
   );
 
-  // Status is a single-choice chip row; the panel holds the rarer
-  // frequency and category filters.
-  const activeCount = filters.categoryIds.length + filters.frequencies.length;
-  const panelOrTextActive = activeCount > 0 || filters.text.length > 0;
-  const status = filters.statuses.length === 1 ? filters.statuses[0] : null;
-  const allSelected = filters.statuses.length === 0;
-
-  function clearPanel() {
-    onChange({ ...filters, categoryIds: [], text: "", frequencies: [] });
-  }
+  const resultLabel =
+    resultCount === undefined
+      ? "Done"
+      : resultCount === 0
+        ? "No bills match"
+        : `Show ${resultCount} ${resultCount === 1 ? "bill" : "bills"}`;
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        {mobileSearchOpen ? (
-          // Mobile: search input REPLACES the row (does not open below it).
-          <div className="relative flex-1 sm:hidden">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--muted)"
-            />
-            <Input
-              id="fixed-filter-text-mobile"
-              aria-label="Search fixed expenses"
-              placeholder="Search bills…"
-              value={filters.text}
-              onChange={(e) => onChange({ ...filters, text: e.target.value })}
-              onBlur={() => {
-                if (filters.text.length === 0) setMobileSearchOpen(false);
-              }}
-              autoFocus
-              className="pl-8"
-            />
-          </div>
-        ) : null}
+      <FilterToolbar
+        leading={statusChips}
+        leadingGrows
+        search={{
+          value: filters.text,
+          onChange: (text) => set({ text }),
+          placeholder: "Search bills",
+          label: "Search bills",
+        }}
+        filterCount={active.length}
+        onOpenFilters={() => setSheetOpen(true)}
+      />
+      <ActiveFilterChips items={active} onClearAll={clearSheet} />
 
-        <div
-          role="radiogroup"
-          aria-label="Bill status"
-          className={cn(
-            "-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            mobileSearchOpen && "hidden sm:flex",
-          )}
+      <FilterSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title="Filter bills"
+        resultLabel={resultLabel}
+        canReset={active.length > 0}
+        onReset={clearSheet}
+      >
+        <FilterSection
+          title="How often"
+          action={filters.frequencies.length ? { label: "Clear", onClick: () => set({ frequencies: [] }) } : null}
         >
-          <StatusChip
-            selected={allSelected}
-            onClick={() => onChange({ ...filters, statuses: [] })}
-          >
-            All
-          </StatusChip>
-          {STATUS_FILTERS.map((st) => {
-            const n = counts?.[st.value];
-            return (
-              <StatusChip
-                key={st.value}
-                selected={status === st.value}
-                onClick={() =>
-                  onChange({
-                    ...filters,
-                    statuses: status === st.value ? [] : [st.value],
-                  })
-                }
-              >
-                {labels?.[st.value] ?? st.label}
-                {n ? <span className="pb-num opacity-70">{n}</span> : null}
-              </StatusChip>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          aria-label={
-            activeCount > 0 ? `More filters, ${activeCount} active` : "More filters"
-          }
-          onClick={() => setOpen((o) => !o)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && open) setOpen(false);
-          }}
-          className={cn(
-            "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-            open && "bg-(--surface-2)",
-            mobileSearchOpen && "hidden sm:inline-flex",
-          )}
-        >
-          <SlidersHorizontal aria-hidden className="h-4 w-4" />
-          {activeCount > 0 ? (
-            <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-caption font-semibold leading-none pb-num text-(--on-accent)">
-              {activeCount}
-            </span>
-          ) : null}
-        </button>
-
-        <div className="relative hidden flex-1 sm:block">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--muted)"
-          />
-          <Input
-            id="fixed-filter-text-desktop"
-            aria-label="Search fixed expenses"
-            placeholder="Search bills…"
-            value={filters.text}
-            onChange={(e) => onChange({ ...filters, text: e.target.value })}
-            className="pl-8"
-          />
-        </div>
-
-        {!mobileSearchOpen ? (
-          <button
-            type="button"
-            aria-label="Open search"
-            aria-expanded={false}
-            onClick={() => setMobileSearchOpen(true)}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--border) bg-(--surface) text-(--text) sm:hidden"
-          >
-            <Search aria-hidden className="h-4 w-4" />
-          </button>
-        ) : null}
-
-        {panelOrTextActive ? (
-          <Button type="button" variant="ghost" size="sm" onClick={clearPanel}>
-            <X className="h-3.5 w-3.5" aria-hidden /> Clear
-          </Button>
-        ) : null}
-      </div>
-
-      <Collapse id={panelId} open={open}>
-          <div className="flex flex-col gap-4 rounded-card border border-(--border) bg-(--surface) p-4">
-            <FilterGroup label="Frequency">
-              {FREQUENCY_FILTERS.map((f) => (
-                <ChipToggle
+          <div className="flex flex-wrap gap-1.5">
+            {FREQUENCY_FILTERS.map((f) => {
+              const on = filters.frequencies.includes(f.bucket);
+              return (
+                <button
                   key={f.bucket}
-                  selected={filters.frequencies.includes(f.bucket)}
-                  onClick={() =>
-                    onChange({
-                      ...filters,
-                      frequencies: toggle(filters.frequencies, f.bucket),
-                    })
-                  }
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set({ frequencies: toggle(filters.frequencies, f.bucket) })}
+                  className={chipClassName(on)}
                 >
                   {f.label}
-                </ChipToggle>
-              ))}
-            </FilterGroup>
-
-            <FilterGroup label="Categories">
-              {fixedCats.length > 0 ? (
-                fixedCats.map((c) => (
-                  <ChipToggle
-                    key={c.id}
-                    selected={filters.categoryIds.includes(c.id)}
-                    onClick={() =>
-                      onChange({
-                        ...filters,
-                        categoryIds: toggle(filters.categoryIds, c.id),
-                      })
-                    }
-                  >
-                    <CategoryIcon name={c.icon} color={c.color} size="sm" />
-                    {c.name}
-                  </ChipToggle>
-                ))
-              ) : (
-                <p className="text-xs text-(--muted)">
-                  No Fixed-type categories yet.
-                </p>
-              )}
-            </FilterGroup>
+                </button>
+              );
+            })}
           </div>
-      </Collapse>
+        </FilterSection>
+        <FilterSection
+          title="Categories"
+          action={filters.categoryIds.length ? { label: "Clear", onClick: () => set({ categoryIds: [] }) } : null}
+        >
+          {fixedCats.length > 0 ? (
+            <CategoryChecklist
+              categories={fixedCats}
+              selected={filters.categoryIds}
+              onToggle={(id) => set({ categoryIds: toggle(filters.categoryIds, id) })}
+            />
+          ) : (
+            <p className="text-sm text-(--muted)">No bill categories yet.</p>
+          )}
+        </FilterSection>
+      </FilterSheet>
     </div>
-  );
-}
-
-function FilterGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div>
-      <Label>{label}</Label>
-      <div className="mt-2 flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-function ChipToggle({
-  selected,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={chipClassName(selected)}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -290,7 +183,7 @@ function StatusChip({
       aria-checked={selected}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+        "inline-flex h-10 shrink-0 items-center gap-1 rounded-full border px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
         selected
           ? "border-(--text) bg-(--text) text-(--bg)"
           : "border-(--border) bg-(--surface) text-(--muted) hover:text-(--text)",

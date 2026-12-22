@@ -41,8 +41,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { VariableList } from "./VariableList";
 import { SpendingSummary, type MonthBudget } from "./SpendingSummary";
-import { VariableFilterPill } from "./VariableFilterPill";
-import { DEFAULT_SORT, type VariableFiltersState } from "./VariableFilters";
+import { SpendingFilters } from "./SpendingFilters";
+import { DEFAULT_SORT, type VariableFiltersState } from "../lib/filters";
 import { todayInTimeZone } from "@/lib/format/date";
 import { VARIABLE_SORTS, type VariableSort } from "../lib/sort";
 import {
@@ -410,16 +410,21 @@ export function VariableListView({
         isFetching={isSummaryFetching}
       />
 
-      <VariableFilterPill
+      <SpendingFilters
         filters={filters}
         onChange={updateFilters}
         categories={categories}
+        today={today}
+        defaultRange={{ start: initialFilterStart, end: initialFilterEnd }}
+        currency={defaultCurrency}
+        locale={defaultLocale}
+        resultCount={isFetching && !isFetchingNextPage ? null : total}
         trailing={
           <Link
             href="/variable/import"
             aria-label="Import from screenshots"
             title="Import from screenshots"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-(--border) bg-(--surface) px-3 text-sm font-medium text-(--text) hover:bg-(--surface-2) sm:ml-0"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-(--border) bg-(--surface) text-sm font-medium text-(--text) hover:bg-(--surface-2) sm:w-auto sm:px-3.5"
           >
             <ImageUp className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Import</span>
