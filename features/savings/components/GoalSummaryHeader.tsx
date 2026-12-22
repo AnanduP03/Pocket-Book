@@ -23,7 +23,7 @@ export function GoalSummaryHeader({
     <div className="grid grid-cols-3 gap-3 rounded-card border border-(--border) bg-(--surface) p-4">
       <div className="flex flex-col gap-1">
         <p className="eyebrow text-(--muted)">
-          Reserve
+          Saved
         </p>
         <p className="font-display text-xl pb-num tracking-tight text-(--text) sm:text-2xl">
           {formatCurrency(reservePaise, currency, locale)}

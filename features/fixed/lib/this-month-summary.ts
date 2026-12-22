@@ -7,7 +7,8 @@ export type ThisMonthSummary = {
   /** Everything this month's bills come to: paid + still to pay. Equals
    *  Home's "Promised" (same engine, same inputs). */
   duePaise: number;
-  /** Actual payments for this month's cycles (by cycle, not paid date). */
+  /** Actual payments counted this month: this month's cycles, plus late
+   *  payments for earlier cycles made this month. */
   paidPaise: number;
   /** Unpaid cycles this month plus arrears (overdue from earlier months). */
   remainingPaise: number;

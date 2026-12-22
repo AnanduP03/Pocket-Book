@@ -80,9 +80,12 @@ export default async function DashboardPage() {
         <GettingStarted />
       </Suspense>
 
+      {/* Document order is the reading order on every screen: phones show
+          one column top to bottom; desktops split it into "now" (left) and
+          "trends" (right) without reordering anything. */}
       <div className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-6">
-        <div className="contents xl:flex xl:flex-col xl:gap-5">
-          <div className="order-1 xl:order-none">
+        <div className="flex flex-col gap-5">
+          <div>
             <HomeHero
               currency={data.currency}
               locale={data.locale}
@@ -94,26 +97,7 @@ export default async function DashboardPage() {
               todaySpendPaise={data.todaySpendPaise}
             />
           </div>
-          <div className="order-5 xl:order-none">
-            <CashFlowCard
-              monthlyTotals={data.monthlyTotals}
-              projectedFreeCashPaise={data.projectedFreeCashPaise}
-              currency={data.currency}
-              locale={data.locale}
-            />
-          </div>
-          <div className="order-6 xl:order-none">
-            <RecentSpends
-              spends={data.recentSpends}
-              categories={data.recentSpendCategories}
-              locale={data.locale}
-              today={data.today}
-            />
-          </div>
-        </div>
-
-        <div className="contents xl:flex xl:flex-col xl:gap-5">
-          <div className="order-2 empty:hidden xl:order-none">
+          <div className="empty:hidden">
             <ActionInboxCard
               currency={data.currency}
               locale={data.locale}
@@ -126,23 +110,41 @@ export default async function DashboardPage() {
               savingsBalanceByGoal={data.savingsBalanceByGoal}
             />
           </div>
-          <div className="order-3 empty:hidden xl:order-none">
+          <div className="empty:hidden">
             <UpcomingBills
               bills={data.upcomingBills}
               currency={data.currency}
               locale={data.locale}
             />
           </div>
-          <div className="order-4 empty:hidden xl:order-none">
+          <div className="empty:hidden">
             {/* Streams in; renders nothing until the user sets a budget. */}
             <Suspense fallback={null}>
               <BudgetsGlance />
             </Suspense>
           </div>
-          <div className="order-4 xl:order-none">
+          <div>
             <CategoryGlance currency={data.currency} locale={data.locale} />
           </div>
-          <div className="order-7 xl:order-none">
+        </div>
+        <div className="flex flex-col gap-5">
+          <div>
+            <CashFlowCard
+              monthlyTotals={data.monthlyTotals}
+              projectedFreeCashPaise={data.projectedFreeCashPaise}
+              currency={data.currency}
+              locale={data.locale}
+            />
+          </div>
+          <div>
+            <RecentSpends
+              spends={data.recentSpends}
+              categories={data.recentSpendCategories}
+              locale={data.locale}
+              today={data.today}
+            />
+          </div>
+          <div>
             <SavingsGlance
               currency={data.currency}
               locale={data.locale}

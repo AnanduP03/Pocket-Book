@@ -37,6 +37,8 @@ export function ReportView({
     new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(r);
   const t = report.totals;
   const hasPartial = report.months.some((m) => m.partial);
+  // Nothing logged in the period: say so instead of a table of ₹0 rows.
+  const empty = report.months.every((m) => !m.incomePaise && !m.fixedPaise && !m.variablePaise);
   const th = "py-2 pr-3 text-left font-medium text-(--muted)";
   const td = "pb-num py-2 pr-3 text-right";
 
@@ -70,6 +72,16 @@ export function ReportView({
         </p>
       </header>
 
+      {empty ? (
+        <Card padding="lg" className="flex flex-col gap-2">
+          <p className="text-sm font-medium text-(--text)">Nothing recorded for {periodLabel || "this period"}</p>
+          <p className="text-sm text-(--muted)">
+            Reports sum up your income, bills and spending by month. Pick a different range above, or log
+            something first.
+          </p>
+        </Card>
+      ) : (
+      <>
       <Card padding="lg">
         <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
           {[
@@ -216,6 +228,8 @@ export function ReportView({
           <p className="text-xs text-(--muted)">Monthly budgets only, each month against the budget it had.</p>
         </section>
       ) : null}
+      </>
+      )}
     </div>
   );
 }

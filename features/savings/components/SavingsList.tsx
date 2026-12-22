@@ -24,9 +24,11 @@ type Props = {
   locale: string;
   onDelete: (e: PlainSavingsEntry) => void;
   busyId?: string | null;
+  /** Goal names by id, so split sweeps say where each part went. */
+  goalNames?: Record<string, string>;
 };
 
-const KIND_LABEL: Record<SavingsEntryKind, string> = {
+export const KIND_LABEL: Record<SavingsEntryKind, string> = {
   manual_deposit: "Deposit",
   manual_withdrawal: "Withdrawal",
   month_surplus: "Month-end sweep",
@@ -47,6 +49,7 @@ export function SavingsList({
   locale,
   onDelete,
   busyId,
+  goalNames = {},
 }: Props) {
   if (entries.length === 0) {
     return (
@@ -100,8 +103,13 @@ export function SavingsList({
                 ) : null}
               </div>
               <p className="text-xs text-(--muted)">
-                {formatDate(new Date(e.effectiveDate), locale)}
-                {e.note ? ` · ${e.note}` : ""}
+                {[
+                  formatDate(new Date(e.effectiveDate), locale),
+                  e.goalId && goalNames[e.goalId] ? `${credit ? "to" : "from"} ${goalNames[e.goalId]}` : null,
+                  e.note,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
             </div>
             <p

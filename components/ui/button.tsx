@@ -24,7 +24,8 @@ const buttonVariants = cva(
           "border border-(--control-border) bg-(--surface) text-(--text) hover:bg-(--surface-2)",
       },
       size: {
-        default: "h-10 px-4 py-2 sm:h-9",
+        // 44px on touch screens; 36px where there's a pointer.
+        default: "h-11 px-4 py-2 lg:h-9",
         // 44px touch target on phones; compact 32px from sm+ where
         // pointer precision is higher.
         sm: "h-11 px-3 text-xs sm:h-8",

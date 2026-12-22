@@ -154,8 +154,8 @@ export function ActionInboxCard({
       key: "overdue",
       tone: "danger",
       icon: AlertTriangle,
-      title: `${statusCounts.overdue} overdue ${statusCounts.overdue === 1 ? "bill" : "bills"}`,
-      detail: `${formatCurrency(overdueFixedPaise, currency, locale)} past due`,
+      title: `${statusCounts.overdue} ${statusCounts.overdue === 1 ? "bill" : "bills"} due now`,
+      detail: `${formatCurrency(overdueFixedPaise, currency, locale)} to pay`,
       action: (
         <Button asChild size="sm" variant="outline">
           <Link href="/fixed">

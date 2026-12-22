@@ -95,9 +95,14 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
         return;
       }
       await invalidateFor(queryClient, "income");
-      toast.success(`${args.source.name} received`, {
+      toast.success(
+        args.period === view.current
+          ? `${args.source.name} received`
+          : `${args.source.name} received. It counts toward ${monthLabel(args.period, locale, false)}.`,
+        {
         action: { label: "Change", onClick: () => setOpenSource({ id: args.source.id, period: args.period }) },
-      });
+        },
+      );
     },
     onError: () => toast.error("Couldn't save that. Check your connection and try again."),
   });
@@ -116,7 +121,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
 
   const addButton = (
     <Button onClick={() => setAdding(data.sources.length === 0 ? "regular" : "oneoff")}>
-      <Plus className="h-4 w-4" aria-hidden /> Add income
+      <Plus className="h-4 w-4" aria-hidden /> {data.sources.length === 0 ? "Add income" : "Add extra money"}
     </Button>
   );
 
@@ -265,7 +270,14 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                         }
                         className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
                       >
-                        <span className="min-w-0 flex-1 text-sm font-medium text-(--text)">{monthLabel(g.period, locale)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium text-(--text)">{monthLabel(g.period, locale)}</span>
+                          {g.income.pendingCounted && g.income.pendingPaise > 0 ? (
+                            <span className="block text-xs text-(--warning-text)">
+                              Includes {money(g.income.pendingPaise)} not marked received
+                            </span>
+                          ) : null}
+                        </span>
                         <span className="pb-num text-sm text-(--text)">{money(g.income.totalPaise)}</span>
                         <ChevronDown
                           className={cn("h-4 w-4 text-(--muted) transition-transform", isOpen && "rotate-180")}
@@ -284,7 +296,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                                 >
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm text-(--text)">{l.source.name}</span>
-                                    <span className="block text-xs text-(--muted)">{pastPayLine(l.status, g.period, locale)}</span>
+                                    <span className="block text-xs text-(--muted)">{pastPayLine(l.status, g.period, locale, paydayFor(l.source, g.period))}</span>
                                   </span>
                                   <span className="pb-num text-sm text-(--text)">{money(l.amountPaise)}</span>
                                 </button>

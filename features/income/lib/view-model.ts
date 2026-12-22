@@ -192,15 +192,19 @@ export function payLine(status: SourceStatus, period: Period, locale: string): s
   }
 }
 
-/** A past month's line: flags pay that landed in another month. */
-export function pastPayLine(status: SourceStatus, period: Period, locale: string): string {
+/** A past month's line. "Early" and "late" are measured against the
+ *  source's own payday, not the calendar month: salary paid in advance
+ *  that lands on its usual day is simply "Arrived". */
+export function pastPayLine(status: SourceStatus, period: Period, locale: string, payday?: Date): string {
+  void period;
   if (status.kind === "skipped") return "Didn't come";
   if (status.kind !== "received") return "Not marked received";
   if (!status.date) return "Received";
-  const arrived = periodOf(status.date);
   const when = shortDate(status.date, locale);
-  if (arrived < period) return `Arrived early, ${when}`;
-  if (arrived > period) return `Arrived later, ${when}`;
+  if (!payday) return `Arrived ${when}`;
+  const diff = Math.round((status.date.getTime() - payday.getTime()) / 86_400_000);
+  if (diff < 0) return `Arrived early, ${when}`;
+  if (diff > 0) return `Arrived ${diff} ${diff === 1 ? "day" : "days"} late, ${when}`;
   return `Arrived ${when}`;
 }
 

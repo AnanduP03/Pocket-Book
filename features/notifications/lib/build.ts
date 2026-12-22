@@ -57,8 +57,8 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
         // One summary, keyed on the set of bills, instead of one per bill.
         id: `due-${input.dueNow.map((b) => `${b.id}@${b.dueDate.slice(0, 10)}`).sort().join(",")}`,
         tone: "warning",
-        title: n === 1 ? `${input.dueNow[0]!.name} is due` : `${n} bills are due`,
-        detail: `${format(total)} waiting to be marked paid.`,
+        title: n === 1 ? `${input.dueNow[0]!.name} is due now` : `${n} bills due now`,
+        detail: `${format(total)} to pay. Mark ${n === 1 ? "it" : "them"} paid once you have.`,
         href: "/fixed",
       });
     }
@@ -67,7 +67,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
       out.push({
         id: `bill-${b.id}@${b.dueDate.slice(0, 10)}`,
         tone: "info",
-        title: `${b.name} ${b.daysAway === 1 ? "tomorrow" : `in ${b.daysAway} days`}`,
+        title: `${b.name} is due ${b.daysAway === 1 ? "tomorrow" : `in ${b.daysAway} days`}`,
         detail: `${format(b.amountPaise)}${b.autoDebit ? ", auto-debit: it'll be marked paid on the day" : ""}.`,
         href: `/fixed?q=${encodeURIComponent(b.name)}`,
       });

@@ -107,7 +107,7 @@ describe("thisMonthSummary", () => {
     expect(r3).toMatchObject({ duePaise: 9000, paidPaise: 9000, remainingPaise: 0 });
   });
 
-  it("a late payment for last month's cycle doesn't count as paying this month", () => {
+  it("a late payment for last month's cycle counts as money out this month, not as paying this month's bill", () => {
     const f = fixed({ id: "a", amountPaise: 5000, startDate: utc(2026, 1, 1) });
     const late = payment({
       fixedExpenseId: "a",
@@ -115,7 +115,8 @@ describe("thisMonthSummary", () => {
       cycleStart: utc(2026, 5, 1),
     });
     const r = thisMonthSummary([f], [late], now);
-    expect(r).toMatchObject({ duePaise: 5000, paidPaise: 0, remainingPaise: 5000 });
+    // May's payment (₹10) left in June; June's own ₹50 is still to pay.
+    expect(r).toMatchObject({ duePaise: 6000, paidPaise: 1000, remainingPaise: 5000 });
   });
 
   it("carries an overdue cycle from an earlier month as arrears", () => {

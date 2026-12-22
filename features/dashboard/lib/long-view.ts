@@ -61,8 +61,9 @@ export function yearOverYear(
   points: YoyPoint[];
   thisYtdPaise: number;
   lastYtdPaise: number | null;
-  /** Like-for-like: only months (to date) with spending logged in both
-   *  years, so a partly-tracked last year can't produce "+998 %". */
+  /** Like-for-like: only finished months with spending logged in both
+   *  years, so a partly-tracked last year can't produce "+998 %" and a
+   *  half-finished month isn't set against a whole one. */
   comparable: { months: number; thisPaise: number; lastPaise: number };
 } {
   const y = today.getUTCFullYear();
@@ -87,7 +88,7 @@ export function yearOverYear(
   for (let i = 0; i <= m; i++) {
     thisYtd += get(y, i);
     lastYtd += get(y - 1, i);
-    if (get(y, i) > 0 && get(y - 1, i) > 0) {
+    if (i < m && get(y, i) > 0 && get(y - 1, i) > 0) {
       comparable.months++;
       comparable.thisPaise += get(y, i);
       comparable.lastPaise += get(y - 1, i);

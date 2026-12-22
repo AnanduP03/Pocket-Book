@@ -57,6 +57,7 @@ describe("cashFlowModel", () => {
   it("copes with an empty series", () => {
     expect(cashFlowModel([], 0)).toEqual({
       months: [],
+      averageMonths: 0,
       projectedRate: null,
       lastMonthRate: null,
       averageRate: null,

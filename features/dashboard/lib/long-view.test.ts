@@ -55,6 +55,16 @@ describe("yearOverYear", () => {
     // Only January was logged in both years.
     expect(r.comparable).toEqual({ months: 1, thisPaise: 100, lastPaise: 100 });
   });
+  it("leaves the unfinished month out of the like-for-like comparison", () => {
+    const r = yearOverYear(
+      [
+        { year: 2026, month: 2, totalPaise: 50 },
+        { year: 2025, month: 2, totalPaise: 500 },
+      ],
+      today,
+    );
+    expect(r.comparable).toEqual({ months: 0, thisPaise: 0, lastPaise: 0 });
+  });
   it("has no last-year series for a new user", () => {
     const r = yearOverYear([{ year: 2026, month: 0, totalPaise: 1 }], today);
     expect(r.lastYtdPaise).toBeNull();

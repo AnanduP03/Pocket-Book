@@ -54,7 +54,7 @@ export async function fetchInsights(userId?: string): Promise<{
 
   const result = generateInsights({
     months: buckets.map((b, i) => ({
-      label: `${b.label} ${String(b.year).slice(-2)}`,
+      label: `${b.label} ${b.year}`,
       incomePaise: totals[i]!.incomePaise,
       fixedPaise: b.fixedPaise,
       variablePaise: b.variablePaise,

@@ -37,11 +37,14 @@ function TodayMeter({
   todayPaise,
   safePaise,
   daysLeft,
+  billsCovered,
   money,
 }: {
   todayPaise: number;
   safePaise: number | null;
   daysLeft: number;
+  /** Income still covers this month's bills (only spending pushed it under). */
+  billsCovered: boolean;
   money: (p: number) => string;
 }) {
   const pct =
@@ -91,7 +94,9 @@ function TodayMeter({
       <p className="mt-2 text-caption text-(--muted)">
         {safePaise !== null
           ? `Safe to spend: ${money(safePaise)} a day for the next ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`
-          : "Free cash is used up for this month. Bills are still covered."}
+          : billsCovered
+            ? "Free cash is used up for this month. Your income still covers your bills."
+            : "Free cash is used up, and this month’s income doesn’t cover your bills."}
       </p>
     </div>
   );
@@ -173,6 +178,7 @@ export function HomeHero({
         todayPaise={todaySpendPaise}
         safePaise={hero.safePerDayPaise}
         daysLeft={hero.daysLeft}
+        billsCovered={incomePaise >= fixedPaise}
         money={money}
       />
 

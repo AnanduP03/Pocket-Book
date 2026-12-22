@@ -24,11 +24,11 @@ export function relativeDue(
   if (diff < 0) {
     const overdueBy = -diff;
     return {
-      label: `${overdueBy} ${overdueBy === 1 ? "day" : "days"} late`,
+      label: `${overdueBy} ${overdueBy === 1 ? "day" : "days"} overdue`,
       tone: "overdue",
     };
   }
-  if (diff === 0) return { label: "Today", tone: "due" };
+  if (diff === 0) return { label: "Due today", tone: "due" };
   if (diff === 1) return { label: "Tomorrow", tone: "upcoming" };
   if (diff <= 7) return { label: `In ${diff} days`, tone: "upcoming" };
   return { label: `Due ${formatDate(due, locale)}`, tone: "upcoming" };

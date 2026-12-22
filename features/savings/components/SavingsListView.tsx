@@ -106,14 +106,12 @@ export function SavingsListView({
           description="Month-end surpluses sweep here automatically. Add deposits or pull when you need cover."
           action={
             <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={balance <= 0}
-                onClick={() => setCreating("withdrawal")}
-              >
-                <ArrowDown className="h-4 w-4" aria-hidden /> Withdraw
-              </Button>
+              {/* Nothing to take out of an empty balance. */}
+              {balance > 0 ? (
+                <Button type="button" variant="outline" onClick={() => setCreating("withdrawal")}>
+                  <ArrowDown className="h-4 w-4" aria-hidden /> Withdraw
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => setCreating("deposit")}>
                 <ArrowUp className="h-4 w-4" aria-hidden /> Deposit
               </Button>
@@ -132,7 +130,7 @@ export function SavingsListView({
               >
                 <PiggyBank className="h-4 w-4 text-(--text)" />
               </span>
-              <CardTitle>Balance</CardTitle>
+              <CardTitle>Saved</CardTitle>
             </div>
           </CardHeader>
           <p
@@ -206,6 +204,7 @@ export function SavingsListView({
           currency={defaultCurrency}
           locale={defaultLocale}
           onDelete={deleteOne}
+          goalNames={Object.fromEntries(goals.map((g) => [g.id, g.name]))}
         />
       </section>
 

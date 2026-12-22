@@ -61,7 +61,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </aside>
-        <main className="min-w-0 flex-1">
+        {/* Keep content clear of the fixed quick-log button (right-8, 48px) on
+            desktops too narrow for it to sit in the gutter. */}
+        <main className="min-w-0 flex-1 lg:pr-16 min-[1440px]:pr-0">
           <ViewTransition
             enter={{
               "nav-forward": "nav-forward",

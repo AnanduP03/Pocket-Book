@@ -93,10 +93,12 @@ describe("plain-language lines", () => {
     );
     expect(payLine({ kind: "skipped" }, "2026-12", "en-IN")).toBe("December’s pay · not coming");
   });
-  it("flags past pay that landed in another month", () => {
+  it("measures early and late against the payday, not the month", () => {
     const got = (d: Date) => ({ kind: "received" as const, amountPaise: 1, date: d });
-    expect(pastPayLine(got(utc(2026, 10, 30)), "2026-11", "en-IN")).toBe("Arrived early, Fri, 30 Oct");
-    expect(pastPayLine(got(utc(2026, 12, 4)), "2026-11", "en-IN")).toBe("Arrived later, Fri, 4 Dec");
+    // November's pay in advance, due 30 Oct: on time, even though it's October.
+    expect(pastPayLine(got(utc(2026, 10, 30)), "2026-11", "en-IN", utc(2026, 10, 30))).toBe("Arrived Fri, 30 Oct");
+    expect(pastPayLine(got(utc(2026, 10, 28)), "2026-11", "en-IN", utc(2026, 10, 30))).toBe("Arrived early, Wed, 28 Oct");
+    expect(pastPayLine(got(utc(2026, 12, 4)), "2026-11", "en-IN", utc(2026, 12, 3))).toBe("Arrived 1 day late, Fri, 4 Dec");
     expect(pastPayLine(got(utc(2026, 11, 10)), "2026-11", "en-IN")).toBe("Arrived Tue, 10 Nov");
     expect(pastPayLine({ kind: "late", date: utc(2026, 11, 3), amountPaise: 1, daysLate: 2 }, "2026-11", "en-IN")).toBe(
       "Not marked received",
