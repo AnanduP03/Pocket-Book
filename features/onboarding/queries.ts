@@ -1,7 +1,7 @@
 import "server-only";
 import { listBudgets } from "@/db/repositories/budgets";
 import { listFixed } from "@/db/repositories/fixed";
-import { listIncomeEntries } from "@/db/repositories/income";
+import { hasAnyIncome } from "@/db/repositories/income";
 import { getSettings } from "@/db/repositories/settings";
 import { listVariable } from "@/db/repositories/variable";
 import { requireUser } from "@/lib/auth/server";
@@ -13,13 +13,13 @@ export async function fetchOnboarding(): Promise<OnboardingStep[] | null> {
   const settings = await getSettings(user.id);
   if (settings.onboardingDismissed) return null;
   const [income, bills, spends, budgets] = await Promise.all([
-    listIncomeEntries(user.id),
+    hasAnyIncome(user.id),
     listFixed(user.id),
     listVariable(user.id, { limit: 1 }),
     listBudgets(user.id),
   ]);
   const steps = onboardingSteps({
-    hasIncome: income.length > 0,
+    hasIncome: income,
     billCount: bills.length,
     spendCount: spends.length,
     budgetCount: budgets.filter((b) => b.amountPaise > 0).length,

@@ -24,6 +24,15 @@ describe("invalidateFor", () => {
     const keys = invalidateQueries.mock.calls.map(
       (c) => (c as unknown as [{ queryKey: string[] }])[0].queryKey.join("/"),
     );
-    expect(keys.sort()).toEqual(["dashboard", "receivables", "savings"]);
+    // Receivables also write "Lent" spending, "Money back" income and may
+    // create the Lent category; savings overlaps and is still invalidated once.
+    expect(keys.sort()).toEqual([
+      "categories",
+      "dashboard",
+      "income",
+      "receivables",
+      "savings",
+      "variable",
+    ]);
   });
 });

@@ -3,6 +3,8 @@ import { connectDb, disconnectDb } from "@/db/client";
 import { Category, type CategoryType } from "@/db/models/Category";
 import { Settings } from "@/db/models/Settings";
 import { IncomeEntry } from "@/db/models/IncomeEntry";
+import { IncomeReceipt } from "@/db/models/IncomeReceipt";
+import { IncomeSource } from "@/db/models/IncomeSource";
 import { FixedExpense, type IntervalUnit } from "@/db/models/FixedExpense";
 import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { VariableExpense } from "@/db/models/VariableExpense";
@@ -169,6 +171,11 @@ async function ensureSettings(
 
 async function wipeUserData(userId: string): Promise<void> {
   await IncomeEntry.deleteMany({ userId }).exec();
+  // The app copies IncomeEntry rows into sources on first read; reset that
+  // so the seeded entries go through the same migration.
+  await IncomeSource.deleteMany({ userId }).exec();
+  await IncomeReceipt.deleteMany({ userId }).exec();
+  await Settings.updateOne({ userId }, { $set: { incomeMigrated: false } }).exec();
   await FixedExpense.deleteMany({ userId }).exec();
   await ExpensePayment.deleteMany({ userId }).exec();
   await VariableExpense.deleteMany({ userId }).exec();

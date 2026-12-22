@@ -10,8 +10,10 @@ import {
   updateReceivable,
   type PlainReceivable,
 } from "@/db/repositories/receivables";
+import { syncReceivableFreeCash } from "@/db/repositories/receivable-links";
 import {
   deleteRecovery,
+  getRecoveryById,
   listRecoveriesFor,
   recordRecovery,
   type PlainRecovery,
@@ -35,6 +37,25 @@ export type { ActionResult } from "@/lib/action-result";
 
 const notFound: Fail = fail("NOT_FOUND", "Receivable not found");
 
+/**
+ * Bring the item's linked free-cash records ("Lent" spending, "Money back"
+ * income) in line after a change. The change itself is already saved, so a
+ * failure here says exactly that instead of reporting success.
+ */
+async function syncFreeCash(userId: string, receivableId: string): Promise<Fail | null> {
+  try {
+    await syncReceivableFreeCash(userId, receivableId);
+    refreshDashboard();
+    return null;
+  } catch (err) {
+    console.error("receivable free-cash sync failed", err);
+    return fail(
+      "SYNC_FAILED",
+      "Saved, but free cash didn't update. Open the item and save again to retry.",
+    );
+  }
+}
+
 // ── Receivables CRUD ────────────────────────────────────────────────────────
 
 export async function fetchReceivables(): Promise<PlainReceivable[]> {
@@ -57,6 +78,8 @@ export async function createReceivableAction(
   if (!parsed.success) return fromValidation(parsed.error);
   try {
     const created = await createReceivable(user.id, parsed.data);
+    const syncFail = await syncFreeCash(user.id, created.id);
+    if (syncFail) return syncFail;
     return { ok: true, data: created };
   } catch (err) {
     return fromUnknown(err);
@@ -73,6 +96,8 @@ export async function updateReceivableAction(
   try {
     const updated = await updateReceivable(user.id, id, parsed.data);
     if (!updated) return notFound;
+    const syncFail = await syncFreeCash(user.id, id);
+    if (syncFail) return syncFail;
     return { ok: true, data: updated };
   } catch (err) {
     return fromUnknown(err);
@@ -86,8 +111,10 @@ export async function deleteReceivableAction(
   try {
     const deleted = await deleteReceivable(user.id, id);
     if (!deleted) return notFound;
-    // Cascade may have removed savings deposits.
-    refreshDashboard();
+    // Removes its "Lent" spending and "Money back" income; also refreshes
+    // the dashboard (the cascade may have removed savings deposits).
+    const syncFail = await syncFreeCash(user.id, id);
+    if (syncFail) return syncFail;
     return { ok: true, data: { id } };
   } catch (err) {
     return fromUnknown(err);
@@ -187,7 +214,8 @@ export async function addRecoveryAction(
       requestId: parsed.data.requestId ?? null,
     });
     if (!res.ok) return recoveryFailure(res);
-    if (parsed.data.toSavings) refreshDashboard();
+    const syncFail = await syncFreeCash(user.id, receivableId);
+    if (syncFail) return syncFail;
     return ok(res.recovery);
   } catch (err) {
     return fromUnknown(err);
@@ -230,7 +258,8 @@ export async function settleInFullAction(
       requestId: null,
     });
     if (!res.ok) return recoveryFailure(res);
-    if (toSavings) refreshDashboard();
+    const syncFail = await syncFreeCash(user.id, id);
+    if (syncFail) return syncFail;
     return ok(res.recovery);
   } catch (err) {
     return fromUnknown(err);
@@ -244,9 +273,15 @@ export async function deleteRecoveryAction(
   const user = await requireUser();
   if (!isObjectId(recoveryId)) return fail("NOT_FOUND", "Recovery not found");
   try {
+    const existing = await getRecoveryById(user.id, recoveryId);
     const deleted = await deleteRecovery(user.id, recoveryId);
     if (!deleted) return fail("NOT_FOUND", "Recovery not found");
-    refreshDashboard();
+    if (existing) {
+      const syncFail = await syncFreeCash(user.id, existing.receivableId);
+      if (syncFail) return syncFail;
+    } else {
+      refreshDashboard();
+    }
     return ok({ id: recoveryId });
   } catch (err) {
     return fromUnknown(err);

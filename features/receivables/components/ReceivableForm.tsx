@@ -1,39 +1,22 @@
 "use client";
 
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
-import {
-  Sheet,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { Switch } from "@/components/ui/switch";
 import { FormError, FormField } from "@/components/ui/form-field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
-import { receivableInputSchema, type ReceivableInput } from "../schema";
-import { COUNTERPARTY_LABEL, TYPE_LABELS, TYPE_OPTIONS } from "../lib/labels";
-import {
-  createReceivableAction,
-  updateReceivableAction,
-  type ActionResult,
-} from "../actions";
-import type { PlainReceivable } from "@/db/repositories/receivables";
+import { invalidateFor } from "@/lib/query-keys";
 import { todayUtc } from "@/lib/format/date";
+import { createReceivableAction, updateReceivableAction, type ActionResult } from "../actions";
+import { TYPE_LABELS, TYPE_OPTIONS, type RType } from "../lib/labels";
+import type { PlainReceivable } from "@/db/repositories/receivables";
 
 type Props = {
   open: boolean;
@@ -43,224 +26,193 @@ type Props = {
   receivable?: PlainReceivable;
 };
 
-function defaultsFor(
-  receivable: PlainReceivable | undefined,
-  defaultCurrency: string,
-): ReceivableInput {
-  if (receivable) {
-    return {
-      type: receivable.type,
-      counterparty: receivable.counterparty,
-      purpose: receivable.purpose,
-      principalPaise: receivable.principalPaise,
-      currency: receivable.currency,
-      dateOut: new Date(receivable.dateOut),
-      expectedReturnDate: receivable.expectedReturnDate
-        ? new Date(receivable.expectedReturnDate)
-        : null,
-      note: receivable.note,
-    };
-  }
-  return {
-    type: "loan",
-    counterparty: "",
-    purpose: null,
-    principalPaise: 0,
-    currency: defaultCurrency,
-    dateOut: todayUtc(),
-    expectedReturnDate: null,
-    note: null,
-  };
+type Due = "none" | "week" | "month" | "date";
+
+const DAY = 86_400_000;
+
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getTime() + n * DAY);
 }
 
-const nullableText = {
-  setValueAs: (v: unknown) => {
-    if (typeof v !== "string") return null;
-    const t = v.trim();
-    return t === "" ? null : t;
-  },
-};
+function addMonth(d: Date): Date {
+  const next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), Math.min(d.getUTCDate(), last)));
+}
 
-export function ReceivableForm({
-  open,
-  onOpenChange,
-  defaultCurrency,
-  defaultLocale,
-  receivable,
-}: Props) {
+export function ReceivableForm(props: Props) {
+  return (
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent side="bottom">
+        {/* Content unmounts on close, so each open starts from fresh state. */}
+        <FormBody {...props} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function FormBody({ onOpenChange, defaultCurrency, defaultLocale, receivable }: Props) {
   const editing = Boolean(receivable);
   const queryClient = useQueryClient();
+  const [amount, setAmount] = useState(receivable?.principalPaise ?? 0);
+  const [who, setWho] = useState(receivable?.counterparty ?? "");
+  const [type, setType] = useState<RType>(receivable?.type ?? "loan");
+  const [purpose, setPurpose] = useState(receivable?.purpose ?? "");
+  const [dateOut, setDateOut] = useState<Date>(receivable ? new Date(receivable.dateOut) : todayUtc());
+  const [due, setDue] = useState<Due>(receivable?.expectedReturnDate ? "date" : "none");
+  const [dueDate, setDueDate] = useState<Date | null>(
+    receivable?.expectedReturnDate ? new Date(receivable.expectedReturnDate) : null,
+  );
+  // New items count by default; existing ones keep what they had.
+  const [counts, setCounts] = useState(receivable ? receivable.countsInFreeCash : true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const form = useForm<ReceivableInput>({
-    resolver: zodResolver(receivableInputSchema),
-    defaultValues: defaultsFor(receivable, defaultCurrency),
-    values: defaultsFor(receivable, defaultCurrency),
-  });
+  const expectedReturnDate =
+    due === "none" ? null : due === "week" ? addDays(dateOut, 7) : due === "month" ? addMonth(dateOut) : dueDate;
 
-  const type = useWatch({ control: form.control, name: "type" });
-
-  const mutation = useMutation<ActionResult<PlainReceivable>, Error, ReceivableInput>({
-    mutationFn: (values) =>
-      editing && receivable
-        ? updateReceivableAction(receivable.id, values)
-        : createReceivableAction(values),
+  const mutation = useMutation<ActionResult<PlainReceivable>, Error>({
+    mutationFn: () => {
+      const payload = {
+        type,
+        counterparty: who.trim(),
+        purpose: purpose.trim() || null,
+        principalPaise: amount,
+        currency: receivable?.currency ?? defaultCurrency,
+        dateOut,
+        expectedReturnDate,
+        note: receivable?.note ?? null,
+        countsInFreeCash: counts,
+      };
+      return receivable ? updateReceivableAction(receivable.id, payload) : createReceivableAction(payload);
+    },
     onSuccess: async (res) => {
       if (!res.ok) {
-        if (res.error.field) {
-          form.setError(res.error.field as keyof ReceivableInput, {
-            message: res.error.message,
-          });
-        } else {
-          form.setError("root", { message: res.error.message });
-        }
+        setErrors({ [res.error.field ?? "root"]: res.error.message });
+        if (res.error.code === "SYNC_FAILED") await invalidateFor(queryClient, "receivables");
         return;
       }
       await invalidateFor(queryClient, "receivables");
-      toast.success(editing ? "Receivable updated" : "Receivable added");
+      toast.success(editing ? "Saved" : `Added ${res.data.counterparty}`);
       onOpenChange(false);
-      form.reset();
     },
-    onError: (err) => form.setError("root", { message: err.message }),
+    onError: () => setErrors({ root: "Couldn't save that. Check your connection and try again." }),
   });
 
+  const missing = amount <= 0 ? "Enter an amount" : who.trim() === "" ? "Add who has it" : due === "date" && !dueDate ? "Pick a date" : null;
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{editing ? "Edit receivable" : "New receivable"}</SheetTitle>
-        </SheetHeader>
+    <>
+      <SheetHeader>
+        <SheetTitle>{editing ? "Edit" : "Money owed to you"}</SheetTitle>
+        {editing ? null : (
+          <SheetDescription>A loan, a deposit or anything you paid that should come back.</SheetDescription>
+        )}
+      </SheetHeader>
 
-        <form
-          onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-          className="flex flex-1 flex-col gap-5"
-          noValidate
-        >
-          <FormField>
-            <Label htmlFor="receivable-type">Type</Label>
-            <Controller
-              name="type"
-              control={form.control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="receivable-type">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TYPE_OPTIONS.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {TYPE_LABELS[t]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
+      <form
+        className="flex flex-col gap-5"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!missing) mutation.mutate();
+        }}
+      >
+        <FormField>
+          <Label htmlFor="rcv-amount">Amount</Label>
+          <MoneyInput
+            id="rcv-amount"
+            valueMinor={amount}
+            onChangeMinor={setAmount}
+            currency={receivable?.currency ?? defaultCurrency}
+            locale={defaultLocale}
+          />
+          <FormError message={errors.principalPaise} />
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-counterparty">
-              {COUNTERPARTY_LABEL[type]}
-            </Label>
-            <Input
-              id="receivable-counterparty"
-              placeholder="e.g. John, Green Villa landlord…"
-              {...form.register("counterparty")}
-            />
-            <FormError message={form.formState.errors.counterparty?.message} />
-          </FormField>
+        <FormField>
+          <Label htmlFor="rcv-who">Who has it</Label>
+          <Input
+            id="rcv-who"
+            value={who}
+            maxLength={80}
+            autoComplete="off"
+            placeholder="A friend, your landlord, your employer…"
+            onChange={(e) => setWho(e.target.value)}
+          />
+          <FormError message={errors.counterparty} />
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-purpose">What&apos;s it for (optional)</Label>
-            <Input
-              id="receivable-purpose"
-              placeholder="Rent deposit, trip split…"
-              {...form.register("purpose", nullableText)}
-            />
-          </FormField>
+        <FormField>
+          <Label id="rcv-type">What it is</Label>
+          <div role="radiogroup" aria-labelledby="rcv-type" className="flex flex-wrap gap-2">
+            {TYPE_OPTIONS.map((t) => (
+              <Chip key={t} role="radio" aria-checked={type === t} selected={type === t} onClick={() => setType(t)}>
+                {TYPE_LABELS[t]}
+              </Chip>
+            ))}
+          </div>
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-amount">Amount</Label>
-            <Controller
-              name="principalPaise"
-              control={form.control}
-              render={({ field }) => (
-                <MoneyInput
-                  id="receivable-amount"
-                  valueMinor={field.value}
-                  onChangeMinor={field.onChange}
-                  currency={defaultCurrency}
-                  locale={defaultLocale}
-                  aria-invalid={Boolean(form.formState.errors.principalPaise)}
-                />
-              )}
-            />
-            <FormError message={form.formState.errors.principalPaise?.message} />
-          </FormField>
+        <FormField>
+          <Label htmlFor="rcv-purpose">What for (optional)</Label>
+          <Input
+            id="rcv-purpose"
+            value={purpose}
+            maxLength={140}
+            placeholder="Flat deposit, Goa trip, hospital bill…"
+            onChange={(e) => setPurpose(e.target.value)}
+          />
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-dateout">Date out</Label>
-            <Controller
-              name="dateOut"
-              control={form.control}
-              render={({ field }) => (
-                <DatePicker
-                  id="receivable-dateout"
-                  value={field.value ?? null}
-                  onChange={(d) => field.onChange(d ?? new Date())}
-                  ariaInvalid={Boolean(form.formState.errors.dateOut)}
-                />
-              )}
-            />
-            <FormError message={form.formState.errors.dateOut?.message} />
-          </FormField>
+        <FormField>
+          <Label htmlFor="rcv-out">Date it went out</Label>
+          <DatePicker id="rcv-out" value={dateOut} onChange={(d) => setDateOut(d ?? todayUtc())} />
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-return">Expected return (optional)</Label>
-            <Controller
-              name="expectedReturnDate"
-              control={form.control}
-              render={({ field }) => (
-                <DatePicker
-                  id="receivable-return"
-                  value={field.value ?? null}
-                  onChange={(d) => field.onChange(d)}
-                  ariaInvalid={Boolean(form.formState.errors.expectedReturnDate)}
-                />
-              )}
-            />
-            <FormError message={form.formState.errors.expectedReturnDate?.message} />
-          </FormField>
+        <FormField>
+          <Label id="rcv-due">Expect it back</Label>
+          <div role="radiogroup" aria-labelledby="rcv-due" className="flex flex-wrap gap-2">
+            {(
+              [
+                ["none", "No date"],
+                ["week", "In a week"],
+                ["month", "In a month"],
+                ["date", "Pick a date"],
+              ] as const
+            ).map(([k, label]) => (
+              <Chip key={k} role="radio" aria-checked={due === k} selected={due === k} onClick={() => setDue(k)}>
+                {label}
+              </Chip>
+            ))}
+          </div>
+          {due === "date" ? (
+            <DatePicker id="rcv-due-date" value={dueDate} onChange={setDueDate} min={dateOut} />
+          ) : null}
+          <FormError message={errors.expectedReturnDate} />
+        </FormField>
 
-          <FormField>
-            <Label htmlFor="receivable-note">Note</Label>
-            <Input
-              id="receivable-note"
-              placeholder="Anything to remember…"
-              {...form.register("note", nullableText)}
-            />
-          </FormField>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-(--text)">Count it in free cash</p>
+            <p className="text-xs text-(--muted)">
+              Lowers free cash in the month it went out and adds it back when it returns. Turn off if
+              you&rsquo;ve already logged it as spending.
+            </p>
+          </div>
+          <Switch checked={counts} onCheckedChange={setCounts} ariaLabel="Count it in free cash" />
+        </div>
 
-          <FormError message={form.formState.errors.root?.message} />
+        <FormError message={errors.root} />
 
-          <SheetFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending
-                ? "Saving…"
-                : editing
-                  ? "Save changes"
-                  : "Add receivable"}
-            </Button>
-          </SheetFooter>
-        </form>
-      </SheetContent>
-    </Sheet>
+        <SheetFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={mutation.isPending || missing !== null}>
+            {mutation.isPending ? "Saving…" : (missing ?? (editing ? "Save changes" : "Add"))}
+          </Button>
+        </SheetFooter>
+      </form>
+    </>
   );
 }

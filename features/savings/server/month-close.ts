@@ -1,6 +1,7 @@
 import "server-only";
 import { listFixed } from "@/db/repositories/fixed";
-import { listIncomeForWindow } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
+import { incomeForMonth } from "@/features/income/lib/ledger";
 import { listPaymentsAttributedToRange } from "@/db/repositories/payments";
 import { getSavingsBalance, hasMonthCover, hasMonthSurplus } from "@/db/repositories/savings";
 import { sumVariableInRange } from "@/db/repositories/variable";
@@ -9,7 +10,6 @@ import {
   buildPendingSweep,
   buildShortfallHint,
   daysElapsedIn,
-  incomeAsOf,
   monthWindowUtc,
   projectedFreeCash,
   type MonthFigures,
@@ -30,7 +30,7 @@ export async function loadMonthFigures(
   today: Date,
 ): Promise<MonthFigures> {
   const [incomes, fixedItems, payments, variablePaise] = await Promise.all([
-    listIncomeForWindow(userId, window.start, window.nextStart),
+    loadIncomeLedger(userId, window.start, window.nextStart),
     listFixed(userId),
     listPaymentsAttributedToRange(userId, window.start, window.nextStart),
     sumVariableInRange(userId, window.start, window.lastDay),
@@ -43,7 +43,7 @@ export async function loadMonthFigures(
     payments,
   });
   return {
-    incomePaise: incomeAsOf(incomes, window.nextStart),
+    incomePaise: incomeForMonth(incomes, window.start),
     fixedPaise: fixed.totalPaise,
     variablePaise,
   };

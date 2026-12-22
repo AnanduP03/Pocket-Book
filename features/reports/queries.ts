@@ -1,7 +1,7 @@
 import "server-only";
 import { listBudgets } from "@/db/repositories/budgets";
 import { listCategories } from "@/db/repositories/categories";
-import { listIncomeForWindow } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
 import {
   buildBuckets,
   loadMonths,
@@ -32,7 +32,7 @@ export async function fetchReportMonths(from: Date, to: Date) {
   const last = windows[windows.length - 1]!;
   const [data, incomes, categories, budgets] = await Promise.all([
     loadMonths(user.id, settings, today, windows),
-    listIncomeForWindow(user.id, first.start, last.nextStart),
+    loadIncomeLedger(user.id, first.start, last.nextStart),
     listCategories(user.id),
     listBudgets(user.id),
   ]);

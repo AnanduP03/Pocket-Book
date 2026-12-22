@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { variableActionInputSchema } from "@/features/variable/schema";
 import { fixedInputSchema } from "@/features/fixed/schema";
-import { incomeActionInputSchema } from "@/features/income/schema";
+import {
+  amountChangeSchema,
+  oneOffActionSchema,
+  sourceInputSchema,
+  sourcePaymentSchema,
+} from "@/features/income/schema";
 import { savingsInputSchema } from "@/features/savings/schema";
 import { receivableInputSchema } from "@/features/receivables/schema";
 import { budgetInputSchema } from "@/features/budgets/schema";
@@ -24,7 +29,18 @@ const writers = {
       name: "Rent", amountPaise, categoryId: CAT, isActive: true, isAutoDebit: false,
       startDate: D, intervalValue: 1, intervalUnit: "month", endDate: null, note: null,
     }),
-  income: (amountPaise: number) => incomeActionInputSchema.safeParse({ amountPaise, effectiveDate: D, note: null }),
+  incomeSource: (amountPaise: number) =>
+    sourceInputSchema.safeParse({
+      name: "Salary", amountPaise, fromPeriod: "2026-01", paydayKind: "last_working_day",
+      paydayDay: null, paidFor: "same", note: null,
+    }),
+  incomeAmountChange: (amountPaise: number) => amountChangeSchema.safeParse({ amountPaise, fromPeriod: "2026-01" }),
+  incomePayment: (amountPaise: number) =>
+    sourcePaymentSchema.safeParse({
+      sourceId: CAT, period: "2026-01", status: "received", amountPaise, receivedDate: D, note: null,
+    }),
+  incomeOneOff: (amountPaise: number) =>
+    oneOffActionSchema.safeParse({ kind: "bonus", amountPaise, receivedDate: D, note: null }),
   savings: (amountPaise: number) => savingsInputSchema.safeParse({ amountPaise, effectiveDate: D, note: null, goalId: null }),
   receivable: (principalPaise: number) =>
     receivableInputSchema.safeParse({

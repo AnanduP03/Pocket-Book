@@ -5,7 +5,8 @@ import { fetchBudgets } from "@/features/budgets/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { SearchButton } from "@/features/search/components/SearchButton";
-import { incomeForMonthEnd } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
+import { monthIncome } from "@/features/income/lib/ledger";
 import {
   listReceivables,
   sumRecoveredByReceivable,
@@ -13,7 +14,6 @@ import {
 import { getSavingsBalance } from "@/db/repositories/savings";
 import { getSettings } from "@/db/repositories/settings";
 import { receivablesSummary } from "@/features/receivables/lib/summary";
-import { endOfMonthUtc } from "@/lib/format/date";
 import { formatCurrency } from "@/lib/format/money";
 import { requireUser } from "@/lib/auth/server";
 
@@ -31,7 +31,7 @@ export default async function MoneyPage() {
   const user = await requireUser();
   const [settings, income, savings, receivables, recovered, budgets] = await Promise.all([
     getSettings(user.id),
-    incomeForMonthEnd(user.id, endOfMonthUtc(new Date())),
+    loadIncomeLedgerNow(user.id),
     getSavingsBalance(user.id),
     listReceivables(user.id),
     sumRecoveredByReceivable(user.id),
@@ -49,8 +49,8 @@ export default async function MoneyPage() {
     {
       href: "/income",
       title: "Income",
-      sub: income ? "This month" : "Nothing set for this month",
-      value: income ? money(income.amountPaise) : "—",
+      sub: incomeSub(income, money),
+      value: income.hasAny ? money(income.month.totalPaise) : "—",
       icon: ArrowDownToLine,
     },
     {
@@ -163,4 +163,28 @@ export default async function MoneyPage() {
       </div>
     </div>
   );
+}
+
+async function loadIncomeLedgerNow(userId: string) {
+  // The current month is resolved inside the ledger from the user's time zone;
+  // load a window around now wide enough to contain it.
+  const now = new Date();
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1));
+  const ledger = await loadIncomeLedger(userId, start, end);
+  return {
+    hasAny: ledger.sources.length > 0 || ledger.receipts.length > 0,
+    month: monthIncome(ledger, ledger.currentPeriod),
+  };
+}
+
+function incomeSub(
+  income: Awaited<ReturnType<typeof loadIncomeLedgerNow>>,
+  money: (p: number) => string,
+): string {
+  if (!income.hasAny) return "Add your salary";
+  const m = income.month;
+  const arrived = m.receivedPaise + m.oneOffPaise;
+  if (m.pendingPaise === 0) return arrived > 0 ? "All in this month" : "This month";
+  return `${money(arrived)} of ${money(arrived + m.pendingPaise)} in`;
 }

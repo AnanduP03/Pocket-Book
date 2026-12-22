@@ -3,7 +3,8 @@ import { settleDueAutoDebits } from "@/features/fixed/server/auto-settle";
 import { upcomingBills, type UpcomingBill } from "./lib/upcoming-bills";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
-import { listIncomeForWindow } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
+import { incomeForMonth } from "@/features/income/lib/ledger";
 import {
   listPaymentsForRange,
   type PlainPayment,
@@ -45,7 +46,6 @@ import {
   buildPendingSweep,
   buildShortfallHint,
   daysElapsedIn,
-  incomeAsOf,
   projectedFreeCash,
   type PendingSweep,
   type ShortfallHint,
@@ -362,7 +362,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   ] = await Promise.all([
     loadSixMonths(user.id, settings, today),
     // All six months: the cash-flow card shows each month's free cash.
-    listIncomeForWindow(user.id, first.start, current.nextStart),
+    loadIncomeLedger(user.id, first.start, current.nextStart),
     getSavingsBalance(user.id),
     hasMonthSurplus(user.id, previous),
     hasMonthCover(user.id, current),
@@ -382,7 +382,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const currentBucket = buckets[buckets.length - 1]!;
   const lastBucket = buckets[buckets.length - 2]!;
 
-  const monthlyIncomePaise = incomeAsOf(incomes, current.nextStart);
+  const monthlyIncomePaise = incomeForMonth(incomes, current.start);
   const monthlyFixedPaise = currentBucket.fixedPaise;
   const monthlyVariablePaise = currentBucket.variablePaise;
   const freeCashPaise =
@@ -439,7 +439,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const pendingSweep: PendingSweep | null = buildPendingSweep(
     previous,
     {
-      incomePaise: incomeAsOf(incomes, previous.nextStart),
+      incomePaise: incomeForMonth(incomes, previous.start),
       fixedPaise: lastBucket.fixedPaise,
       variablePaise: lastBucket.variablePaise,
     },
@@ -513,7 +513,7 @@ export async function fetchInsightsCore(): Promise<InsightsCoreData> {
   const last = windows[windows.length - 1]!;
   const [data, incomes, categories] = await Promise.all([
     loadSixMonths(user.id, settings, today),
-    listIncomeForWindow(user.id, first.start, last.nextStart),
+    loadIncomeLedger(user.id, first.start, last.nextStart),
     listCategories(user.id),
   ]);
   const monthlyTotals = toMonthlyTotals(buildBuckets(data), incomes);

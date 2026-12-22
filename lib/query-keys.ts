@@ -34,7 +34,7 @@ export const qk = {
   },
   income: {
     all: ["income"] as const,
-    list: ["income", "list"] as const,
+    overview: ["income", "overview"] as const,
   },
   savings: {
     all: ["savings"] as const,
@@ -62,14 +62,23 @@ export type Domain =
 
 /**
  * Which roots a write in `domain` can affect. Every money write moves the
- * dashboard; recoveries also post to savings; categories feed every list.
+ * dashboard; recoveries also post to savings, and items that count in free
+ * cash write "Lent" spending and "Money back" income; categories feed every
+ * list.
  */
 export const AFFECTED_ROOTS: Record<Domain, readonly (readonly string[])[]> = {
   fixed: [qk.fixed.all, qk.dashboard.all],
   variable: [qk.variable.all, qk.dashboard.all],
   income: [qk.income.all, qk.dashboard.all],
   savings: [qk.savings.all, qk.dashboard.all],
-  receivables: [qk.receivables.all, qk.savings.all, qk.dashboard.all],
+  receivables: [
+    qk.receivables.all,
+    qk.savings.all,
+    qk.variable.all,
+    qk.income.all,
+    qk.categories.all,
+    qk.dashboard.all,
+  ],
   categories: [
     qk.categories.all,
     qk.fixed.all,

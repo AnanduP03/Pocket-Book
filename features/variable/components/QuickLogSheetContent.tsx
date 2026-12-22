@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   SheetContent,
   SheetDescription,
@@ -55,6 +56,13 @@ export default function QuickLogSheetContent({
             </kbd>{" "}
             from anywhere
           </SheetDescription>
+          <Link
+            href="/income?add=oneoff"
+            onClick={() => onLogged?.()}
+            className="self-start text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          >
+            Money came in? Log income
+          </Link>
         </SheetHeader>
         <VariableQuickAdd
           categories={categories}
@@ -80,6 +88,13 @@ export default function QuickLogSheetContent({
         <SheetDescription id="quick-log-desc">
           A variable expense — no keyboard needed.
         </SheetDescription>
+        <Link
+          href="/income?add=oneoff"
+          onClick={() => onLogged?.()}
+          className="self-start text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        >
+          Money came in? Log income
+        </Link>
       </SheetHeader>
       <NumpadQuickLog
         categories={categories}

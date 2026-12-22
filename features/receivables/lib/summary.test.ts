@@ -15,6 +15,7 @@ function receivable(overrides: Partial<PlainReceivable> = {}): PlainReceivable {
     dateOut: utc(2026, 6, 1),
     expectedReturnDate: null,
     writtenOff: false,
+    countsInFreeCash: false,
     note: null,
     createdAt: utc(2026, 6, 1),
     updatedAt: utc(2026, 6, 1),

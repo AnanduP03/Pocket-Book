@@ -1,7 +1,7 @@
 import "server-only";
 import { fetchBudgets } from "@/features/budgets/queries";
 import { listCategories } from "@/db/repositories/categories";
-import { listIncomeForWindow } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
 import { listSavings } from "@/db/repositories/savings";
 import { listVariable, variableTotalsByMonthCategory } from "@/db/repositories/variable";
 import { daysElapsedIn } from "@/features/savings/lib/month-surplus";
@@ -37,7 +37,7 @@ export async function fetchInsights(userId?: string): Promise<{
   const current = windows[windows.length - 1]!;
   const [data, incomes, categories, spends, budgets] = await Promise.all([
     loadSixMonths(user.id, settings, today),
-    listIncomeForWindow(user.id, first.start, current.nextStart),
+    loadIncomeLedger(user.id, first.start, current.nextStart),
     listCategories(user.id),
     listVariable(user.id, {
       start: first.start,

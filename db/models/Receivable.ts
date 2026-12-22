@@ -32,6 +32,11 @@ export interface ReceivableDoc {
   expectedReturnDate: Date | null;
   /** Manually flagged as not coming back. */
   writtenOff: boolean;
+  /** Lending lowers free cash in the month it went out and money back
+   *  raises it in the month it returns, through linked records (a "Lent"
+   *  spending entry and "Money back" income). Absent on items recorded
+   *  before this existed: read as false so their past months don't change. */
+  countsInFreeCash?: boolean;
   note: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -70,6 +75,7 @@ const receivableSchema = new Schema<ReceivableDoc>(
     dateOut: { type: Date, required: true },
     expectedReturnDate: { type: Date, default: null },
     writtenOff: { type: Boolean, default: false },
+    countsInFreeCash: { type: Boolean, default: false },
     note: { type: String, default: null, maxlength: 280 },
   },
   { timestamps: true, collection: "receivables" },
