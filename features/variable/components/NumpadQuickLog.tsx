@@ -115,13 +115,13 @@ export function NumpadQuickLog({
 
   const [picked, setCategoryId] = useState<string>("");
   const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
-  // Explicit pick wins, then the last-used category, then the first one.
+  // Explicit pick wins, then the last-used category, then the most recent
+  // one. With no history, nothing is picked: guessing filed expenses under
+  // whichever category sorted first.
   const categoryId =
-    [picked, savedCategory].find(
+    [picked, savedCategory, ...recent].find(
       (id) => id && variableCats.some((c) => c.id === id),
-    ) ??
-    variableCats[0]?.id ??
-    "";
+    ) ?? "";
   const [showAll, setShowAll] = useState(false);
 
   const rupeeFormatter = useMemo(
@@ -417,17 +417,19 @@ export function NumpadQuickLog({
         <Button
           type="button"
           onClick={submit}
-          disabled={amountPaise <= 0}
+          disabled={amountPaise <= 0 || !categoryId}
           className="h-12 w-full text-base"
         >
           {/* Say why it's disabled rather than only fading it. */}
-          {amountPaise > 0 ? (
+          {amountPaise <= 0 ? (
+            "Enter an amount"
+          ) : !categoryId ? (
+            "Pick a category"
+          ) : (
             <>
               <Check className="h-4 w-4" aria-hidden />
               Log expense
             </>
-          ) : (
-            "Enter an amount"
           )}
         </Button>
       </div>
