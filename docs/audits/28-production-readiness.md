@@ -27,7 +27,7 @@ Date: 2026-12-22 · Branch: `perf-theming-and-backlog` (uncommitted) · Scope: e
 None open.
 
 ### High
-1. **Deploy step: build the new indexes.** With the production `MONGODB_URI`, first run `pnpm db:sync-indexes -- --dry-run` (read-only; lists what would be created and **dropped**: `syncIndexes()` drops undeclared indexes), then `pnpm db:sync-indexes`. autoIndex is off in production. It adds `push_subscriptions {endpoint}` (unique) and `{userId}`, `budgets {userId, categoryId, effectiveFrom}` (unique: this is what prevents duplicate budget rows under concurrent saves) and `expense_payments {userId, cycleStart}` (month attribution was a collection scan). Both are additive. Rollback: drop the index. Nothing else needs a migration: new Settings fields (`notifications`, `onboardingDismissed`) are optional and read with defaults.
+1. **Deploy step: build the new indexes.** With the production `MONGODB_URI`, first run `pnpm db:sync-indexes -- --dry-run` (read-only; lists what would be created and **dropped**: `syncIndexes()` drops undeclared indexes), then `pnpm db:sync-indexes`. autoIndex is off in production. It adds `budgets {userId, categoryId, effectiveFrom}` (unique: this is what prevents duplicate budget rows under concurrent saves) and `expense_payments {userId, cycleStart}` (month attribution was a collection scan). Both are additive. Rollback: drop the index. Nothing else needs a migration: new Settings fields (`notifications`, `onboardingDismissed`) are optional and read with defaults.
 2. **The change set is very large and uncommitted** (perf, theming, items E1–28 on one branch). Review it and split it into commits per item before merging. `backlog.md` and `docs/audits/*` give a per-item map.
 3. **Product decision (item 6), kept at the safe default:** should a late payment for an old cycle count in the month it was paid? Today arrears count in the current month only, and past months are never rewritten. Answering "yes" would change historical months, so the behaviour is unchanged until you decide otherwise.
 
@@ -39,7 +39,7 @@ None open.
 
 ### Low
 8. Multi-currency: guarded, not supported. Design and decisions in `24-multi-currency.md`.
-9. ~~Push notifications~~ **Done:** opt-in 'Send to this device' (Settings → Defaults), daily cron at 02:30 UTC (Hobby-compatible), at most one push per local day, 07:00–21:59, new items only. Signing out unsubscribes the device; click-through is same-origin only. Verified against a local fake push service: encrypted aes128gcm payload with a VAPID signature, a 410 'gone' device deleted, same-day and night runs skipped. **Needs the env vars from `docs/deploy-vercel-atlas.md` to switch on.**
+9. **Push notifications: dropped.** A push needs a server-side scheduler (a Vercel cron, once a day on Hobby), which combined with quiet hours would never reach users around UTC+1 to UTC+4 (Europe, Africa, the Middle East). Not worth it for now; reminders stay in the in-app bell.
 10. `next dev` (Turbopack 16.5.3) crashed once with an internal panic (`turbo-tasks` stale task reference). Upstream bug, dev only. A restart fixes it.
 
 ## Fixed during this review

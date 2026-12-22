@@ -42,7 +42,6 @@ const REPO_EXCEPTIONS = new Set([
   "categories#categoryLockKey",
   "categories#lockCategory", // lock by id inside a user-scoped transaction
   "receivables#receivableLockKey",
-  "push#listUserIdsWithPush", // the cron job's fan-out; cron-secret guarded
   // users.ts is the identity store itself: lookups by id/email are its job.
   "users#*",
 ]);

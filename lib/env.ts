@@ -10,12 +10,6 @@ const envSchema = z.object({
     ),
   // Push notifications (optional; the feature hides itself without them).
   // Generate the pair with `npx web-push generate-vapid-keys`.
-  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
-  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
-  /** Contact for push services, e.g. mailto:you@example.com */
-  VAPID_SUBJECT: z.string().min(1).optional(),
-  /** Vercel sends it as `Authorization: Bearer <CRON_SECRET>` to cron routes. */
-  CRON_SECRET: z.string().min(16).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

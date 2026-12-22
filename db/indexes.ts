@@ -7,7 +7,6 @@ import type { Model } from "mongoose";
 import { connectDb } from "@/db/client";
 import { ApiToken } from "@/db/models/ApiToken";
 import { Budget } from "@/db/models/Budget";
-import { PushSubscription } from "@/db/models/PushSubscription";
 import { Category } from "@/db/models/Category";
 import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { FixedExpense } from "@/db/models/FixedExpense";
@@ -26,7 +25,6 @@ const MODELS: Model<never>[] = [
   Settings,
   Category,
   Budget,
-  PushSubscription,
   FixedExpense,
   ExpensePayment,
   VariableExpense,

@@ -5,7 +5,6 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Bell, Coins, Globe, CalendarDays, Clock, Sparkles, Target, Zap } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { PushDeviceRow } from "@/features/notifications/components/PushDeviceRow";
 import { SettingsScreen } from "./SettingsScreen";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsRow } from "./SettingsRow";
@@ -88,14 +87,7 @@ function timeZoneOptions(): Option<string>[] {
 
 type Picker = "currency" | "locale" | "weekStart" | "timeZone" | null | "billDays";
 
-export function DefaultsScreen({
-  initial,
-  pushPublicKey = null,
-}: {
-  initial: PlainSettings;
-  /** Set when the server has VAPID keys; enables the device push toggle. */
-  pushPublicKey?: string | null;
-}) {
+export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
   const { settings, save } = useSettingsAutosave(initial);
   const [picker, setPicker] = useState<Picker>(null);
   const close = (open: boolean) => {
@@ -267,11 +259,7 @@ export function DefaultsScreen({
       <div id="notifications" className="scroll-mt-24">
         <SettingsSection
           title="Notifications"
-          footer={
-            pushPublicKey
-              ? "They appear in the bell on Home, and on this device if you turn that on. Nothing is sent by email."
-              : "In-app only: they appear in the bell on Home. Nothing is sent by email or push."
-          }
+          footer="In-app only: they appear in the bell on Home. Nothing is sent by email or push."
         >
           <SettingsRow
             icon={<Bell className="h-4 w-4" />}
@@ -306,7 +294,6 @@ export function DefaultsScreen({
               />
             }
           />
-          {pushPublicKey ? <PushDeviceRow publicKey={pushPublicKey} /> : null}
         </SettingsSection>
       </div>
 
