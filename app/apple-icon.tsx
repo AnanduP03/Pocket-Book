@@ -1,8 +1,10 @@
 import { ImageResponse } from "next/og";
+import { BRAND_INK, BRAND_MINT, LOGO_PATH, LOGO_VIEWBOX } from "@/lib/brand/logo";
 
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 
+// iOS rounds the corners itself, so the tile is a plain square.
 export default function AppleIcon() {
   return new ImageResponse(
     (
@@ -13,25 +15,12 @@ export default function AppleIcon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #a6e3c4 0%, #7fd1a8 60%, #5fb98c 100%)",
+          background: BRAND_MINT,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 112,
-            fontWeight: 700,
-            fontFamily: "ui-serif, Georgia, serif",
-            color: "#0f1512",
-            letterSpacing: -4,
-            lineHeight: 1,
-            paddingBottom: 8,
-          }}
-        >
-          P
-        </div>
+        <svg width={122} height={122} viewBox={LOGO_VIEWBOX}>
+          <path fill={BRAND_INK} fillRule="evenodd" d={LOGO_PATH} />
+        </svg>
       </div>
     ),
     { ...size },

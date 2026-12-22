@@ -4,6 +4,8 @@ import { formatCurrency } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
 import type { Report } from "../lib/report";
 import { ReportToolbar } from "./ReportToolbar";
+import { LogoMark } from "@/components/brand/LogoMark";
+import { Wordmark } from "@/components/brand/Wordmark";
 
 type Props = {
   report: Report;
@@ -53,6 +55,11 @@ export function ReportView({
       />
 
       <header className="flex flex-col gap-1">
+        {/* Printed copies carry the brand; on screen the app chrome already does. */}
+        <div className="mb-3 hidden items-center gap-2 print:flex">
+          <LogoMark className="h-6 w-6" small />
+          <Wordmark className="h-4 w-auto" />
+        </div>
         <p className="eyebrow text-(--muted)">Financial summary</p>
         <h2 className="font-display text-2xl tracking-tight text-(--text)">{periodLabel}</h2>
         <p className="text-xs text-(--muted)">

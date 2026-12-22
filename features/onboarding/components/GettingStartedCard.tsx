@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { AppIcon } from "@/components/brand/AppIcon";
 import { Button } from "@/components/ui/button";
 import { emitAppEvent } from "@/lib/events";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,8 @@ export function GettingStartedCard({ steps }: { steps: OnboardingStep[] }) {
     <section aria-labelledby="getting-started-title">
       <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <AppIcon className="h-10 w-10" />
+          <div className="min-w-0 flex-1">
             <h2 id="getting-started-title" className="text-base font-semibold text-(--text)">
               Welcome to Pocketbook
             </h2>

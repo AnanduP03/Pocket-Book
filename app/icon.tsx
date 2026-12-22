@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { BRAND_INK, BRAND_MINT, LOGO_PATH, LOGO_VIEWBOX } from "@/lib/brand/logo";
 
 export const contentType = "image/png";
 
@@ -6,6 +7,9 @@ export function generateImageMetadata() {
   return [
     { id: "192", size: { width: 192, height: 192 }, contentType: "image/png" },
     { id: "512", size: { width: 512, height: 512 }, contentType: "image/png" },
+    // Android crops maskable icons to a circle: the mark sits inside the
+    // central 80% safe zone.
+    { id: "maskable", size: { width: 512, height: 512 }, contentType: "image/png" },
   ];
 }
 
@@ -14,10 +18,9 @@ export default async function Icon({
 }: {
   id: Promise<string | number>;
 }) {
-  const variant = await id;
+  const variant = String(await id);
   const px = variant === "192" ? 192 : 512;
-  const radius = Math.round(px * 0.22);
-  const fontSize = Math.round(px * 0.62);
+  const mark = Math.round(px * (variant === "maskable" ? 0.56 : 0.7));
   return new ImageResponse(
     (
       <div
@@ -27,26 +30,13 @@ export default async function Icon({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #a6e3c4 0%, #7fd1a8 60%, #5fb98c 100%)",
-          borderRadius: radius,
+          background: BRAND_MINT,
+          borderRadius: variant === "maskable" ? 0 : Math.round(px * 0.22),
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize,
-            fontWeight: 700,
-            fontFamily: "ui-serif, Georgia, serif",
-            color: "#0f1512",
-            letterSpacing: -Math.round(px * 0.025),
-            lineHeight: 1,
-            paddingBottom: Math.round(px * 0.04),
-          }}
-        >
-          P
-        </div>
+        <svg width={mark} height={mark} viewBox={LOGO_VIEWBOX}>
+          <path fill={BRAND_INK} fillRule="evenodd" d={LOGO_PATH} />
+        </svg>
       </div>
     ),
     { width: px, height: px },

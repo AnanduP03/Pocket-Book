@@ -14,7 +14,9 @@
       font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
     main { min-height:100%; display:flex; flex-direction:column; align-items:center;
       justify-content:center; gap:12px; padding:24px; text-align:center; }
-    .dot { width:48px; height:48px; border-radius:999px; background:var(--accent); opacity:.6; }
+    .mark { width:56px; height:56px; border-radius:22%; background:#7fd1a8; display:flex;
+      align-items:center; justify-content:center; }
+    .mark svg { width:70%; height:70%; }
     h1 { margin:0; font-size:22px; font-weight:600; letter-spacing:-.01em; }
     p { margin:0; max-width:32ch; line-height:1.5; color:var(--muted); font-size:15px; }
     button { margin-top:8px; border:0; border-radius:10px; padding:12px 20px; font:inherit;
@@ -24,7 +26,7 @@
 </head>
 <body>
   <main>
-    <div class="dot" aria-hidden="true"></div>
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 256 256"><path fill="#13201a" fill-rule="evenodd" d="M66 32H130A74 74 0 0 1 130 180H92V210A14 14 0 0 1 78 224H66A14 14 0 0 1 52 210V46A14 14 0 0 1 66 32ZM130 68A38 38 0 1 0 130 144A38 38 0 1 0 130 68ZM130 83A23 23 0 1 0 130 129A23 23 0 1 0 130 83Z"/></svg></div>
     <h1>You&rsquo;re offline</h1>
     <p>Pocketbook can&rsquo;t reach the network, and this page hasn&rsquo;t been opened on this device yet. Pages you&rsquo;ve already visited are still available.</p>
     <button type="button" onclick="location.reload()">Try again</button>
