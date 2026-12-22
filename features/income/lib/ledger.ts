@@ -12,13 +12,31 @@
 
 export type Period = string; // "YYYY-MM"
 
-export type LedgerSource = {
+/** When in the month pay arrives: a set date, the Nth working day, or the last working day. */
+export type PaydayKind = "day" | "working_day" | "last_working_day";
+/** A set date that lands on a weekend: keep it, or move to the working day before / after. */
+export type WeekendShift = "none" | "before" | "after";
+/**
+ * Which month a payment counts for, relative to the month it arrives in.
+ * `same`: the month it arrives. `previous`: paid in arrears (December's
+ * pay lands in January). `next`: paid in advance (January's pay lands on
+ * the last working day of December).
+ */
+export type PaidFor = "same" | "previous" | "next";
+
+export type PaydayRule = {
+  paydayKind: PaydayKind;
+  /** Day of month (1–31) for `day`, N (1–23) for `working_day`; null for last_working_day. */
+  paydayDay: number | null;
+  /** Only for `day`; absent means "none". */
+  weekendShift?: WeekendShift | undefined;
+  paidFor: PaidFor;
+};
+
+export type LedgerSource = PaydayRule & {
   id: string;
   name: string;
   amounts: { fromPeriod: Period; amountPaise: number }[];
-  paydayKind: "day" | "last_working_day";
-  paydayDay: number | null;
-  paidFor: "same" | "previous";
   endPeriod: Period | null;
 };
 
@@ -98,14 +116,42 @@ export function lastWorkingDay(p: Period): Date {
   return d;
 }
 
-/** The day pay for month `p` is expected (in the following month when paid in arrears). */
-export function paydayFor(s: Pick<LedgerSource, "paydayKind" | "paydayDay" | "paidFor">, p: Period): Date {
-  const arrives = s.paidFor === "previous" ? shiftPeriod(p, 1) : p;
+const isWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+
+/** The Nth Monday–Friday of a month; the last one when the month has fewer. */
+export function nthWorkingDay(p: Period, n: number): Date {
+  const start = periodStart(p);
+  const d = new Date(start);
+  let count = 0;
+  let last = d;
+  while (d.getUTCMonth() === start.getUTCMonth()) {
+    if (!isWeekend(d)) {
+      count++;
+      last = new Date(d);
+      if (count === Math.max(1, n)) return last;
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return last;
+}
+
+/** How many months after the month it counts for a payment arrives. */
+export function arrivalOffset(paidFor: PaidFor): number {
+  return paidFor === "previous" ? 1 : paidFor === "next" ? -1 : 0;
+}
+
+/** The day pay for month `p` is expected to arrive. */
+export function paydayFor(s: PaydayRule, p: Period): Date {
+  const arrives = shiftPeriod(p, arrivalOffset(s.paidFor));
   if (s.paydayKind === "last_working_day") return lastWorkingDay(arrives);
+  if (s.paydayKind === "working_day") return nthWorkingDay(arrives, s.paydayDay ?? 1);
   const start = periodStart(arrives);
   const days = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
   const day = Math.min(Math.max(s.paydayDay ?? 1, 1), days);
-  return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), day));
+  const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), day));
+  const step = s.weekendShift === "before" ? -1 : s.weekendShift === "after" ? 1 : 0;
+  if (step !== 0) while (isWeekend(d)) d.setUTCDate(d.getUTCDate() + step);
+  return d;
 }
 
 export function receiptFor(

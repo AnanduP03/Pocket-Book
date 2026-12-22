@@ -6,6 +6,7 @@ import {
   lastWorkingDay,
   legacyEntriesToSteps,
   monthIncome,
+  nthWorkingDay,
   paydayFor,
   periodOf,
   periodStart,
@@ -213,5 +214,30 @@ describe("legacy migration", () => {
 
   it("creates nothing from no entries", () => {
     expect(legacyEntriesToSteps([])).toEqual([]);
+  });
+});
+
+describe("payday rules", () => {
+  it("finds the Nth working day, capped at the month's last", () => {
+    expect(nthWorkingDay("2026-12", 1)).toEqual(utc(2026, 12, 1)); // Tue
+    expect(nthWorkingDay("2026-12", 5)).toEqual(utc(2026, 12, 7)); // skips Sat 5 / Sun 6
+    expect(nthWorkingDay("2026-11", 1)).toEqual(utc(2026, 11, 2)); // 1 Nov is a Sunday
+    expect(nthWorkingDay("2026-02", 23)).toEqual(utc(2026, 2, 27)); // only 20 that month
+  });
+  it("moves a set date off the weekend when asked", () => {
+    const rule = { paydayKind: "day" as const, paydayDay: 5, paidFor: "same" as const };
+    expect(paydayFor({ ...rule, weekendShift: "none" }, "2026-12")).toEqual(utc(2026, 12, 5));
+    expect(paydayFor({ ...rule, weekendShift: "before" }, "2026-12")).toEqual(utc(2026, 12, 4));
+    expect(paydayFor({ ...rule, weekendShift: "after" }, "2026-12")).toEqual(utc(2026, 12, 7));
+    expect(paydayFor(rule, "2026-12")).toEqual(utc(2026, 12, 5));
+  });
+  it("pays a month in advance: January's salary on the last working day of December", () => {
+    const s = salary({ paidFor: "next" });
+    expect(paydayFor(s, "2027-01")).toEqual(utc(2026, 12, 31));
+    expect(paydayFor(s, "2026-12")).toEqual(utc(2026, 11, 30));
+  });
+  it("combines working-day rules with arrears", () => {
+    const s = salary({ paydayKind: "working_day", paydayDay: 3, paidFor: "previous" });
+    expect(paydayFor(s, "2026-12")).toEqual(utc(2027, 1, 5)); // Fri 1, Mon 4, Tue 5
   });
 });

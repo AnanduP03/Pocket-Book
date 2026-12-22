@@ -81,7 +81,7 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
         return;
       }
       await invalidateFor(queryClient, "income");
-      toast.success(editing ? "Saved" : `${ONE_OFF_LABELS[res.data.kind ?? "other"]} logged`);
+      toast.success(editing ? "Saved" : `${ONE_OFF_LABELS[res.data.kind ?? "other"]} added`);
       onOpenChange(false);
     },
     onError: () => setErrors({ root: "Couldn't save that. Check your connection and try again." }),
@@ -120,7 +120,7 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
   return (
     <>
         <SheetHeader>
-          <SheetTitle>{editing ? "One-off income" : "Log one-off income"}</SheetTitle>
+          <SheetTitle>{editing ? "Extra money" : "Add extra money"}</SheetTitle>
           {editing ? null : <SheetDescription>Money that doesn&rsquo;t come every month.</SheetDescription>}
         </SheetHeader>
 
@@ -201,7 +201,7 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
               </Button>
             )}
             <Button type="submit" disabled={busy || v.amountPaise <= 0}>
-              {save.isPending ? "Saving…" : v.amountPaise <= 0 ? "Enter an amount" : editing ? "Save changes" : "Log it"}
+              {save.isPending ? "Saving…" : v.amountPaise <= 0 ? "Enter an amount" : editing ? "Save changes" : "Add it"}
             </Button>
           </SheetFooter>
         </form>

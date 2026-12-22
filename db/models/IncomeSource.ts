@@ -3,11 +3,15 @@ import { Schema, model, models, type Model, type Types } from "mongoose";
 /** "YYYY-MM": the month an amount or a payment belongs to. */
 export const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export type PaydayKind = "day" | "last_working_day";
-/** `same`: pay for a month arrives in that month. `previous`: it arrives
- *  early the next month (paid in arrears) but still counts for the month
- *  it was earned. */
-export type PaidFor = "same" | "previous";
+/** `day`: a set date. `working_day`: the Nth Monday–Friday. `last_working_day`. */
+export type PaydayKind = "day" | "working_day" | "last_working_day";
+/** For a set date on a weekend: keep it, or move to the working day before/after. */
+export type WeekendShift = "none" | "before" | "after";
+/** Which month a payment counts for, relative to when it arrives.
+ *  `same`: the month it arrives. `previous`: it arrives the month after
+ *  (paid in arrears). `next`: it arrives the month before (paid in advance,
+ *  like January's salary on the last working day of December). */
+export type PaidFor = "same" | "previous" | "next";
 
 export interface IncomeAmountStep {
   /** First month this amount applies to; it holds until the next step. */
@@ -27,8 +31,9 @@ export interface IncomeSourceDoc {
   name: string;
   amounts: IncomeAmountStep[];
   paydayKind: PaydayKind;
-  /** 1–31, clamped to the month's length. Null for last_working_day. */
+  /** 1–31 for `day` (clamped to the month's length), N for `working_day`. Null for last_working_day. */
   paydayDay: number | null;
+  weekendShift: WeekendShift;
   paidFor: PaidFor;
   /** Last month it pays for; null while ongoing. */
   endPeriod: string | null;
@@ -66,9 +71,10 @@ const incomeSourceSchema = new Schema<IncomeSourceDoc>(
         message: "A source needs at least one amount",
       },
     },
-    paydayKind: { type: String, enum: ["day", "last_working_day"], required: true, default: "day" },
+    paydayKind: { type: String, enum: ["day", "working_day", "last_working_day"], required: true, default: "day" },
     paydayDay: { type: Number, min: 1, max: 31, default: 1 },
-    paidFor: { type: String, enum: ["same", "previous"], required: true, default: "same" },
+    weekendShift: { type: String, enum: ["none", "before", "after"], default: "none" },
+    paidFor: { type: String, enum: ["same", "previous", "next"], required: true, default: "same" },
     endPeriod: { type: String, default: null, match: PERIOD_RE },
     note: { type: String, default: null, maxlength: 280 },
     legacy: { type: Boolean, default: false },

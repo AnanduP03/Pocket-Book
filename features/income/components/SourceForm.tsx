@@ -9,14 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { FormError, FormField, FormHint } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { invalidateFor } from "@/lib/query-keys";
 import { createIncomeSourceAction, updateIncomeSourceAction, type ActionResult } from "../actions";
 import { MonthSelect } from "./MonthSelect";
 import type { PlainIncomeSource } from "@/db/repositories/income";
-import type { Period } from "../lib/ledger";
+import { paydayFor, shiftPeriod, type PaidFor, type PaydayKind, type Period, type WeekendShift } from "../lib/ledger";
+import { monthLabel, shortDate } from "../lib/view-model";
 
 type Props = {
   open: boolean;
@@ -32,12 +32,19 @@ type Values = {
   name: string;
   amountPaise: number;
   fromPeriod: Period;
-  paydayKind: "day" | "last_working_day";
+  paydayKind: PaydayKind;
   paydayDay: number;
-  paidFor: "same" | "previous";
+  weekendShift: WeekendShift;
+  paidFor: PaidFor;
 };
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const WORKING_DAYS = Array.from({ length: 23 }, (_, i) => i + 1);
+
+function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+}
 
 function initial(source: PlainIncomeSource | undefined, current: Period): Values {
   return {
@@ -46,6 +53,7 @@ function initial(source: PlainIncomeSource | undefined, current: Period): Values
     fromPeriod: current,
     paydayKind: source?.paydayKind ?? "last_working_day",
     paydayDay: source?.paydayDay ?? 1,
+    weekendShift: source?.weekendShift ?? "none",
     paidFor: source?.paidFor ?? "same",
   };
 }
@@ -73,7 +81,8 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
     mutationFn: (vals) => {
       const payday = {
         paydayKind: vals.paydayKind,
-        paydayDay: vals.paydayKind === "day" ? vals.paydayDay : null,
+        paydayDay: vals.paydayKind === "last_working_day" ? null : vals.paydayDay,
+        weekendShift: vals.paydayKind === "day" ? vals.weekendShift : ("none" as const),
         paidFor: vals.paidFor,
       };
       return source
@@ -163,27 +172,56 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
           )}
 
           <FormField>
-            <Label id="src-payday-label">Payday</Label>
+            <Label id="src-payday-label">When it arrives</Label>
             <SegmentedControl
-              ariaLabel="Payday"
+              ariaLabel="When it arrives"
               fullWidth
               value={v.paydayKind}
-              onChange={(k) => set("paydayKind", k)}
+              onChange={(k) => {
+                set("paydayKind", k);
+                if (k === "working_day" && v.paydayDay > 23) set("paydayDay", 1);
+              }}
               options={[
-                { value: "last_working_day", label: "Last working day" },
                 { value: "day", label: "A set date" },
+                { value: "working_day", label: "Nth working day" },
+                { value: "last_working_day", label: "Last working day" },
               ]}
             />
             {v.paydayKind === "day" ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Select value={String(v.paydayDay)} onValueChange={(d) => set("paydayDay", Number(d))}>
+                  <SelectTrigger aria-label="Day of the month" className="h-11">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DAYS.map((d) => (
+                      <SelectItem key={d} value={String(d)}>
+                        {ordinal(d)}
+                        {d > 28 ? " (or the last day)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={v.weekendShift} onValueChange={(w) => set("weekendShift", w as WeekendShift)}>
+                  <SelectTrigger aria-label="If it falls on a weekend" className="h-11">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Even on a weekend</SelectItem>
+                    <SelectItem value="before">If weekend, Friday before</SelectItem>
+                    <SelectItem value="after">If weekend, Monday after</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : v.paydayKind === "working_day" ? (
               <Select value={String(v.paydayDay)} onValueChange={(d) => set("paydayDay", Number(d))}>
-                <SelectTrigger aria-label="Day of the month" className="h-11">
+                <SelectTrigger aria-label="Which working day" className="h-11">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {DAYS.map((d) => (
+                  {WORKING_DAYS.map((d) => (
                     <SelectItem key={d} value={String(d)}>
-                      {d}
-                      {d > 28 ? " (or the month's last day)" : ""}
+                      {ordinal(d)} working day
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -194,21 +232,21 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
             <FormError message={errors.paydayDay} />
           </FormField>
 
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p id="src-arrears" className="text-sm font-medium text-(--text)">
-                Arrives early the next month
-              </p>
-              <p className="text-xs text-(--muted)">
-                Counted toward the month it was earned, like December&rsquo;s pay that lands on 2 January.
-              </p>
-            </div>
-            <Switch
-              checked={v.paidFor === "previous"}
-              onCheckedChange={(on) => set("paidFor", on ? "previous" : "same")}
-              ariaLabel="Arrives early the next month"
+          <FormField>
+            <Label id="src-paidfor-label">It&rsquo;s pay for</Label>
+            <SegmentedControl
+              ariaLabel="It's pay for"
+              fullWidth
+              value={v.paidFor}
+              onChange={(k) => set("paidFor", k)}
+              options={[
+                { value: "previous", label: "Month before" },
+                { value: "same", label: "Same month" },
+                { value: "next", label: "Month after" },
+              ]}
             />
-          </div>
+            <FormHint>{paydayPreview(v, current, locale)}</FormHint>
+          </FormField>
 
           <FormError message={errors.root} />
 
@@ -223,4 +261,17 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
         </form>
     </>
   );
+}
+
+/** "January's pay arrives Thu, 31 Dec." for the next two months. */
+function paydayPreview(v: Values, current: Period, locale: string): string {
+  const rule = {
+    paydayKind: v.paydayKind,
+    paydayDay: v.paydayKind === "last_working_day" ? null : v.paydayDay,
+    weekendShift: v.weekendShift,
+    paidFor: v.paidFor,
+  };
+  return [current, shiftPeriod(current, 1)]
+    .map((p) => `${monthLabel(p, locale, false)}’s pay arrives ${shortDate(paydayFor(rule, p), locale)}.`)
+    .join(" ");
 }

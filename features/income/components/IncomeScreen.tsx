@@ -22,7 +22,7 @@ import {
   type IncomeOverview,
 } from "../actions";
 import { paydayFor, type IncomeLedger, type Period, type SourceStatus } from "../lib/ledger";
-import { buildIncomeView, monthLabel, shortDate, statusLine } from "../lib/view-model";
+import { buildIncomeView, groupRows, monthLabel, pastPayLine, payLine, shortDate, type SourceRow } from "../lib/view-model";
 import { ONE_OFF_LABELS } from "../lib/labels";
 import type { PlainIncomeReceipt, PlainIncomeSource } from "@/db/repositories/income";
 
@@ -125,7 +125,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
       <NavHeader
         back={{ href: "/money", label: "Money" }}
         title="Income"
-        description="Your regular pay and any one-off money. Free cash starts from here."
+        description="Money coming in: your regular pay and anything extra."
         action={empty ? undefined : addButton}
       />
 
@@ -133,12 +133,12 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
         <EmptyState
           icon={<ArrowDownToLine />}
           title="Add your income"
-          description="Start with your salary or anything else that arrives every month. A bonus or a freelance payment can go in as a one-off."
+          description="Start with your salary or anything else that arrives every month. A bonus or a freelance payment goes in as extra money."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button onClick={() => setAdding("regular")}>Add regular income</Button>
               <Button variant="outline" onClick={() => setAdding("oneoff")}>
-                Log a one-off
+                Add extra money
               </Button>
             </div>
           }
@@ -147,18 +147,16 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
         <>
           <MonthSummary view={view} locale={locale} money={money} />
 
-          {view.rows.length > 0 ? (
-            <section aria-labelledby="inc-regular" className="flex flex-col gap-2">
-              <h2 id="inc-regular" className="px-1 text-sm font-semibold text-(--muted)">
-                Regular
-              </h2>
+          {(() => {
+            const groups = groupRows(view.rows);
+            const renderRows = (rows: SourceRow[]) => (
               <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
-                {view.rows.map((r) => (
+                {rows.map((r) => (
                   <SourceRowItem
                     key={`${r.source.id}:${r.period}`}
                     name={r.source.name}
                     status={r.status}
-                    line={statusLine(r.status, locale, r.period, view.current)}
+                    line={payLine(r.status, r.period, locale)}
                     money={money}
                     busy={quickReceive.isPending}
                     onOpen={() => setOpenSource({ id: r.source.id, period: r.period })}
@@ -174,20 +172,39 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                   />
                 ))}
               </ul>
-            </section>
-          ) : null}
+            );
+            const section = (id: string, title: string, rows: SourceRow[], hint?: string) =>
+              rows.length > 0 ? (
+                <section aria-labelledby={id} className="flex flex-col gap-2">
+                  <div className="px-1">
+                    <h2 id={id} className="text-sm font-semibold text-(--muted)">
+                      {title}
+                    </h2>
+                    {hint ? <p className="text-xs text-(--muted)">{hint}</p> : null}
+                  </div>
+                  {renderRows(rows)}
+                </section>
+              ) : null;
+            return (
+              <>
+                {section("inc-waiting", "Waiting for", groups.waiting, "Past its payday. Mark it received once it's in.")}
+                {section("inc-coming", "Coming up", groups.coming)}
+                {section("inc-received", "Received", groups.received)}
+              </>
+            );
+          })()}
 
           <section aria-labelledby="inc-oneoff" className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3 px-1">
               <h2 id="inc-oneoff" className="text-sm font-semibold text-(--muted)">
-                One-offs in {monthLabel(view.current, locale, false)}
+                Extra money in {monthLabel(view.current, locale, false)}
               </h2>
               <Button variant="ghost" size="sm" onClick={() => setAdding("oneoff")}>
-                <Plus className="h-3.5 w-3.5" aria-hidden /> Log one-off
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Add
               </Button>
             </div>
             {view.oneOffs.length === 0 ? (
-              <p className="px-1 text-sm text-(--muted)">A bonus, freelance work or interest goes here.</p>
+              <p className="px-1 text-sm text-(--muted)">Nothing extra yet. A bonus, a freelance job or interest goes here.</p>
             ) : (
               <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
                 {view.oneOffs.map((r) => {
@@ -207,10 +224,10 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                         <RowIcon kind="oneoff" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-(--text)">
-                            {full?.note || ONE_OFF_LABELS[r.kind as keyof typeof ONE_OFF_LABELS] || "One-off"}
+                            {full?.note || ONE_OFF_LABELS[r.kind as keyof typeof ONE_OFF_LABELS] || "Extra"}
                           </span>
                           <span className="block truncate text-xs text-(--muted)">
-                            {ONE_OFF_LABELS[r.kind as keyof typeof ONE_OFF_LABELS] ?? "One-off"}
+                            {ONE_OFF_LABELS[r.kind as keyof typeof ONE_OFF_LABELS] ?? "Extra"}
                             {r.receivedDate ? ` · ${shortDate(r.receivedDate, locale)}` : ""}
                           </span>
                         </span>
@@ -267,7 +284,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                                 >
                                   <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm text-(--text)">{l.source.name}</span>
-                                    <span className="block text-xs text-(--muted)">{pastLine(l.status, locale)}</span>
+                                    <span className="block text-xs text-(--muted)">{pastPayLine(l.status, g.period, locale)}</span>
                                   </span>
                                   <span className="pb-num text-sm text-(--text)">{money(l.amountPaise)}</span>
                                 </button>
@@ -309,7 +326,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
           {view.stopped.length > 0 ? (
             <section aria-labelledby="inc-stopped" className="flex flex-col gap-2">
               <h2 id="inc-stopped" className="px-1 text-sm font-semibold text-(--muted)">
-                Stopped
+                Ended
               </h2>
               <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
                 {view.stopped.map((s) => (
@@ -321,7 +338,7 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-(--text)">{s.name}</span>
-                        <span className="block text-xs text-(--muted)">Last paid for {monthLabel(s.endPeriod!, locale)}</span>
+                        <span className="block text-xs text-(--muted)">Ended after {monthLabel(s.endPeriod!, locale)}</span>
                       </span>
                     </button>
                   </li>
@@ -333,18 +350,18 @@ export function IncomeScreen({ initial, currency, locale, openAdd = null }: Prop
           {data.sources.length > 0 ? (
             <Card className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-(--text)">Count pay before it arrives</p>
+                <p className="text-sm font-medium text-(--text)">Plan with pay that&rsquo;s still to come</p>
                 <p className="text-xs text-(--muted)">
                   {data.countExpected
-                    ? "Free cash includes this month's pay from the 1st, so you can plan the whole month."
-                    : "Free cash includes pay only once you mark it received."}
+                    ? "On: free cash counts this month's pay from the 1st, before it arrives."
+                    : "Off: free cash counts pay only once you mark it received."}
                 </p>
               </div>
               <Switch
                 checked={data.countExpected}
                 onCheckedChange={(on) => counting.mutate(on)}
                 disabled={counting.isPending}
-                ariaLabel="Count pay before it arrives"
+                ariaLabel="Plan with pay that's still to come"
               />
             </Card>
           ) : null}
@@ -418,7 +435,7 @@ function AddIncomeSheets({
       <OneOffForm open={adding === "oneoff"} onOpenChange={(o) => !o && setAdding(null)} currency={currency} locale={locale} />
       {adding ? (
         <div className="sr-only" aria-live="polite">
-          {adding === "regular" ? "Adding regular income" : "Logging one-off income"}
+          {adding === "regular" ? "Adding regular income" : "Adding extra money"}
         </div>
       ) : null}
     </>
@@ -435,40 +452,42 @@ function MonthSummary({
   money: (p: number) => string;
 }) {
   const m = view.month;
-  const facts: string[] = [];
-  if (m.receivedPaise > 0) facts.push(`${money(m.receivedPaise)} received`);
-  if (m.pendingPaise > 0) {
-    const when = view.nextPayday ? ` ${shortDate(view.nextPayday.date, locale)}` : "";
-    facts.push(
-      m.pendingCounted
-        ? `${money(m.pendingPaise)} expected${when}`
-        : `${money(m.pendingPaise)} expected${when}, not counted until it arrives`,
-    );
-  }
-  if (m.oneOffPaise > 0) facts.push(`${money(m.oneOffPaise)} one-off`);
+  const month = monthLabel(view.current, locale, false);
   const arrived = m.receivedPaise + m.oneOffPaise;
   const whole = arrived + m.pendingPaise;
+  const facts: { label: string; value: string }[] = [];
+  if (arrived > 0) facts.push({ label: "Already in", value: money(arrived) });
+  if (m.pendingPaise > 0) {
+    const when = view.nextPayday ? `, next on ${shortDate(view.nextPayday.date, locale)}` : "";
+    facts.push({
+      label: m.pendingCounted ? `Still to come${when}` : `Still to come${when} (not counted yet)`,
+      value: money(m.pendingPaise),
+    });
+  }
   return (
     <Card padding="lg" className="flex flex-col gap-3">
-      <p className="text-sm text-(--muted)">{monthLabel(view.current, locale)}</p>
+      <p className="text-sm text-(--muted)">Income for {month}</p>
       <p className="font-display pb-num text-4xl tracking-tight text-(--text) lg:text-5xl">{money(m.totalPaise)}</p>
       {whole > 0 ? (
         <div
           className="h-1.5 overflow-hidden rounded-full bg-(--surface-2)"
           role="img"
-          aria-label={`${money(arrived)} of ${money(whole)} has arrived`}
+          aria-label={`${money(arrived)} of ${money(whole)} is in`}
         >
           <div className="h-full rounded-full bg-(--accent)" style={{ width: `${Math.round((arrived / whole) * 100)}%` }} />
         </div>
       ) : null}
       {facts.length ? (
-        <ul className="flex flex-col gap-0.5 text-sm text-(--muted)">
+        <dl className="flex flex-col gap-1 text-sm">
           {facts.map((f) => (
-            <li key={f}>{f}</li>
+            <div key={f.label} className="flex items-baseline justify-between gap-3">
+              <dt className="text-(--muted)">{f.label}</dt>
+              <dd className="pb-num text-(--text)">{f.value}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       ) : (
-        <p className="text-sm text-(--muted)">Nothing expected this month.</p>
+        <p className="text-sm text-(--muted)">Nothing expected for {month}.</p>
       )}
     </Card>
   );
@@ -533,23 +552,10 @@ function SourceRowItem({
       {onReceive ? (
         <div className="pr-3">
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onReceive}>
-            Got it
+            Mark received
           </Button>
         </div>
       ) : null}
     </li>
   );
 }
-
-/** Past months: no "late" warnings, just what was recorded. */
-function pastLine(status: SourceStatus, locale: string): string {
-  switch (status.kind) {
-    case "received":
-      return status.date ? `Received ${shortDate(status.date, locale)}` : "Received";
-    case "skipped":
-      return "Didn't come";
-    default:
-      return "Expected (not marked)";
-  }
-}
-
