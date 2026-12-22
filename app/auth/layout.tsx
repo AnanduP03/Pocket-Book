@@ -14,7 +14,7 @@ export default function AuthLayout({
     <div className="flex min-h-screen flex-col items-center justify-center bg-(--bg) px-4 py-10">
       <div className="mb-6 flex items-center gap-2">
         <span
-          className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/40"
+          className="flex h-9 w-9 items-center justify-center rounded-input bg-(--accent)/40"
           aria-hidden
         >
           <Wallet className="h-4 w-4 text-(--text)" />
@@ -23,7 +23,7 @@ export default function AuthLayout({
           Pocketbook
         </span>
       </div>
-      <div className="w-full max-w-sm rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-6 shadow-(--shadow-sheet)">
+      <div className="w-full max-w-sm rounded-card border border-(--border) bg-(--surface) p-6 shadow-sheet">
         {children}
       </div>
     </div>

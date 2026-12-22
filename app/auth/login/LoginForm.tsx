@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,18 +10,17 @@ import { Label } from "@/components/ui/label";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { safeReturnTo } from "@/lib/auth/return-to";
 
-const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z.string().min(1, "Enter your password"),
-});
+// Plain react-hook-form rules, not a zod resolver: this is the app's entry
+// page, and zod alone was ~30 KB gzipped of its JavaScript. The server
+// (auth.ts) validates and normalizes the credentials again.
+type LoginInput = { email: string; password: string };
 
-type LoginInput = z.infer<typeof loginSchema>;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginForm({ returnTo }: { returnTo: string }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const form = useForm<LoginInput>({
-    resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
 
@@ -59,7 +56,11 @@ export function LoginForm({ returnTo }: { returnTo: string }) {
           autoComplete="email"
           autoFocus
           placeholder="you@example.com"
-          {...form.register("email")}
+          {...form.register("email", {
+            setValueAs: (v: string) => v.trim().toLowerCase(),
+            required: "Enter a valid email",
+            pattern: { value: EMAIL_PATTERN, message: "Enter a valid email" },
+          })}
           aria-invalid={Boolean(form.formState.errors.email)}
         />
         <FormError message={form.formState.errors.email?.message} />
@@ -72,7 +73,7 @@ export function LoginForm({ returnTo }: { returnTo: string }) {
           type="password"
           autoComplete="current-password"
           placeholder="••••••••"
-          {...form.register("password")}
+          {...form.register("password", { required: "Enter your password" })}
           aria-invalid={Boolean(form.formState.errors.password)}
         />
         <FormError message={form.formState.errors.password?.message} />

@@ -25,7 +25,7 @@ export default async function LoginPage({
       {expired === "1" ? (
         <p
           role="status"
-          className="rounded-[var(--radius-input)] border border-(--border) px-3 py-2 text-sm text-(--muted)"
+          className="rounded-input border border-(--border) px-3 py-2 text-sm text-(--muted)"
         >
           Your session ended. Please sign in again.
         </p>

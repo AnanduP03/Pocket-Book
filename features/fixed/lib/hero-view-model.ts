@@ -8,6 +8,7 @@ export type HeroViewModel = {
     duePaise: number;
     paidPaise: number;
     remainingPaise: number;
+    arrearsPaise: number;
     overdueCount: number;
     upcomingCount: number;
     allPaid: boolean;
@@ -23,7 +24,8 @@ export type HeroViewModel = {
 export function heroViewModel(
   items: PlainFixedExpense[],
   monthPayments: PlainPayment[],
-  now: Date = new Date(),
+  /** The user's day as UTC midnight (todayInTimeZone). */
+  now: Date,
 ): HeroViewModel {
   const tms = thisMonthSummary(items, monthPayments, now);
   const nothingDue = tms.duePaise === 0;
@@ -47,6 +49,7 @@ export function heroViewModel(
       duePaise: tms.duePaise,
       paidPaise: tms.paidPaise,
       remainingPaise: tms.remainingPaise,
+      arrearsPaise: tms.arrearsPaise,
       overdueCount: tms.overdueCount,
       upcomingCount,
       allPaid,

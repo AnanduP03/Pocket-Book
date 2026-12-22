@@ -89,7 +89,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex gap-0.5 rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2) p-0.5",
+        "inline-flex gap-0.5 rounded-input border border-(--border) bg-(--surface-2) p-0.5",
         fullWidth && "flex w-full",
         className,
       )}
@@ -118,7 +118,7 @@ export function SegmentedControl<T extends string>({
                 : "text-sm sm:min-h-9",
               fullWidth && "flex-1",
               active
-                ? "bg-(--surface) text-(--text) shadow-sm"
+                ? "bg-(--surface) text-(--text) shadow-raised"
                 : "text-(--muted) hover:text-(--text)",
             )}
           >

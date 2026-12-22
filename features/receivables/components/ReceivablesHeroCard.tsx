@@ -21,10 +21,10 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
   return (
     <section
       aria-label="Receivables summary"
-      className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-5 py-4"
+      className="rounded-card border border-(--border) bg-(--surface) px-5 py-4"
     >
       <div className="flex flex-col gap-1">
-        <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+        <p className="eyebrow text-(--muted)">
           Outstanding
         </p>
         <p className="font-display text-4xl pb-num tracking-tight text-(--text) lg:text-5xl">
@@ -38,7 +38,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
       </div>
       <div className="mt-4 flex gap-6 border-t border-(--border) pt-3 text-sm">
         <div>
-          <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
+          <p className="eyebrow text-(--muted)">
             Recovered
           </p>
           <p className="pb-num text-(--text)">
@@ -46,7 +46,7 @@ export function ReceivablesHeroCard({ items, recovered, currency, locale }: Prop
           </p>
         </div>
         <div>
-          <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
+          <p className="eyebrow text-(--muted)">
             Overdue
           </p>
           <p

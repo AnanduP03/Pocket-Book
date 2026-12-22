@@ -5,7 +5,7 @@
 //   /dashboard  (Home)                                         0
 //   /fixed      (Bills)                                        1
 //   /variable   (Spending)                                     2
-//   /money + income / savings / receivables                    3
+//   /money + income / savings / receivables / budgets          3
 //   categories / settings (reached from the profile menu)      4
 //
 // Auth & marketing pages are not part of the tab bar — they get no
@@ -13,12 +13,14 @@
 
 export const TAB_ORDER: { prefix: string; index: number }[] = [
   { prefix: "/dashboard", index: 0 },
+  { prefix: "/reports", index: 0 },
   { prefix: "/fixed", index: 1 },
   { prefix: "/variable", index: 2 },
   { prefix: "/money", index: 3 },
   { prefix: "/income", index: 3 },
   { prefix: "/savings", index: 3 },
   { prefix: "/receivables", index: 3 },
+  { prefix: "/budgets", index: 3 },
   { prefix: "/categories", index: 4 },
   { prefix: "/settings", index: 4 },
 ];

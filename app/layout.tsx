@@ -4,6 +4,7 @@ import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 import { ThemeColorSync } from "@/components/layout/ThemeColorSync";
+import { BASE_THEME_ID, SYSTEM_DARK_THEME_ID, findTheme } from "@/lib/theme/themes";
 import "./globals.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -20,10 +21,15 @@ const fontSans = Geist({
   display: "swap",
 });
 
+// Mono only shows up in <kbd> hints, the error digest and Settings → Developer,
+// so don't preload it: a preload on every page competes with the CSS, the
+// JS and the two fonts that paint the first screen. The @font-face stays,
+// so the browser fetches it the first time mono text renders.
 const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -73,8 +79,8 @@ export const viewport: Viewport = {
   // Initial values follow the OS; ThemeColorSync rewrites them to match the
   // in-app theme once next-themes resolves it.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f8f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1512" },
+    { media: "(prefers-color-scheme: light)", color: findTheme(BASE_THEME_ID)!.themeColor },
+    { media: "(prefers-color-scheme: dark)", color: findTheme(SYSTEM_DARK_THEME_ID)!.themeColor },
   ],
 };
 

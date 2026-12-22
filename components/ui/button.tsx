@@ -4,19 +4,24 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-input)] text-sm font-medium transition-[colors,transform] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97]",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-input text-sm font-medium transition-[colors,transform] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97]",
   {
     variants: {
+      // Hierarchy: primary (one per screen region) > outline (secondary) >
+      // ghost (tertiary, icon buttons, menus). secondary = filled neutral,
+      // for toggles. danger only for the confirm step of a destructive action.
       variant: {
         primary:
-          "bg-(--accent) text-(--accent-fg) hover:bg-(--accent)/85 active:bg-(--accent)/90",
+          "bg-(--accent) text-(--on-accent) hover:bg-(--accent)/85 active:bg-(--accent)/90",
         secondary:
           "bg-(--surface-2) text-(--text) hover:bg-(--border)",
         ghost: "hover:bg-(--surface-2) text-(--text)",
         danger:
-          "bg-(--danger) text-(--accent-fg) hover:bg-(--danger)/85",
+          "bg-(--danger) text-(--on-danger) hover:bg-(--danger)/85",
+        // Secondary action. Its edge is the only thing marking it as a
+        // control, so it uses --control-border (>=3:1), not the hairline.
         outline:
-          "border border-(--border) bg-(--surface) text-(--text) hover:bg-(--surface-2)",
+          "border border-(--control-border) bg-(--surface) text-(--text) hover:bg-(--surface-2)",
       },
       size: {
         default: "h-10 px-4 py-2 sm:h-9",

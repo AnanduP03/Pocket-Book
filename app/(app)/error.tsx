@@ -24,7 +24,7 @@ export default function AppError({
     <Card role="alert" className="flex flex-col items-start gap-4 border-(--danger)/50">
       <div className="flex items-start gap-3">
         <AlertCircle
-          className="mt-0.5 h-5 w-5 shrink-0 text-(--danger-fg)"
+          className="mt-0.5 h-5 w-5 shrink-0 text-(--danger-text)"
           aria-hidden
         />
         <div className="flex flex-col gap-1">

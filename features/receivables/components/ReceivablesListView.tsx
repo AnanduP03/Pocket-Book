@@ -1,22 +1,30 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateFor, qk } from "@/lib/query-keys";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { HandCoins, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState } from "@/components/ui/empty-state";
+import { NavHeader } from "@/components/layout/BackLink";
 import { SectionLabel } from "@/components/layout/SectionLabel";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { ReceivablesHeroCard } from "./ReceivablesHeroCard";
 import { ReceivableCard } from "./ReceivableCard";
-import { ReceivableForm } from "./ReceivableForm";
 import { ReceivableHistorySheet } from "./ReceivableHistorySheet";
 import { fetchReceivables, fetchRecoveredTotals, deleteReceivableAction } from "../actions";
 import { formatCurrency } from "@/lib/format/money";
 import type { PlainReceivable } from "@/db/repositories/receivables";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const ReceivableForm = dynamic(() => import("./ReceivableForm").then((m) => m.ReceivableForm), {
+  ssr: false,
+});
 
 type Props = {
   initial: PlainReceivable[];
@@ -67,7 +75,8 @@ export function ReceivablesListView({
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
+        <NavHeader
+          back={{ href: "/money", label: "Money" }}
           title="Owed to you"
           description="Money that's left your wallet but is still yours — loans given, deposits, and pending refunds. Track what's outstanding and log it as it comes back."
           action={
@@ -90,10 +99,16 @@ export function ReceivablesListView({
       <section className="rise-in flex flex-col gap-3" style={{ animationDelay: "120ms" }}>
         <SectionLabel>All receivables</SectionLabel>
         {items.length === 0 ? (
-          <p className="rounded-[var(--radius-card)] border border-dashed border-(--border) p-6 text-center text-sm text-(--muted)">
-            Nothing here yet. Add a loan, deposit, or pending refund to start
-            tracking.
-          </p>
+          <EmptyState
+            icon={<HandCoins />}
+            title="Nothing owed to you"
+            description="Track money that should come back: a loan to a friend, a deposit, a pending refund."
+            action={
+              <Button type="button" onClick={() => setCreating(true)}>
+                Add a receivable
+              </Button>
+            }
+          />
         ) : (
           <div className="flex flex-col gap-2">
             {items.map((r) => (

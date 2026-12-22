@@ -33,16 +33,18 @@ describe("apiDateSchema", () => {
 describe("variableCreateBody", () => {
   const base = { amountPaise: 2500, categoryId: CAT, date: "2026-03-05" };
 
-  it("defaults currency/note/tags", () => {
-    expect(variableCreateBody.parse(base)).toMatchObject({
-      currency: "INR",
-      note: null,
-      tags: [],
-    });
+  it("defaults note/tags and leaves currency to the route", () => {
+    // The route fills in the user's Settings currency (not a hard-coded INR),
+    // and refuses any other: see currencyMismatch in features/shared/currency.
+    const parsed = variableCreateBody.parse(base);
+    expect(parsed).toMatchObject({ note: null, tags: [] });
+    expect(parsed.currency).toBeUndefined();
   });
 
-  it("only accepts INR", () => {
-    expect(variableCreateBody.safeParse({ ...base, currency: "USD" }).success).toBe(false);
+  it("accepts only a 3-letter currency code (the route checks it is the user's own)", () => {
+    expect(variableCreateBody.safeParse({ ...base, currency: "USD" }).success).toBe(true);
+    expect(variableCreateBody.safeParse({ ...base, currency: "US" }).success).toBe(false);
+    expect(variableCreateBody.safeParse({ ...base, currency: "U$D" }).success).toBe(false);
   });
 
   it("bounds the amount", () => {

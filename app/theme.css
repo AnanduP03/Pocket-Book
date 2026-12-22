@@ -1,0 +1,142 @@
+/*
+ * Colour themes — semantic tokens only. Components never use raw colours:
+ * they use these tokens (`bg-(--surface)`, `text-(--muted)`, …).
+ *
+ * NAMING
+ *   Surfaces   --bg (page) · --surface (cards) · --surface-2 (wells, hovers)
+ *   Content    --text (primary) · --muted (secondary)
+ *   Lines      --border (dividers) · --control-border (unselected controls)
+ *              · --ring (focus)
+ *   Roles      accent · success · warning · danger, each in three forms:
+ *     --{role}         the fill (solid, or tinted: bg-(--{role})/30)
+ *     --{role}-text    the role colour as text on surfaces
+ *     --on-{role}      ink for text and icons on a solid --{role} fill
+ *   Data       --series-fixed · --series-variable · --series-free: chart
+ *              marks and icons only, never body text (3:1, not 4.5:1)
+ *
+ * HOW A THEME IS CHOSEN (no JavaScript needed for the first paint)
+ *   1. `:root` holds the base (light) theme.
+ *   2. With no theme class on <html>, the OS dark preference applies the dark
+ *      palette through a media query. This covers the first paint and
+ *      JavaScript-off.
+ *   3. A theme class on <html>, set by next-themes, wins over both: `.light`
+ *      opts out of the media query (so it gets the base), and each other
+ *      theme has a `:root.<id>` block. Those come after the media query
+ *      with the same specificity, so they win even on a dark-mode OS, and
+ *      a new theme needs no change to the existing rules.
+ *
+ * ADDING A THEME: see lib/theme/themes.ts. Every theme block must set every
+ * token; lib/theme/themes.test.ts enforces that and WCAG AA contrast for
+ * each pairing in THEME_PAIRINGS.
+ */
+
+/* ── Base theme: light (also what `.light` gets) ───────────────────────── */
+:root {
+  color-scheme: light;
+
+  --bg: #f5f8f4;
+  --surface: #ffffff;
+  --surface-2: #e9efe6;
+
+  --text: #1b2a21;
+  --muted: #56665b;
+
+  --border: #d9e2d6;
+  --control-border: #76867b;
+  --ring: #2a8a5c;
+
+  --accent: #7fd1a8;
+  --accent-text: #1d7048;
+  --on-accent: #0f1512;
+
+  --success: #8fd1ac;
+  --success-text: #1d6a44;
+  --on-success: #0f1512;
+
+  --warning: #f0b95a;
+  --warning-text: #7a5200;
+  --on-warning: #0f1512;
+
+  --danger: #eba09c;
+  --danger-text: #a8362f;
+  --on-danger: #0f1512;
+
+  --series-fixed: #9a7512;
+  --series-variable: #c4532f;
+  --series-free: #1d8057;
+}
+
+/* ── System dark: OS preference, before any theme class is set ─────────
+   Keep identical to `:root.dark` below (the theme test checks). */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+
+    --bg: #0f1512;
+    --surface: #161f1a;
+    --surface-2: #1c2721;
+
+    --text: #e9efe9;
+    --muted: #93a198;
+
+    --border: #263229;
+    --control-border: #6f8077;
+    --ring: #7fd1a8;
+
+    --accent: #7fd1a8;
+    --accent-text: #7fd1a8;
+    --on-accent: #0f1512;
+
+    --success: #7fd1a8;
+    --success-text: #8fd9b3;
+    --on-success: #0f1512;
+
+    --warning: #f0a64a;
+    --warning-text: #f5c27e;
+    --on-warning: #0f1512;
+
+    --danger: #e8837f;
+    --danger-text: #f3aaa6;
+    --on-danger: #0f1512;
+
+    --series-fixed: #d9b86c;
+    --series-variable: #ee8f72;
+    --series-free: #7fd1a8;
+  }
+}
+
+/* ── Explicit themes (class on <html>) ─────────────────────────────────── */
+:root.dark {
+  color-scheme: dark;
+
+  --bg: #0f1512;
+  --surface: #161f1a;
+  --surface-2: #1c2721;
+
+  --text: #e9efe9;
+  --muted: #93a198;
+
+  --border: #263229;
+  --control-border: #6f8077;
+  --ring: #7fd1a8;
+
+  --accent: #7fd1a8;
+  --accent-text: #7fd1a8;
+  --on-accent: #0f1512;
+
+  --success: #7fd1a8;
+  --success-text: #8fd9b3;
+  --on-success: #0f1512;
+
+  --warning: #f0a64a;
+  --warning-text: #f5c27e;
+  --on-warning: #0f1512;
+
+  --danger: #e8837f;
+  --danger-text: #f3aaa6;
+  --on-danger: #0f1512;
+
+  --series-fixed: #d9b86c;
+  --series-variable: #ee8f72;
+  --series-free: #7fd1a8;
+}

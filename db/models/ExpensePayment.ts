@@ -45,6 +45,9 @@ const expensePaymentSchema = new Schema<ExpensePaymentDoc>(
 
 expensePaymentSchema.index({ userId: 1, fixedExpenseId: 1, paidDate: -1 });
 expensePaymentSchema.index({ userId: 1, paidDate: 1 });
+// Month attribution (listPaymentsAttributedToRange): its $or needs an index
+// per branch; the cycleStart branch otherwise scans every user payment.
+expensePaymentSchema.index({ userId: 1, cycleStart: 1 });
 // Partial: legacy rows without a cycleStart are not constrained.
 expensePaymentSchema.index(
   { userId: 1, fixedExpenseId: 1, cycleStart: 1 },

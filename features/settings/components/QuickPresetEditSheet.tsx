@@ -111,7 +111,7 @@ export function QuickPresetEditSheet({
         className={
           isDesktop
             ? "max-w-lg gap-4 overflow-auto"
-            : "gap-4 overflow-y-auto rounded-t-[var(--radius-card)]"
+            : "gap-4 overflow-y-auto rounded-t-card"
         }
         aria-describedby="preset-sheet-desc"
       >

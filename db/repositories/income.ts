@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { IncomeEntry, type IncomeEntryDoc } from "@/db/models/IncomeEntry";
 import { connectDb } from "@/db/client";
 import { isObjectId } from "@/lib/action-result";
@@ -116,8 +117,23 @@ export async function incomeForMonthEnd(
  * latest one effective before it. Two indexed reads replace one
  * `incomeForMonthEnd` round-trip per month; resolve per month with
  * `incomeAsOf` (features/savings/lib/month-surplus.ts).
+ *
+ * Memoised per server request on the timestamps (Insights resolves income
+ * for the same window from two sections).
  */
-export async function listIncomeForWindow(
+export function listIncomeForWindow(
+  userId: string,
+  start: Date,
+  endExclusive: Date,
+): Promise<PlainIncomeEntry[]> {
+  return incomeForWindowCached(userId, start.getTime(), endExclusive.getTime());
+}
+
+const incomeForWindowCached = cache((userId: string, startMs: number, endMs: number) =>
+  incomeForWindow(userId, new Date(startMs), new Date(endMs)),
+);
+
+async function incomeForWindow(
   userId: string,
   start: Date,
   endExclusive: Date,

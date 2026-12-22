@@ -45,7 +45,7 @@ export function Switch({
         <span
           aria-hidden
           className={cn(
-            "inline-block h-3.5 w-3.5 rounded-full shadow-sm transition-transform",
+            "inline-block h-3.5 w-3.5 rounded-full shadow-raised transition-transform",
             checked
               ? "translate-x-[18px] bg-(--surface)"
               : "translate-x-0.5 bg-(--muted)",

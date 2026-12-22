@@ -7,11 +7,16 @@
  *    rewrites past months.
  *  - Unpaid cycles are *projected* at the current price only for the
  *    current and future months, and only for active expenses.
+ *  - Arrears: an active bill whose current cycle began in an earlier month
+ *    and is still overdue (deriveStatus) is owed *now*, so the current
+ *    month carries it. Without this a late quarterly bill was counted in
+ *    no month at all and Free cash overstated what was left.
  *
  * Month window is half-open: [monthStart, nextMonthStart).
  */
 import {
   cycleBoundsAt,
+  deriveStatus,
   renewalsInRange,
   utcStartOfDay,
   type Rule,
@@ -27,6 +32,8 @@ export type FixedLike = {
   intervalUnit: Rule["intervalUnit"];
   endDate: Date | null;
   skippedCycles?: Date[] | null;
+  /** Needed for arrears (overdue status); omit and none are counted. */
+  lastPaidDate?: Date | string | null;
 };
 
 export type PaymentLike = {
@@ -87,6 +94,8 @@ export type FixedMonthSpend = {
   paidPaise: number;
   /** Unpaid, non-skipped cycles of active expenses (current/future only). */
   projectedPaise: number;
+  /** Current month only: overdue cycles that began in an earlier month. */
+  arrearsPaise: number;
   byCategory: Map<string, number>;
 };
 
@@ -142,10 +151,32 @@ export function fixedSpendForMonth(args: {
     }
   }
 
+  let arrearsPaise = 0;
+  // Arrears belong to the month that contains today, and only to it.
+  if (start <= today.getTime() && today.getTime() < end) {
+    for (const f of fixedItems) {
+      if (!f.isActive || f.lastPaidDate === undefined) continue;
+      const rule = ruleFor(f);
+      const status = deriveStatus(
+        rule,
+        f.lastPaidDate ? new Date(f.lastPaidDate) : null,
+        today,
+        f.isActive,
+        f.skippedCycles ?? null,
+      );
+      if (status !== "overdue") continue;
+      const cycle = cycleBoundsAt(rule, today);
+      if (!cycle || cycle.start.getTime() >= start) continue;
+      arrearsPaise += f.amountPaise;
+      add(f.categoryId, f.amountPaise);
+    }
+  }
+
   return {
-    totalPaise: paidPaise + projectedPaise,
+    totalPaise: paidPaise + projectedPaise + arrearsPaise,
     paidPaise,
     projectedPaise,
+    arrearsPaise,
     byCategory,
   };
 }

@@ -135,7 +135,7 @@ export function SpendingHeatmapCard({
         <CardHeader>
           <CardTitle>Spending calendar</CardTitle>
         </CardHeader>
-        <div className="rounded-[var(--radius-input)] border border-dashed border-(--border) bg-(--surface-2)/30 p-4 text-center text-xs text-(--muted)">
+        <div className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-4 text-center text-xs text-(--muted)">
           A whole month, fresh and unwritten. Log an expense and the
           calendar lights up.
         </div>
@@ -253,7 +253,7 @@ export function SpendingHeatmapCard({
           </div>
 
           <div>
-            <div className="grid grid-cols-7 gap-1 text-center text-caption uppercase tracking-wide text-(--muted)">
+            <div className="grid grid-cols-7 gap-1 text-center eyebrow text-(--muted)">
               {weekdayHeaders.map((w, i) => (
                 <span key={`${w}-${i}`}>{w}</span>
               ))}
@@ -291,7 +291,7 @@ export function SpendingHeatmapCard({
                     aria-label={cellLabel}
                     title={cellLabel}
                     className={cn(
-                      "relative aspect-square min-h-[40px] sm:min-h-[36px] rounded-[var(--radius-input)] border text-xs pb-num transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) text-(--text)",
+                      "relative aspect-square min-h-[40px] sm:min-h-[36px] rounded-input border text-xs pb-num transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) text-(--text)",
                       intensityClass(c.ratio),
                       c.scheduledOnly && !isSelected
                         ? "border-dashed border-(--border)"
@@ -315,7 +315,7 @@ export function SpendingHeatmapCard({
 
         <div
           ref={detailRef}
-          className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)/30 p-3 scroll-mt-20"
+          className="rounded-input border border-(--border) bg-(--surface-2)/30 p-3 scroll-mt-20"
         >
         {selectedDay ? (
           <div className="flex flex-col gap-2.5">
@@ -392,7 +392,7 @@ export function SpendingHeatmapCard({
           </div>
         ) : (
           <p className="text-center text-xs text-(--muted)">
-            Tap a day to see what was spent.
+            Select a day to see what was spent.
           </p>
         )}
         </div>

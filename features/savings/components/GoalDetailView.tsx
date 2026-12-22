@@ -132,12 +132,12 @@ export function GoalDetailView({
   return (
     <div className="flex flex-col gap-4">
       <section
-        className="rise-in flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-5"
+        className="rise-in flex flex-col gap-4 rounded-card border border-(--border) bg-(--surface) p-5"
         style={{ animationDelay: "60ms" }}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <p className="eyebrow text-(--muted)">
               Saved so far
             </p>
             <p className="font-display text-4xl pb-num tracking-tight text-(--text)">
@@ -145,21 +145,21 @@ export function GoalDetailView({
             </p>
           </div>
           <div className="text-right">
-            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <p className="eyebrow text-(--muted)">
               of {formatCurrency(targetPaise, currency, locale)}
             </p>
             <p className="pb-num text-base font-medium text-(--text)">
-              {Math.round(progressPct)}%
+              {Math.floor(progressPct)}%
             </p>
           </div>
         </div>
 
         <div
           className="h-2 w-full overflow-hidden rounded-full bg-(--surface-2)"
-          aria-label={`${Math.round(progressPct)}% complete`}
+          aria-label={`${Math.floor(progressPct)}% complete`}
         >
           <div
-            className="h-full bg-(--accent) transition-[width] duration-700"
+            className="pb-bar h-full bg-(--accent)"
             style={{ width: `${progressPct}%` }}
             aria-hidden
           />
@@ -177,9 +177,9 @@ export function GoalDetailView({
             className={cn(
               "pb-num font-medium",
               paceTone === "success"
-                ? "text-(--success-fg)"
+                ? "text-(--success-text)"
                 : paceTone === "warning"
-                  ? "text-(--warning-fg)"
+                  ? "text-(--warning-text)"
                   : "text-(--muted)",
             )}
           >
@@ -189,18 +189,18 @@ export function GoalDetailView({
       </section>
 
       <section
-        className="rise-in flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-5"
+        className="rise-in flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-5"
         style={{ animationDelay: "120ms" }}
       >
         <div className="flex items-center gap-2">
           <span
             aria-hidden
-            className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
+            className="flex h-7 w-7 items-center justify-center rounded-input bg-(--accent)/30"
           >
             <TrendingUp className="h-3.5 w-3.5 text-(--text)" />
           </span>
           <div>
-            <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <p className="eyebrow text-(--muted)">
               Pace
             </p>
             <p className="text-sm font-medium text-(--text)">
@@ -225,7 +225,7 @@ export function GoalDetailView({
             height={48}
           />
         ) : (
-          <p className="rounded-[var(--radius-input)] border border-dashed border-(--border) bg-(--surface-2)/30 p-3 text-center text-xs text-(--muted)">
+          <p className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-3 text-center text-xs text-(--muted)">
             Trajectory appears once there are at least two contributions.
           </p>
         )}
@@ -233,10 +233,10 @@ export function GoalDetailView({
 
       {recentEntries.length > 0 ? (
         <section
-          className="rise-in flex flex-col gap-2 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+          className="rise-in flex flex-col gap-2 rounded-card border border-(--border) bg-(--surface) p-4"
           style={{ animationDelay: "180ms" }}
         >
-          <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+          <p className="eyebrow text-(--muted)">
             Recent contributions
           </p>
           <ul className="flex flex-col">
@@ -256,7 +256,7 @@ export function GoalDetailView({
                 <p
                   className={cn(
                     "shrink-0 pb-num text-sm font-medium",
-                    e.amountPaise >= 0 ? "text-(--success-fg)" : "text-(--warning-fg)",
+                    e.amountPaise >= 0 ? "text-(--success-text)" : "text-(--warning-text)",
                   )}
                 >
                   {e.amountPaise >= 0 ? "+" : "−"}

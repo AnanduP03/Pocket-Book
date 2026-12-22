@@ -15,7 +15,7 @@ import {
   useRecentCategories,
 } from "../lib/use-recent-categories";
 import { normalizeNote } from "../lib/normalize-note";
-import { cn } from "@/lib/utils";
+import { chipClassName } from "@/components/ui/chip";
 import type { PlainCategory } from "@/db/repositories/categories";
 
 type Props = {
@@ -101,7 +101,7 @@ export function VariableQuickAdd({
   if (compact) {
     return (
       <div
-        className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+        className="flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-4"
         onKeyDown={onKeyDown}
       >
         <MoneyInput
@@ -128,12 +128,7 @@ export function VariableQuickAdd({
                 role="radio"
                 aria-checked={active}
                 onClick={() => setCategoryId(c.id)}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  active
-                    ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                    : "border-(--border) bg-(--surface-2)/40 text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
-                )}
+                className={chipClassName(active, "gap-2")}
               >
                 <span
                   aria-hidden
@@ -168,7 +163,7 @@ export function VariableQuickAdd({
 
         <p className="text-xs text-(--muted)">
           Press{" "}
-          <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
+          <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
             Enter
           </kbd>{" "}
           to log · Date is today
@@ -179,7 +174,7 @@ export function VariableQuickAdd({
 
   return (
     <div
-      className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+      className="flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-4"
       onKeyDown={onKeyDown}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -209,12 +204,7 @@ export function VariableQuickAdd({
                 role="radio"
                 aria-checked={active}
                 onClick={() => setCategoryId(c.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-                  active
-                    ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                    : "border-(--border) bg-(--surface-2)/40 text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
-                )}
+                className={chipClassName(active)}
               >
                 <CategoryIcon name={c.icon} color={c.color} size="sm" />
                 {c.name}
@@ -236,7 +226,7 @@ export function VariableQuickAdd({
 
       <p className="text-xs text-(--muted)">
         Press{" "}
-        <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
+        <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
           Enter
         </kbd>{" "}
         to log · Date is today · Last category is remembered for next time.

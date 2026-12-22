@@ -44,3 +44,7 @@ graphify-out/
 .code-review-graph/
 .mcp.json
 .claude/settings.local.json
+
+# Playwright
+/test-results/
+/playwright-report/

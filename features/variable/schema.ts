@@ -49,7 +49,7 @@ export const variableActionInputSchema = variableInputSchema.extend({
  * JSON-friendly variant used by the external `/api/v1/variable` route.
  * JSON can't carry a `Date`, so `date` is a `YYYY-MM-DD` or ISO-8601 string
  * (normalised to UTC midnight; numbers are rejected);
- * `currency`/`note`/`tags` get sensible defaults so a minimal POST body
+ * `currency` (the user's own)/`note`/`tags` get sensible defaults so a minimal POST body
  * (amount + category + date) is enough. `clientId` is an optional
  * idempotency key (see `createVariableIdempotent`).
  */
@@ -57,7 +57,8 @@ export const variableApiInputSchema = z.object({
   amountPaise: z.number().int().positive("Enter a positive amount"),
   categoryId: z.string().regex(OBJECT_ID_RE, "Invalid categoryId"),
   date: calendarDateStringSchema,
-  currency: z.string().length(3).default("INR"),
+  /** Defaults to the user's currency (Settings); anything else is refused. */
+  currency: z.string().length(3).optional(),
   note: z.string().trim().max(280).nullable().optional().default(null),
   tags: z.array(z.string().trim().min(1).max(24)).max(6).optional().default([]),
   clientId: z.string().min(8).max(64).optional(),

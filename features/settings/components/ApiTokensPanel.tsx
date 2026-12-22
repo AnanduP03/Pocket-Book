@@ -204,7 +204,7 @@ export function ApiTokensPanel({
           <div className="flex items-center gap-2">
             <span
               aria-hidden
-              className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
+              className="flex h-7 w-7 items-center justify-center rounded-input bg-(--accent)/30"
             >
               <KeyRound className="h-3.5 w-3.5 text-(--text)" />
             </span>
@@ -240,7 +240,7 @@ export function ApiTokensPanel({
           {tokens.map((t) => (
             <li
               key={t.id}
-              className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)/40 p-3"
+              className="rounded-input border border-(--border) bg-(--surface-2)/40 p-3"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-col gap-1">
@@ -291,7 +291,7 @@ export function ApiTokensPanel({
               </div>
 
               {openDocsId === t.id ? (
-                <pre className="mt-3 overflow-x-auto rounded-[var(--radius-input)] border border-(--border) bg-(--bg) p-3 font-mono text-caption leading-relaxed text-(--text)">
+                <pre className="mt-3 overflow-x-auto rounded-input border border-(--border) bg-(--bg) p-3 font-mono text-caption leading-relaxed text-(--text)">
                   {docLines(t, baseUrl)}
                 </pre>
               ) : null}
@@ -327,7 +327,7 @@ export function ApiTokensPanel({
                 return (
                   <div
                     key={key}
-                    className="flex items-center justify-between gap-3 rounded-[var(--radius-input)] border border-(--border) px-3 py-2"
+                    className="flex items-center justify-between gap-3 rounded-input border border-(--border) px-3 py-2"
                   >
                     <span className="text-sm text-(--text)">{res.label}</span>
                     <div className="flex items-center gap-4">
@@ -426,7 +426,7 @@ export function ApiTokensPanel({
             somewhere safe — you can’t view it again.
           </DialogDescription>
           <div className="flex items-center gap-2">
-            <code className="flex-1 overflow-x-auto rounded-[var(--radius-input)] border border-(--border) bg-(--bg) px-3 py-2 font-mono text-xs text-(--text)">
+            <code className="flex-1 overflow-x-auto rounded-input border border-(--border) bg-(--bg) px-3 py-2 font-mono text-xs text-(--text)">
               {revealed?.secret}
             </code>
             <Button

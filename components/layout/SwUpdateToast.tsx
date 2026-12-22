@@ -18,7 +18,7 @@ export function SwUpdateToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-0 z-40 flex items-center justify-center gap-3 border-b border-(--accent)/30 bg-(--accent)/95 px-3 py-1.5 text-xs font-medium text-(--accent-fg) backdrop-blur"
+      className="fixed inset-x-0 top-0 z-40 flex items-center justify-center gap-3 border-b border-(--accent)/30 bg-(--accent)/95 px-3 py-1.5 text-xs font-medium text-(--on-accent) backdrop-blur"
       style={{ paddingTop: "calc(var(--safe-top) + 0.375rem)" }}
     >
       <RefreshCw className="h-3.5 w-3.5" aria-hidden />
@@ -26,7 +26,7 @@ export function SwUpdateToast() {
       <button
         type="button"
         onClick={applyUpdate}
-        className="rounded-(--radius-input) bg-(--accent-fg)/10 px-2 py-0.5 font-semibold underline-offset-2 hover:underline"
+        className="rounded-(--radius-input) bg-(--on-accent)/10 px-2 py-0.5 font-semibold underline-offset-2 hover:underline"
       >
         Refresh
       </button>

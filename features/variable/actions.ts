@@ -14,6 +14,9 @@ import {
   createVariable,
   deleteVariable,
   listVariableWithCount,
+  countLikelyDuplicates,
+  VARIABLE_SORTS,
+  type VariableSort,
   updateVariable,
   variableRangeSummary,
   type PlainVariable,
@@ -31,6 +34,8 @@ import {
 } from "@/lib/action-result";
 import { normalizeDateInput } from "@/lib/format/date";
 import { checkCategory } from "@/features/shared/server/category-guard";
+import { currencyMismatch } from "@/features/shared/currency";
+import { getSettings } from "@/db/repositories/settings";
 
 // Components import the result type from here.
 export type { ActionResult } from "@/lib/action-result";
@@ -44,6 +49,9 @@ export type VariableFiltersInput = {
   pageSize?: number;
   /** Keyset cursor from a previous page's `nextCursor`; wins over `page`. */
   before?: string | null;
+  sort?: VariableSort;
+  minAmountPaise?: number | null;
+  maxAmountPaise?: number | null;
 };
 
 export type VariablePage = {
@@ -69,7 +77,19 @@ const variableFiltersSchema = z.object({
   page: z.number().int().min(1).max(10_000).optional(),
   pageSize: z.number().int().min(1).max(200).optional(),
   before: z.string().max(64).optional().nullable(),
+  sort: z.enum(VARIABLE_SORTS).optional(),
+  minAmountPaise: z.number().int().min(0).max(1e13).optional().nullable(),
+  maxAmountPaise: z.number().int().min(0).max(1e13).optional().nullable(),
 });
+
+/** Spread only the optional list filters that are set. */
+function listExtras(safe: z.infer<typeof variableFiltersSchema>) {
+  return {
+    ...(safe.sort ? { sort: safe.sort } : {}),
+    ...(safe.minAmountPaise != null ? { minAmountPaise: safe.minAmountPaise } : {}),
+    ...(safe.maxAmountPaise != null ? { maxAmountPaise: safe.maxAmountPaise } : {}),
+  };
+}
 
 function rangeOf(safe: {
   start?: string | null | undefined;
@@ -98,6 +118,7 @@ export async function fetchVariable(
     ...rangeOf(safe),
     ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
     ...(safe.text ? { text: safe.text } : {}),
+    ...listExtras(safe),
     ...(before ? { before } : { skip: (page - 1) * pageSize }),
     limit: pageSize,
   });
@@ -105,21 +126,32 @@ export async function fetchVariable(
   return { items, total, page, pageSize, nextCursor };
 }
 
+/** A created expense, plus how many others share its day, amount and
+ *  category (a likely double entry: the client offers Undo). */
+export type CreatedVariable = PlainVariable & { likelyDuplicates: number };
+
 export async function createVariableAction(
   raw: unknown,
-): Promise<ActionResult<PlainVariable>> {
+): Promise<ActionResult<CreatedVariable>> {
   const user = await requireUser();
   const parsed = variableActionInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    const bad = await checkCategory(user.id, parsed.data.categoryId, "Variable");
+    const bad =
+      (await checkCategory(user.id, parsed.data.categoryId, "Variable")) ??
+      (await checkEntryCurrency(user.id, parsed.data.currency));
     if (bad) return bad;
     const created = await createVariable(user.id, {
       ...parsed.data,
       tags: parsed.data.tags ?? [],
     });
     refreshDashboard();
-    return ok(created);
+    // Advisory only: a failure here must not turn a saved expense into an
+    // error the user retries (which would create the duplicate).
+    const likelyDuplicates = await countLikelyDuplicates(user.id, created).catch(
+      () => 0,
+    );
+    return ok({ ...created, likelyDuplicates });
   } catch (err) {
     return fromUnknown(err);
   }
@@ -134,7 +166,9 @@ export async function updateVariableAction(
   const parsed = variableActionInputSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   try {
-    const bad = await checkCategory(user.id, parsed.data.categoryId, "Variable");
+    const bad =
+      (await checkCategory(user.id, parsed.data.categoryId, "Variable")) ??
+      (await checkEntryCurrency(user.id, parsed.data.currency));
     if (bad) return bad;
     // clientId is create-only; never rewrite it on edit.
     const { clientId: _clientId, ...fields } = parsed.data;
@@ -234,5 +268,13 @@ export async function fetchVariableRangeSummary(
     ...rangeOf(safe),
     ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
     ...(safe.text ? { text: safe.text } : {}),
+    ...listExtras(safe),
   });
+}
+
+/** Refuse a currency other than the user's own (see features/shared/currency). */
+async function checkEntryCurrency(userId: string, currency: string | undefined) {
+  const { defaultCurrency } = await getSettings(userId);
+  const problem = currencyMismatch(currency, defaultCurrency);
+  return problem ? fail("VALIDATION", problem, "currency") : null;
 }

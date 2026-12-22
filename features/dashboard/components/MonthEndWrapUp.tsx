@@ -177,7 +177,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
     <div
       key="headline"
       className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] p-6 text-center",
+        "flex flex-1 flex-col items-center justify-center gap-3 rounded-card p-6 text-center",
         tone.bg,
       )}
     >
@@ -198,11 +198,11 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
       key="categories"
       className="flex flex-1 flex-col gap-3"
     >
-      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+      <p className="eyebrow text-(--muted)">
         Where the rupees went
       </p>
       {d.topCategories.length === 0 ? (
-        <div className="rounded-[var(--radius-input)] border border-dashed border-(--border) bg-(--surface-2)/30 p-4 text-center text-sm text-(--muted)">
+        <div className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-4 text-center text-sm text-(--muted)">
           No variable spend logged.
         </div>
       ) : (
@@ -222,7 +222,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-(--surface-2)">
                   <div
-                    className="h-full transition-[width] duration-500"
+                    className="pb-bar h-full"
                     style={{ width: `${pct}%`, background: c.color }}
                     aria-hidden
                   />
@@ -237,9 +237,9 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
     // 3. Standout day
     <div
       key="standout"
-      className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] bg-(--surface-2)/30 p-6 text-center"
+      className="flex flex-1 flex-col items-center justify-center gap-3 rounded-card bg-(--surface-2)/30 p-6 text-center"
     >
-      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+      <p className="eyebrow text-(--muted)">
         Biggest day
       </p>
       {d.standoutDay ? (
@@ -266,7 +266,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
     // 4. Streak
     <div
       key="streak"
-      className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[var(--radius-card)] bg-(--success)/10 p-6 text-center"
+      className="flex flex-1 flex-col items-center justify-center gap-3 rounded-card bg-(--success)/10 p-6 text-center"
     >
       <span
         aria-hidden
@@ -285,15 +285,15 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
     // 5. Bottom line
     <div
       key="bottom"
-      className="flex flex-1 flex-col gap-3 rounded-[var(--radius-card)] bg-(--accent)/15 p-6 text-center"
+      className="flex flex-1 flex-col gap-3 rounded-card bg-(--accent)/15 p-6 text-center"
     >
-      <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+      <p className="eyebrow text-(--muted)">
         Savings
       </p>
       <p
         className={cn(
           "font-display text-3xl pb-num tracking-tight",
-          d.savingsDeltaPaise >= 0 ? "text-(--text)" : "text-(--warning-fg)",
+          d.savingsDeltaPaise >= 0 ? "text-(--text)" : "text-(--warning-text)",
         )}
       >
         {d.savingsDeltaPaise >= 0 ? "+" : "−"}

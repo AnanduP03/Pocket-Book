@@ -23,6 +23,9 @@ export const authConfig = {
 
       if (pathname.startsWith("/api/v1")) return true;
 
+      // Scheduled jobs authenticate with CRON_SECRET inside the route.
+      if (pathname.startsWith("/api/cron/")) return true;
+
       // Clears a revoked session's cookie; must be reachable while the (now
       // invalid) JWT is still present, or /auth/* would bounce to /dashboard.
       if (pathname === SESSION_EXPIRED_PATH) return true;

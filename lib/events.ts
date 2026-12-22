@@ -8,6 +8,10 @@ export type AppEvents = {
   "pocketbook:select-mode": boolean;
   /** Open the global quick-log sheet. */
   "pocketbook:open-quick-log": undefined;
+  /** Open global search (⌘K / Ctrl+K, the search buttons). */
+  "pocketbook:open-search": undefined;
+  /** Open the keyboard-shortcuts help ("?"). */
+  "pocketbook:open-shortcuts": undefined;
 };
 
 export type AppEventName = keyof AppEvents;

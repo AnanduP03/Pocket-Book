@@ -97,7 +97,7 @@ export function CategoryForm({ open, onOpenChange, category }: Props) {
           className="flex flex-1 flex-col gap-5"
           noValidate
         >
-          <div className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface-2)/50 p-3">
+          <div className="flex items-center gap-3 rounded-card border border-(--border) bg-(--surface-2)/50 p-3">
             <CategoryIcon
               name={watchedIcon}
               color={watchedColor}

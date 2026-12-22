@@ -19,7 +19,7 @@ export function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b border-(--warning)/30 bg-(--warning)/95 px-3 py-1.5 text-xs font-medium text-(--accent-fg) backdrop-blur"
+      className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 border-b border-(--warning)/30 bg-(--warning)/95 px-3 py-1.5 text-xs font-medium text-(--on-warning) backdrop-blur"
       style={{
         paddingTop: "calc(var(--safe-top) + 0.375rem)",
         viewTransitionName: "offline-banner",

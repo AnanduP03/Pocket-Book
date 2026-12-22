@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -14,9 +15,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { NavHeader } from "@/components/layout/BackLink";
 import { SectionLabel } from "@/components/layout/SectionLabel";
-import { SavingsForm } from "./SavingsForm";
 import { SavingsList } from "./SavingsList";
 import {
   deleteSavingsAction,
@@ -26,6 +26,13 @@ import {
 import { formatCurrency } from "@/lib/format/money";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const SavingsForm = dynamic(() => import("./SavingsForm").then((m) => m.SavingsForm), {
+  ssr: false,
+});
 
 type Props = {
   initialEntries: PlainSavingsEntry[];
@@ -86,11 +93,15 @@ export function SavingsListView({
     (s, g) => s + (initialBalanceByGoal[g.id] ?? 0),
     0,
   );
+  // Whatever isn't in a goal. Without this line the balance and the goals
+  // total disagree with no explanation.
+  const unassignedPaise = balance - goalsSavedPaise;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
+        <NavHeader
+          back={{ href: "/money", label: "Money" }}
           title="Savings"
           description="Month-end surpluses sweep here automatically. Add deposits or pull when you need cover."
           action={
@@ -117,7 +128,7 @@ export function SavingsListView({
             <div className="flex items-center gap-2">
               <span
                 aria-hidden
-                className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/40"
+                className="flex h-8 w-8 items-center justify-center rounded-input bg-(--accent)/40"
               >
                 <PiggyBank className="h-4 w-4 text-(--text)" />
               </span>
@@ -128,11 +139,17 @@ export function SavingsListView({
             className={
               balance >= 0
                 ? "font-display text-4xl pb-num tracking-tight text-(--text) lg:text-5xl"
-                : "font-display text-4xl pb-num tracking-tight text-(--danger-fg) lg:text-5xl"
+                : "font-display text-4xl pb-num tracking-tight text-(--danger-text) lg:text-5xl"
             }
           >
             {formatCurrency(balance, defaultCurrency, defaultLocale)}
           </p>
+          {goalCount > 0 && unassignedPaise !== 0 ? (
+            <p className="mt-1 pb-num text-sm text-(--muted)">
+              {formatCurrency(goalsSavedPaise, defaultCurrency, defaultLocale)} in goals ·{" "}
+              {formatCurrency(unassignedPaise, defaultCurrency, defaultLocale)} not in a goal
+            </p>
+          ) : null}
         </Card>
       </div>
 
@@ -143,11 +160,11 @@ export function SavingsListView({
         <SectionLabel>Goals</SectionLabel>
         <Link
           href="/savings/goals"
-          className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="flex items-center gap-3 rounded-card border border-(--border) bg-(--surface) p-4 transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <span
             aria-hidden
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-(--accent)/30"
           >
             <Target className="h-4 w-4 text-(--text)" />
           </span>
@@ -185,6 +202,7 @@ export function SavingsListView({
         </SectionLabel>
         <SavingsList
           entries={entries}
+          onAdd={() => setCreating("deposit")}
           currency={defaultCurrency}
           locale={defaultLocale}
           onDelete={deleteOne}

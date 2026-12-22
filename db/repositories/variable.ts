@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import mongoose from "mongoose";
 import {
   VariableExpense,
@@ -96,9 +97,34 @@ export type ListVariableOptions = {
   text?: string;
   limit?: number;
   skip?: number;
-  /** Keyset cursor: only rows strictly older than (date, _id). */
+  /** Keyset cursor: only rows strictly older than (date, _id). Only
+   *  meaningful with the default newest-first sort; ignored otherwise. */
   before?: VariableCursor | undefined;
+  /** Inclusive amount bounds, in paise. */
+  minAmountPaise?: number;
+  maxAmountPaise?: number;
+  sort?: VariableSort;
 };
+
+import type { VariableSort } from "@/features/variable/lib/sort";
+export { VARIABLE_SORTS, type VariableSort } from "@/features/variable/lib/sort";
+
+/** Mongo sort for a list order; `_id` breaks ties so pages are stable. */
+function sortSpec(sort: VariableSort | undefined): Record<string, 1 | -1> {
+  switch (sort) {
+    case "date-asc":
+      return { date: 1, _id: 1 };
+    case "amount-desc":
+      return { amountPaise: -1, date: -1, _id: -1 };
+    case "amount-asc":
+      return { amountPaise: 1, date: -1, _id: -1 };
+    default:
+      return { date: -1, _id: -1 };
+  }
+}
+
+const isNewestFirst = (opts: ListVariableOptions) =>
+  !opts.sort || opts.sort === "date-desc";
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -135,7 +161,15 @@ function buildFilter(
   if (typeof opts.text === "string" && opts.text.length > 0) {
     filter.note = { $regex: escapeRegex(opts.text.slice(0, 200)), $options: "i" };
   }
-  if (opts.before && isValidDate(opts.before.date)) {
+  const min = Number.isSafeInteger(opts.minAmountPaise) ? opts.minAmountPaise! : null;
+  const max = Number.isSafeInteger(opts.maxAmountPaise) ? opts.maxAmountPaise! : null;
+  if (min !== null || max !== null) {
+    const range: Record<string, number> = {};
+    if (min !== null) range.$gte = min;
+    if (max !== null) range.$lte = max;
+    filter.amountPaise = range;
+  }
+  if (opts.before && isValidDate(opts.before.date) && isNewestFirst(opts)) {
     const beforeId = toObjectId(opts.before.id);
     if (beforeId) {
       filter.$or = [
@@ -184,10 +218,11 @@ export async function listVariableWithCount(
   const limit = Math.max(1, opts.limit ?? 20);
   const filter = buildFilter(userId, opts);
   const countFilter = buildFilter(userId, { ...opts, before: undefined });
+  const keyset = Boolean(opts.before) && isNewestFirst(opts);
   const [docs, total] = await Promise.all([
     VariableExpense.find(filter)
-      .sort({ date: -1, _id: -1 })
-      .skip(opts.before ? 0 : (opts.skip ?? 0))
+      .sort(sortSpec(opts.sort))
+      .skip(keyset ? 0 : (opts.skip ?? 0))
       .limit(limit + 1)
       .lean<Lean[]>()
       .exec(),
@@ -195,7 +230,12 @@ export async function listVariableWithCount(
   ]);
   const hasMore = docs.length > limit;
   const items = docs.slice(0, limit).map(toPlain);
-  return { items, total, nextCursor: hasMore ? cursorAfter(items) : null };
+  // A (date, _id) cursor only means something in newest-first order.
+  return {
+    items,
+    total,
+    nextCursor: hasMore && isNewestFirst(opts) ? cursorAfter(items) : null,
+  };
 }
 
 /**
@@ -232,8 +272,25 @@ export type VariableMonthCategoryTotal = {
  * (queried half-open: `[start, nextUtcMidnight(end))`). One indexed
  * `$group` replaces loading every expense row just to sum it in JS.
  * `$year` / `$month` evaluate in UTC, matching the app's UTC-midnight dates.
+ *
+ * Memoised per server request (React `cache`, keyed on the timestamps, since
+ * a Date argument would never match): Insights asks for the same two-year
+ * range from both the budgets and long-view sections.
  */
-export async function variableTotalsByMonthCategory(
+export function variableTotalsByMonthCategory(
+  userId: string,
+  start: Date,
+  end: Date,
+): Promise<VariableMonthCategoryTotal[]> {
+  return totalsByMonthCategoryCached(userId, start.getTime(), end.getTime());
+}
+
+const totalsByMonthCategoryCached = cache(
+  (userId: string, startMs: number, endMs: number) =>
+    totalsByMonthCategory(userId, new Date(startMs), new Date(endMs)),
+);
+
+async function totalsByMonthCategory(
   userId: string,
   start: Date,
   end: Date,
@@ -708,4 +765,26 @@ export async function variableRangeSummary(
     rangeStart,
     rangeEnd,
   };
+}
+
+/**
+ * Other expenses that look like the same purchase: same day, amount and
+ * category. Used to warn right after a save (with Undo), never to block.
+ */
+export async function countLikelyDuplicates(
+  userId: string,
+  e: Pick<PlainVariable, "id" | "date" | "amountPaise" | "categoryId">,
+): Promise<number> {
+  await connectDb();
+  const id = toObjectId(e.id);
+  const day = new Date(e.date);
+  const category = toObjectId(e.categoryId);
+  if (!id || !category || Number.isNaN(day.getTime())) return 0;
+  return VariableExpense.countDocuments({
+    userId: userObjectId(userId),
+    _id: { $ne: id },
+    date: { $gte: day, $lt: exclusiveEndOfDay(day) },
+    amountPaise: e.amountPaise,
+    categoryId: category,
+  }).exec();
 }

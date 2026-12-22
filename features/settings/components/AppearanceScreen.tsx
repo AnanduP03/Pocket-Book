@@ -2,7 +2,8 @@
 
 import { useMounted } from "@/lib/hooks/use-local-storage";
 import { useTheme } from "next-themes";
-import { Sun, Moon, Monitor, EyeOff, LayoutGrid } from "lucide-react";
+import { Sun, Moon, Monitor, Palette, EyeOff, LayoutGrid } from "lucide-react";
+import { THEMES } from "@/lib/theme/themes";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useCalmMode } from "@/lib/preferences/use-calm-mode";
@@ -13,6 +14,8 @@ import { SettingsRow } from "./SettingsRow";
 import { OptionList, type Option } from "./OptionList";
 import { SectionLabel } from "@/components/layout/SectionLabel";
 
+const THEME_ICONS: Record<string, typeof Sun> = { light: Sun, dark: Moon };
+
 const THEME_OPTIONS: Option<string>[] = [
   {
     value: "system",
@@ -20,8 +23,11 @@ const THEME_OPTIONS: Option<string>[] = [
     description: "Match your device",
     icon: <Monitor className="h-4 w-4" />,
   },
-  { value: "light", label: "Light", icon: <Sun className="h-4 w-4" /> },
-  { value: "dark", label: "Dark", icon: <Moon className="h-4 w-4" /> },
+  // One row per registered theme (lib/theme/themes.ts).
+  ...THEMES.map((t) => {
+    const Icon = THEME_ICONS[t.id] ?? Palette;
+    return { value: t.id, label: t.label, icon: <Icon className="h-4 w-4" /> };
+  }),
 ];
 
 const DENSITY_OPTIONS = [

@@ -27,6 +27,7 @@ import { buildCategoryIndex, predictCategory } from "../lib/predict-category";
 import { normalizeNote } from "../lib/normalize-note";
 import {
   createVariableAction,
+  deleteVariableAction,
   updateVariableAction,
   type ActionResult,
 } from "../actions";
@@ -188,7 +189,28 @@ export function VariableForm({
         return;
       }
       await invalidateFor(queryClient, "variable");
-      toast.success(editing ? "Expense updated" : "Expense logged");
+      const dupes =
+        !editing && "likelyDuplicates" in res.data
+          ? Number(res.data.likelyDuplicates) || 0
+          : 0;
+      if (dupes > 0) {
+        const created = res.data;
+        toast.warning("Expense logged. Looks like a repeat", {
+          description: `You already have ${dupes === 1 ? "an entry" : `${dupes} entries`} for this amount and category on that day.`,
+          duration: 10_000,
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              const del = await deleteVariableAction(created.id).catch(() => null);
+              if (del?.ok) toast.success("Removed");
+              else toast.error(del ? del.error.message : "Couldn't undo: you're offline. Delete it from Spending later.");
+              await invalidateFor(queryClient, "variable");
+            },
+          },
+        });
+      } else {
+        toast.success(editing ? "Expense updated" : "Expense logged");
+      }
       onOpenChange(false);
       form.reset();
     },
@@ -217,7 +239,7 @@ export function VariableForm({
                   <DatePicker
                     id="variable-date"
                     value={field.value ?? null}
-                    onChange={(d) => field.onChange(d ?? new Date())}
+                    onChange={(d) => field.onChange(d ?? todayInTimeZone(timeZone))}
                     ariaInvalid={Boolean(form.formState.errors.date)}
                     max={todayInTimeZone(timeZone)}
                   />

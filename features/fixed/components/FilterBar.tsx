@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { cn } from "@/lib/utils";
+import { chipClassName } from "@/components/ui/chip";
+import { Collapse } from "@/components/ui/collapse";
 import { FREQUENCY_FILTERS, type FrequencyBucket } from "../lib/frequency";
 import type { PlainCategory } from "@/db/repositories/categories";
 
@@ -31,6 +33,9 @@ type Props = {
   categories: PlainCategory[];
   /** Bills per status chip (before the status filter is applied). */
   counts?: Partial<Record<BillStatusFilter, number>>;
+  /** Overrides chip labels so they match the list's section titles
+   *  (e.g. "Paused" when every inactive bill is paused, not ended). */
+  labels?: Partial<Record<BillStatusFilter, string>>;
 };
 
 function toggle<T>(list: T[], value: T): T[] {
@@ -46,7 +51,7 @@ function toggle<T>(list: T[], value: T): T[] {
  * pattern where the search field replaces the trigger row rather than
  * stacking below it.
  */
-export function FilterBar({ filters, onChange, categories, counts }: Props) {
+export function FilterBar({ filters, onChange, categories, counts, labels }: Props) {
   const [open, setOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const panelId = useId();
@@ -119,7 +124,7 @@ export function FilterBar({ filters, onChange, categories, counts }: Props) {
                   })
                 }
               >
-                {st.label}
+                {labels?.[st.value] ?? st.label}
                 {n ? <span className="pb-num opacity-70">{n}</span> : null}
               </StatusChip>
             );
@@ -145,7 +150,7 @@ export function FilterBar({ filters, onChange, categories, counts }: Props) {
         >
           <SlidersHorizontal aria-hidden className="h-4 w-4" />
           {activeCount > 0 ? (
-            <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-caption font-semibold leading-none pb-num text-(--accent-fg)">
+            <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-(--accent) px-1 text-caption font-semibold leading-none pb-num text-(--on-accent)">
               {activeCount}
             </span>
           ) : null}
@@ -185,17 +190,8 @@ export function FilterBar({ filters, onChange, categories, counts }: Props) {
         ) : null}
       </div>
 
-      <div
-        id={panelId}
-        className="grid"
-        style={{
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 200ms ease",
-        }}
-        aria-hidden={!open}
-      >
-        <div className="overflow-hidden">
-          <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
+      <Collapse id={panelId} open={open}>
+          <div className="flex flex-col gap-4 rounded-card border border-(--border) bg-(--surface) p-4">
             <FilterGroup label="Frequency">
               {FREQUENCY_FILTERS.map((f) => (
                 <ChipToggle
@@ -237,8 +233,7 @@ export function FilterBar({ filters, onChange, categories, counts }: Props) {
               )}
             </FilterGroup>
           </div>
-        </div>
-      </div>
+      </Collapse>
     </div>
   );
 }
@@ -272,12 +267,7 @@ function ChipToggle({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-        selected
-          ? "border-(--accent) bg-(--accent)/45 text-(--text) ring-1 ring-(--accent)"
-          : "border-(--border) bg-(--surface) text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
-      )}
+      className={chipClassName(selected)}
     >
       {children}
     </button>

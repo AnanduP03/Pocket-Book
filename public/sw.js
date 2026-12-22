@@ -20,7 +20,8 @@
  * Bump VERSION to invalidate all caches on deploy-time SW changes.
  */
 // v2: pages cached by v1 predate the session check, so drop them.
-const VERSION = "v3";
+// v4: push handlers (caches unchanged, bumped so clients pick up the worker).
+const VERSION = "v4";
 const STATIC_CACHE = `pb-static-${VERSION}`;
 const PAGE_CACHE = `pb-pages-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
@@ -62,9 +63,69 @@ self.addEventListener("message", (event) => {
             .open(STATIC_CACHE)
             .then((c) => c.add(new Request(OFFLINE_URL, { cache: "reload" })))
             .catch(() => {}),
-        ),
+        )
+        // Signed out: stop this device receiving the previous user's
+        // pushes. The push service then reports the endpoint gone and the
+        // server deletes it on its next send.
+        .then(() => self.registration.pushManager.getSubscription())
+        .then((sub) => (sub ? sub.unsubscribe() : undefined))
+        .catch(() => {}),
     );
   }
+});
+
+/* Push: one short digest a day at most (features/notifications/server). */
+
+// Resolve a payload path to a URL on this origin, or Home. Rejects
+// absolute and protocol-relative ("//evil.example") URLs.
+function sameOriginUrl(path) {
+  try {
+    if (typeof path === "string" && path.startsWith("/") && !path.startsWith("//")) {
+      const u = new URL(path, self.location.origin);
+      if (u.origin === self.location.origin) return u.href;
+    }
+  } catch {
+    /* fall through */
+  }
+  return new URL("/dashboard", self.location.origin).href;
+}
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const title = typeof data.title === "string" ? data.title : "Pocketbook";
+  const url = sameOriginUrl(data.url);
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      icon: "/icon/192",
+      badge: "/icon/192",
+      tag: "pocketbook-digest",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Same-origin only: never open a URL a payload could inject.
+  const target = new URL(sameOriginUrl(event.notification.data && event.notification.data.url));
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of wins) {
+        if (new URL(w.url).origin === target.origin && "focus" in w) {
+          await w.focus();
+          if ("navigate" in w) await w.navigate(target.href);
+          return;
+        }
+      }
+      await self.clients.openWindow(target.href);
+    })(),
+  );
 });
 
 function isStaticAsset(url) {

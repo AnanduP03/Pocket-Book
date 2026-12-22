@@ -31,7 +31,9 @@ export type RejectedLog = {
 
 /** What a send attempt looked like, independent of transport. */
 export type SendClassification =
-  | { kind: "ok"; id: string }
+  /** likelyDuplicates: other entries with the same day, amount and
+   *  category (set only when > 0). */
+  | { kind: "ok"; id: string; likelyDuplicates?: number }
   /** Server refused the log for good (validation, deleted category, …). */
   | { kind: "rejected"; code: string; message: string }
   /** Server/network hiccup: keep the log and try later. */
@@ -62,11 +64,14 @@ function isRedirectError(err: unknown): boolean {
 export function classifyResult(res: unknown): SendClassification {
   if (!res || typeof res !== "object" || !("ok" in res)) return { kind: "auth" };
   const r = res as
-    | { ok: true; data?: { id?: unknown } }
+    | { ok: true; data?: { id?: unknown; likelyDuplicates?: unknown } }
     | { ok: false; error?: { code?: unknown; message?: unknown } };
   if (r.ok === true) {
     const id = typeof r.data?.id === "string" ? r.data.id : "";
-    return { kind: "ok", id };
+    const dupes = r.data?.likelyDuplicates;
+    return typeof dupes === "number" && dupes > 0
+      ? { kind: "ok", id, likelyDuplicates: dupes }
+      : { kind: "ok", id };
   }
   const code = typeof r.error?.code === "string" ? r.error.code : "UNKNOWN";
   const message =

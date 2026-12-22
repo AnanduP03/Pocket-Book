@@ -57,7 +57,7 @@ export function SettingsRow({
       {icon ? (
         <span
           aria-hidden
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30 text-(--text)"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-input bg-(--accent)/30 text-(--text)"
         >
           {icon}
         </span>
@@ -66,7 +66,7 @@ export function SettingsRow({
         <span
           className={cn(
             "block truncate text-sm font-medium",
-            destructive ? "text-(--danger-fg)" : "text-(--text)",
+            destructive ? "text-(--danger-text)" : "text-(--text)",
           )}
         >
           {label}

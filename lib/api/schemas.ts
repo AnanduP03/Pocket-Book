@@ -51,8 +51,14 @@ export const variableCreateBody = z.strictObject({
   categoryId: objectIdParam.describe("A category of type Variable"),
   date: apiDateSchema,
   currency: z
-    .literal("INR", { error: 'Only "INR" is supported' })
-    .default("INR"),
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/, "currency must be a 3-letter ISO code")
+    .optional()
+    .meta({
+      description:
+        "Defaults to your Settings currency. Any other currency is refused: amounts are never mixed without a conversion.",
+    }),
   note: note.optional().default(null),
   tags: tags.optional().default([]),
 });
@@ -114,7 +120,7 @@ export const variableItemSchema = z.object({
   id: z.string(),
   date: z.string().meta({ format: "date" }),
   amountPaise: z.number().int(),
-  currency: z.literal("INR"),
+  currency: z.string().meta({ description: "ISO code; always your Settings currency" }),
   categoryId: z.string(),
   note: z.string().nullable(),
   tags: z.array(z.string()),

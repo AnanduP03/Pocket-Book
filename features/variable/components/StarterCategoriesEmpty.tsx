@@ -39,7 +39,7 @@ export function StarterCategoriesEmpty({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-4 text-sm text-(--muted)">
+    <div className="flex flex-col gap-3 rounded-card border border-dashed border-(--border) bg-(--surface) p-4 text-sm text-(--muted)">
       <p>
         {hasAnyCategory
           ? "Add a Variable category to start quick-logging expenses."

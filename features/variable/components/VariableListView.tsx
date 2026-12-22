@@ -1,14 +1,30 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { emitAppEvent } from "@/lib/events";
 import { invalidateFor, qk } from "@/lib/query-keys";
 import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { getInternal, toQuery } from "@/lib/internal-api";
-import { ChevronLeft, ChevronRight, Tag, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Receipt,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,11 +35,12 @@ import {
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
-import { VariableForm } from "./VariableForm";
 import { VariableList } from "./VariableList";
 import { VariableRangeSummary } from "./VariableRangeSummary";
 import { VariableFilterPill } from "./VariableFilterPill";
-import type { VariableFiltersState } from "./VariableFilters";
+import { DEFAULT_SORT, type VariableFiltersState } from "./VariableFilters";
+import { todayInTimeZone } from "@/lib/format/date";
+import { VARIABLE_SORTS, type VariableSort } from "../lib/sort";
 import {
   bulkDeleteVariableAction,
   bulkSetCategoryAction,
@@ -36,6 +53,16 @@ import type {
   PlainVariable,
   VariableRangeSummary as VariableRangeSummaryData,
 } from "@/db/repositories/variable";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const VariableForm = dynamic(
+  () => import("./VariableForm").then((m) => m.VariableForm),
+  {
+    ssr: false,
+  },
+);
 
 const PAGE_SIZE = 20;
 
@@ -60,6 +87,8 @@ type Props = {
   defaultCurrency: string;
   defaultLocale: string;
   timeZone?: string | undefined;
+  /** Server-rendered header extra (the phone profile button). */
+  headerAction?: React.ReactNode;
 };
 
 export function VariableListView({
@@ -71,9 +100,9 @@ export function VariableListView({
   defaultCurrency,
   defaultLocale,
   timeZone,
+  headerAction,
 }: Props) {
   const queryClient = useQueryClient();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -82,14 +111,34 @@ export function VariableListView({
     const q = searchParams.get("q");
     const start = searchParams.get("start");
     const end = searchParams.get("end");
+    const sort = searchParams.get("sort");
+    const bound = (k: string) => {
+      const v = searchParams.get(k);
+      return v && /^\d+$/.test(v) ? Number(v) : null;
+    };
     return {
       start: start ? new Date(`${start}T00:00:00.000Z`) : initialFilterStart,
       end: end ? new Date(`${end}T00:00:00.000Z`) : initialFilterEnd,
       categoryIds: cat ? cat.split(",").filter(Boolean) : [],
       text: q ?? "",
+      sort: (VARIABLE_SORTS as readonly string[]).includes(sort ?? "")
+        ? (sort as VariableSort)
+        : DEFAULT_SORT,
+      minAmountPaise: bound("min"),
+      maxAmountPaise: bound("max"),
     };
   });
   const [page, setPage] = useState(1);
+  const narrowed =
+    filters.categoryIds.length > 0 ||
+    filters.text.trim() !== "" ||
+    filters.minAmountPaise !== null ||
+    filters.maxAmountPaise !== null ||
+    filters.start?.getTime() !== initialFilterStart.getTime() ||
+    filters.end?.getTime() !== initialFilterEnd.getTime();
+  // The search box updates instantly; the requests wait for a typing pause
+  // (one fetch per word, not per keystroke).
+  const searchText = useDebouncedValue(filters.text, 250);
   const [editing, setEditing] = useState<PlainVariable | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -100,17 +149,28 @@ export function VariableListView({
   // and refetch — anchor numbers come along on the same response.
   const isInitialKey =
     page === 1 &&
+    filters.sort === DEFAULT_SORT &&
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
     filters.categoryIds.length === 0 &&
-    filters.text === "";
+    searchText === "" &&
+    filters.minAmountPaise === null &&
+    filters.maxAmountPaise === null;
 
-  const { data = initial, isFetching } = useQuery<VariablePage>({
+  const {
+    data = initial,
+    isFetching,
+    isError: listFailed,
+    refetch: retryList,
+  } = useQuery<VariablePage>({
     queryKey: qk.variable.list({
       start: filters.start?.toISOString() ?? null,
       end: filters.end?.toISOString() ?? null,
       categoryIds: filters.categoryIds,
-      text: filters.text,
+      text: searchText,
+      sort: filters.sort,
+      min: filters.minAmountPaise,
+      max: filters.maxAmountPaise,
       page,
     }),
     // GET route (not a server action): parallel with the summary request
@@ -121,12 +181,18 @@ export function VariableListView({
           start: filters.start?.toISOString() ?? null,
           end: filters.end?.toISOString() ?? null,
           cat: filters.categoryIds,
-          q: filters.text,
+          q: searchText,
+          sort: filters.sort === DEFAULT_SORT ? null : filters.sort,
+          min: filters.minAmountPaise,
+          max: filters.maxAmountPaise,
           page,
           pageSize: PAGE_SIZE,
         })}`,
         { signal, dateKeys: VARIABLE_DATE_KEYS },
       ),
+    // Keep the last results on screen while the next filter loads, instead
+    // of flashing the unfiltered first page under the new filters.
+    placeholderData: keepPreviousData,
     ...(isInitialKey ? { initialData: initial } : {}),
   });
 
@@ -136,7 +202,9 @@ export function VariableListView({
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
     filters.categoryIds.length === 0 &&
-    filters.text === "";
+    searchText === "" &&
+    filters.minAmountPaise === null &&
+    filters.maxAmountPaise === null;
 
   const { data: summary = initialSummary, isFetching: isSummaryFetching } =
     useQuery<VariableRangeSummaryData>({
@@ -144,7 +212,9 @@ export function VariableListView({
         start: filters.start?.toISOString() ?? null,
         end: filters.end?.toISOString() ?? null,
         categoryIds: filters.categoryIds,
-        text: filters.text,
+        text: searchText,
+        min: filters.minAmountPaise,
+        max: filters.maxAmountPaise,
       }),
       queryFn: ({ signal }) =>
         getInternal<VariableRangeSummaryData>(
@@ -152,10 +222,13 @@ export function VariableListView({
             start: filters.start?.toISOString() ?? null,
             end: filters.end?.toISOString() ?? null,
             cat: filters.categoryIds,
-            q: filters.text,
+            q: searchText,
+            min: filters.minAmountPaise,
+            max: filters.maxAmountPaise,
           })}`,
           { signal, dateKeys: VARIABLE_DATE_KEYS },
         ),
+      placeholderData: keepPreviousData,
       ...(isInitialFilterKey ? { initialData: initialSummary } : {}),
     });
 
@@ -188,6 +261,11 @@ export function VariableListView({
     if (next.categoryIds.length > 0)
       params.set("cat", next.categoryIds.join(","));
     if (next.text) params.set("q", next.text);
+    if (next.sort !== DEFAULT_SORT) params.set("sort", next.sort);
+    if (next.minAmountPaise !== null)
+      params.set("min", String(next.minAmountPaise));
+    if (next.maxAmountPaise !== null)
+      params.set("max", String(next.maxAmountPaise));
     if (next.start && next.start.getTime() !== initialFilterStart.getTime()) {
       params.set("start", next.start.toISOString().slice(0, 10));
     }
@@ -195,7 +273,9 @@ export function VariableListView({
       params.set("end", next.end.toISOString().slice(0, 10));
     }
     const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // Native history: keeps the URL shareable without re-running the
+    // server page (the list refetches on the client from its own query).
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
   }
 
   function exitSelectMode() {
@@ -252,7 +332,8 @@ export function VariableListView({
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
         <PageHeader
           title="Spending"
-          description="Everyday purchases. Tap + to add one, or press N."
+          description="Everyday purchases. Use + to add one."
+          action={headerAction}
         />
       </div>
 
@@ -282,36 +363,90 @@ export function VariableListView({
         style={{ animationDelay: "180ms" }}
       >
         <span>
-          {data.total === 0
-            ? "No matches"
-            : `${data.total} ${data.total === 1 ? "expense" : "expenses"} · page ${page} of ${totalPages}`}
+          {listFailed
+            ? "Couldn't load"
+            : data.total === 0
+              ? "No matches"
+              : `${data.total} ${data.total === 1 ? "expense" : "expenses"} · page ${page} of ${totalPages}`}
           {isFetching ? " · updating…" : null}
         </span>
       </div>
 
       <div className="rise-in" style={{ animationDelay: "200ms" }}>
-        <VariableList
-          items={data.items}
-          categories={categories}
-          locale={defaultLocale}
-          onEdit={(e) => setEditing(e)}
-          onDelete={deleteOne}
-          selectMode={selectMode}
-          selectedIds={selectedIds}
-          onLongPress={(e) => {
-            setSelectMode(true);
-            setSelectedIds(new Set([e.id]));
-          }}
-          onSelectToggle={toggleSelect}
-          emptyMessage={
-            filters.start ||
-            filters.end ||
-            filters.categoryIds.length > 0 ||
-            filters.text
-              ? "Nothing matches those filters. Loosen them or clear them out."
-              : "Nothing logged yet. Tap + to add your first expense."
-          }
-        />
+        {listFailed ? (
+          <ErrorState
+            title="Couldn't load your spending"
+            onRetry={() => void retryList()}
+            retrying={isFetching}
+          />
+        ) : (
+          <VariableList
+            items={data.items}
+            categories={categories}
+            locale={defaultLocale}
+            onEdit={(e) => setEditing(e)}
+            onDelete={deleteOne}
+            selectMode={selectMode}
+            selectedIds={selectedIds}
+            onLongPress={(e) => {
+              setSelectMode(true);
+              setSelectedIds(new Set([e.id]));
+            }}
+            onSelectToggle={toggleSelect}
+            flatLabel={
+              filters.sort === "amount-desc"
+                ? "Highest first"
+                : filters.sort === "amount-asc"
+                  ? "Lowest first"
+                  : undefined
+            }
+            today={todayInTimeZone(timeZone)}
+            empty={
+              // The month range is the default view, not a filter: only the
+              // user's own narrowing counts (it used to say "Nothing matches
+              // those filters" to every new user).
+              narrowed ? (
+                <EmptyState
+                  title="Nothing matches"
+                  description="No spending fits these filters. Try a wider range or fewer filters."
+                  action={
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        updateFilters({
+                          ...filters,
+                          start: initialFilterStart,
+                          end: initialFilterEnd,
+                          categoryIds: [],
+                          text: "",
+                          minAmountPaise: null,
+                          maxAmountPaise: null,
+                        })
+                      }
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={<Receipt />}
+                  title="Nothing logged this month yet"
+                  description="Log what you spend as you go: a coffee, a cab, groceries. It takes a few seconds."
+                  action={
+                    <Button
+                      type="button"
+                      onClick={() => emitAppEvent("pocketbook:open-quick-log")}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden /> Log an expense
+                    </Button>
+                  }
+                />
+              )
+            }
+          />
+        )}
       </div>
 
       {totalPages > 1 ? (

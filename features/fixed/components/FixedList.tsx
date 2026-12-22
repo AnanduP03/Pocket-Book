@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { UpcomingBillCard } from "./UpcomingBillCard";
 import { CompactBillCard } from "./CompactBillCard";
 import { BillSection } from "./BillSection";
@@ -11,15 +12,18 @@ import type { PlainCategory } from "@/db/repositories/categories";
 
 /** One card per section, bills as divided rows (not a card each). */
 const LIST_CLASS =
-  "overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface) divide-y divide-(--border)";
+  "overflow-hidden rounded-card border border-(--border) bg-(--surface) divide-y divide-(--border)";
 
 type Props = BillCardActions & {
   groups: StatusGroups;
   categories: PlainCategory[];
   currency: string;
   locale: string;
+  /** The user's day (todayInTimeZone), for due-date captions. */
+  today?: Date | undefined;
   busyId?: string | null;
-  emptyMessage?: string;
+  /** Shown when there are no bills at all (see EmptyState). */
+  empty?: ReactNode;
 };
 
 /**
@@ -28,13 +32,21 @@ type Props = BillCardActions & {
  * the settled ones behind collapsible headers (Paid, then Paused & ended)
  * as dense compact cards.
  */
+/** Title for the paused/ended bucket; shared with the Bills header and
+ *  status chips so all three use the same word. */
+export function settledLabel(groups: { paused: unknown[]; ended: unknown[] }): string {
+  if (groups.paused.length > 0 && groups.ended.length > 0) return "Paused & ended";
+  return groups.ended.length > 0 ? "Ended" : "Paused";
+}
+
 export function FixedList({
   groups,
   categories,
   currency,
   locale,
+  today,
   busyId,
-  emptyMessage,
+  empty,
   ...actions
 }: Props) {
   const categoryById = useMemo(() => {
@@ -52,24 +64,13 @@ export function FixedList({
     groups.ended.length;
 
   if (total === 0) {
-    return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
-        <p className="text-sm text-(--muted)">
-          {emptyMessage ?? "No fixed expenses yet."}
-        </p>
-      </div>
-    );
+    return empty ?? <EmptyState title="No bills yet" />;
   }
 
-  const shared = { currency, locale, ...actions };
+  const shared = { currency, locale, ...(today ? { now: today } : {}), ...actions };
   const cat = (f: PlainFixedExpense) => categoryById.get(f.categoryId);
 
-  const settledTitle =
-    groups.paused.length > 0 && groups.ended.length > 0
-      ? "Paused & ended"
-      : groups.ended.length > 0
-        ? "Ended"
-        : "Paused";
+  const settledTitle = settledLabel(groups);
 
   return (
     <div className="flex flex-col gap-5">

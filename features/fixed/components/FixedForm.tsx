@@ -23,6 +23,7 @@ import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { cn } from "@/lib/utils";
+import { Collapse } from "@/components/ui/collapse";
 import { IntervalPicker } from "./IntervalPicker";
 import { frequencyLabel } from "../lib/frequency";
 import { fixedInputSchema, type FixedInput } from "../schema";
@@ -42,11 +43,14 @@ type Props = {
   defaultCurrency: string;
   defaultLocale: string;
   fixed?: PlainFixedExpense;
+  /** The user's day: a new bill starts today in their zone. */
+  today?: Date | undefined;
 };
 
 function defaultsFor(
   categories: PlainCategory[],
   fixed: PlainFixedExpense | undefined,
+  today: Date = todayUtc(),
 ): FixedInput {
   if (fixed) {
     return {
@@ -69,7 +73,7 @@ function defaultsFor(
     categoryId: firstCategoryId,
     isActive: true,
     isAutoDebit: false,
-    startDate: todayUtc(),
+    startDate: today,
     intervalValue: 1,
     intervalUnit: "month",
     endDate: null,
@@ -89,6 +93,7 @@ export function FixedForm({
   defaultCurrency,
   defaultLocale,
   fixed,
+  today,
 }: Props) {
   const editing = Boolean(fixed);
   const queryClient = useQueryClient();
@@ -97,8 +102,8 @@ export function FixedForm({
 
   const form = useForm<FixedInput>({
     resolver: zodResolver(fixedInputSchema),
-    defaultValues: defaultsFor(categories, fixed),
-    values: defaultsFor(categories, fixed),
+    defaultValues: defaultsFor(categories, fixed, today),
+    values: defaultsFor(categories, fixed, today),
   });
 
   const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note] =
@@ -252,7 +257,7 @@ export function FixedForm({
             <FormError message={errors.categoryId?.message} />
           </FormField>
 
-          <div className="overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface) divide-y divide-(--border)">
+          <div className="overflow-hidden rounded-card border border-(--border) bg-(--surface) divide-y divide-(--border)">
             <SettingsRow
               icon={<Repeat className="h-4 w-4" aria-hidden />}
               label="Repeats"
@@ -417,7 +422,9 @@ function SettingsRow({
           )}
         />
       </button>
-      {open ? <div className="px-4 pb-4">{children}</div> : null}
+      <Collapse open={open}>
+        <div className="px-4 pb-4">{children}</div>
+      </Collapse>
     </div>
   );
 }

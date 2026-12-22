@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRestoreFocus } from "@/lib/hooks/use-restore-focus";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,35 +18,47 @@ export const DialogContent = React.forwardRef<
         overlay can blur the parent sheet content (which sits at z-50). */
     overlayClassName?: string;
   }
->(({ className, children, showClose = true, overlayClassName, ...props }, ref) => (
-  <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay
-      className={cn(
-        "sheet-overlay fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]",
-        overlayClassName,
-      )}
-    />
-    <DialogPrimitive.Content
-      ref={ref}
-      aria-describedby={undefined}
-      className={cn(
-        "dialog-content fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-6 shadow-(--shadow-sheet) focus:outline-none",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      {showClose ? (
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-[var(--radius-input)] text-(--muted) transition-colors hover:bg-(--surface-2) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+>(
+  (
+    { className, children, showClose = true, overlayClassName, ...props },
+    ref,
+  ) => {
+    const restoreFocus = useRestoreFocus(
+      props.onOpenAutoFocus,
+      props.onCloseAutoFocus,
+    );
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          className={cn(
+            "sheet-overlay fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]",
+            overlayClassName,
+          )}
+        />
+        <DialogPrimitive.Content
+          ref={ref}
+          aria-describedby={undefined}
+          className={cn(
+            "dialog-content fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-card border border-(--border) bg-(--surface) p-6 shadow-sheet focus:outline-none",
+            className,
+          )}
+          {...props}
+          {...restoreFocus}
         >
-          <X className="h-4 w-4" aria-hidden />
-        </DialogPrimitive.Close>
-      ) : null}
-    </DialogPrimitive.Content>
-  </DialogPrimitive.Portal>
-));
+          {children}
+          {showClose ? (
+            <DialogPrimitive.Close
+              aria-label="Close"
+              className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-input text-(--muted) transition-colors hover:bg-(--surface-2) hover:text-(--text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </DialogPrimitive.Close>
+          ) : null}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
+  },
+);
 DialogContent.displayName = "DialogContent";
 
 export const DialogTitle = React.forwardRef<
@@ -54,7 +67,10 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold tracking-tight text-(--text)", className)}
+    className={cn(
+      "text-lg font-semibold tracking-tight text-(--text)",
+      className,
+    )}
     {...props}
   />
 ));

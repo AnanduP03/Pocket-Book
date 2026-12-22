@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { signOutAndClearCaches } from "@/lib/pwa/sign-out";
 
@@ -32,7 +33,11 @@ export function SignOutDialog({ children, onBeforeSignOut }: Props) {
   async function handleConfirm() {
     setSigningOut(true);
     onBeforeSignOut?.();
-    await signOutAndClearCaches("/auth/login");
+    const signedOut = await signOutAndClearCaches("/auth/login");
+    if (!signedOut) {
+      setSigningOut(false);
+      toast.error("Couldn't sign out. Check your connection and try again.");
+    }
   }
 
   return (

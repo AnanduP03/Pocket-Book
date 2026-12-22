@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  PiggyBank,
   ArrowDown,
   ArrowUp,
   CalendarCheck,
@@ -8,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
@@ -16,6 +18,8 @@ import type { SavingsEntryKind } from "@/db/models/SavingsEntry";
 
 type Props = {
   entries: PlainSavingsEntry[];
+  /** Next step offered when there are no entries. */
+  onAdd?: () => void;
   currency: string;
   locale: string;
   onDelete: (e: PlainSavingsEntry) => void;
@@ -38,6 +42,7 @@ const KIND_ICON = {
 
 export function SavingsList({
   entries,
+  onAdd,
   currency,
   locale,
   onDelete,
@@ -45,17 +50,24 @@ export function SavingsList({
 }: Props) {
   if (entries.length === 0) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
-        <p className="text-sm text-(--muted)">
-          Savings is quiet. Once you sweep a surplus or log a deposit, this list
-          fills up on its own.
-        </p>
-      </div>
+      <EmptyState
+        icon={<PiggyBank />}
+        title="No savings yet"
+        description="Log a deposit, or sweep what's left at month end. This list fills up on its own."
+        action={
+          onAdd ? (
+            <Button type="button" onClick={onAdd}>
+              Log a deposit
+            </Button>
+          ) : null
+        }
+      />
     );
   }
 
   return (
-    <ul className="flex flex-col gap-2">
+    // One divided card, like every other list (docs/design-system.md).
+    <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
       {entries.map((e) => {
         const credit = e.amountPaise > 0;
         const Icon = KIND_ICON[e.kind];
@@ -63,17 +75,17 @@ export function SavingsList({
         return (
           <li
             key={e.id}
-            className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+            className="flex min-h-14 items-center gap-3 px-4 py-3"
           >
             <span
               aria-hidden
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-tile bg-(--surface-2)"
             >
               <Icon
                 className={
                   credit
-                    ? "h-4 w-4 text-(--success-fg)"
-                    : "h-4 w-4 text-(--warning-fg)"
+                    ? "h-4 w-4 text-(--success-text)"
+                    : "h-4 w-4 text-(--warning-text)"
                 }
                 strokeWidth={2.25}
               />
@@ -95,8 +107,8 @@ export function SavingsList({
             <p
               className={
                 credit
-                  ? "shrink-0 pb-num text-sm font-semibold text-(--success-fg)"
-                  : "shrink-0 pb-num text-sm font-semibold text-(--warning-fg)"
+                  ? "shrink-0 pb-num text-sm font-semibold text-(--success-text)"
+                  : "shrink-0 pb-num text-sm font-semibold text-(--warning-text)"
               }
             >
               {credit ? "+" : "−"}

@@ -485,7 +485,7 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
   ---
   18. Global CSS variables & mobile-critical classes (app/globals.css)
   
-  Colors: --bg, --surface, --surface-2, --border, --text, --muted, --accent, --accent-fg, --success, --warning, --danger, --ring. Dark mode overrides on <html data-theme="dark">. Safe areas:
+  Colors: semantic tokens in app/theme.css (--bg, --surface, --surface-2, --text, --muted, --border, --control-border, --ring, and --{role} / --{role}-text / --on-{role} for accent, success, warning, danger). Themes are `:root.<id>` classes registered in lib/theme/themes.ts; with no class, the OS dark preference applies dark through a media query, so the first paint needs no JS. lib/theme/themes.test.ts enforces WCAG AA for every pairing. Safe areas:
   --safe-top|bottom|left|right = env(safe-area-inset-*). Mobile chrome: --mobile-tabbar-h = 56px on mobile, 0px at lg. Radii: --radius-card 12px, --radius-input 8px. Shadow: --shadow-sheet.
 
   Animations: sheet-slide-in|out, sheet-slide-in|out-left|bottom, overlay-fade-in|out, dialog-zoom-in|out, rise-in (480ms staggered card reveal), pb-fade-in|out, pb-slide-from-left|right, pb-slide-to-left|right

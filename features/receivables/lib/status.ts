@@ -1,3 +1,5 @@
+import { todayInTimeZone, utcMidnight } from "@/lib/format/date";
+
 export type ReceivableStatus =
   | "outstanding"
   | "partial"
@@ -24,12 +26,18 @@ export function deriveStatus(
 }
 
 /** Past its expected return date and still open (not settled / written off). */
+/**
+ * Overdue from the day *after* the expected date. Compares calendar days:
+ * `today` is the user's day as UTC midnight (todayInTimeZone). Comparing
+ * against the current instant made a loan due today "overdue" from 00:00
+ * UTC (05:30 in India) on its due date.
+ */
 export function isOverdue(
   expectedReturnDate: Date | null,
   status: ReceivableStatus,
-  now: Date = new Date(),
+  today: Date = todayInTimeZone(),
 ): boolean {
   if (!expectedReturnDate) return false;
   if (status === "settled" || status === "written_off") return false;
-  return expectedReturnDate.getTime() < now.getTime();
+  return utcMidnight(new Date(expectedReturnDate)).getTime() < utcMidnight(today).getTime();
 }

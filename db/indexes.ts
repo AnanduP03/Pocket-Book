@@ -6,6 +6,8 @@
 import type { Model } from "mongoose";
 import { connectDb } from "@/db/client";
 import { ApiToken } from "@/db/models/ApiToken";
+import { Budget } from "@/db/models/Budget";
+import { PushSubscription } from "@/db/models/PushSubscription";
 import { Category } from "@/db/models/Category";
 import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { FixedExpense } from "@/db/models/FixedExpense";
@@ -23,6 +25,8 @@ const MODELS: Model<never>[] = [
   User,
   Settings,
   Category,
+  Budget,
+  PushSubscription,
   FixedExpense,
   ExpensePayment,
   VariableExpense,
@@ -37,8 +41,25 @@ const MODELS: Model<never>[] = [
 
 export async function syncAllIndexes(
   log: (msg: string) => void = console.log,
-): Promise<void> {
+  opts: { dryRun?: boolean } = {},
+): Promise<{ toCreate: number; toDrop: number }> {
   await connectDb();
+  if (opts.dryRun) {
+    // Read-only preview: what a real sync would build and DROP.
+    let toCreate = 0;
+    let toDrop = 0;
+    for (const m of MODELS) {
+      const diff = await m.diffIndexes();
+      toCreate += diff.toCreate.length;
+      toDrop += diff.toDrop.length;
+      const parts = [
+        diff.toCreate.length ? `create ${JSON.stringify(diff.toCreate)}` : "",
+        diff.toDrop.length ? `DROP ${diff.toDrop.join(", ")}` : "",
+      ].filter(Boolean);
+      log(`  ${m.collection.collectionName}: ${parts.length ? parts.join("; ") : "up to date"}`);
+    }
+    return { toCreate, toDrop };
+  }
   for (const m of MODELS) {
     const dropped = await m.syncIndexes();
     log(
@@ -46,4 +67,5 @@ export async function syncAllIndexes(
         (dropped.length > 0 ? ` (dropped: ${dropped.join(", ")})` : ""),
     );
   }
+  return { toCreate: -1, toDrop: -1 };
 }

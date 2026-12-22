@@ -7,7 +7,7 @@ export default function TermsOfServicePage() {
       backHref="/settings/about"
       backLabel="About"
     >
-      <div className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 text-sm leading-relaxed text-(--muted)">
+      <div className="rounded-card border border-(--border) bg-(--surface) p-4 text-sm leading-relaxed text-(--muted)">
         <p>
           Pocketbook is provided as-is to help you track your money. You are
           responsible for the accuracy of the entries you record.

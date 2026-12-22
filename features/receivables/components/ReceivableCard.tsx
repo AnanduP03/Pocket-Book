@@ -74,11 +74,11 @@ export function ReceivableCard({
   const outstanding = outstandingPaise(receivable.principalPaise, recoveredPaise);
 
   return (
-    <article className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
+    <article className="flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-caption uppercase tracking-[0.14em] text-(--muted)">
+            <span className="eyebrow text-(--muted)">
               {TYPE_LABELS[receivable.type]}
             </span>
             <ReceivableStatusBadge status={status} overdue={overdue} />

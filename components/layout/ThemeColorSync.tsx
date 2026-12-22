@@ -2,9 +2,7 @@
 
 import { useEffect } from "react";
 import { useTheme } from "next-themes";
-
-/** Must match --bg in app/globals.css (:root and .dark). */
-const THEME_COLOR = { light: "#f5f8f4", dark: "#0f1512" } as const;
+import { findTheme } from "@/lib/theme/themes";
 
 /**
  * Keeps <meta name="theme-color"> in step with the in-app theme. The
@@ -16,8 +14,8 @@ export function ThemeColorSync() {
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    if (resolvedTheme !== "light" && resolvedTheme !== "dark") return;
-    const color = THEME_COLOR[resolvedTheme];
+    const color = findTheme(resolvedTheme)?.themeColor;
+    if (!color) return;
     const tags = document.querySelectorAll<HTMLMetaElement>(
       'meta[name="theme-color"]',
     );

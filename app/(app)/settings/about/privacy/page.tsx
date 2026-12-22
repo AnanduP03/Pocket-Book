@@ -7,7 +7,7 @@ export default function PrivacyPolicyPage() {
       backHref="/settings/about"
       backLabel="About"
     >
-      <div className="rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 text-sm leading-relaxed text-(--muted)">
+      <div className="rounded-card border border-(--border) bg-(--surface) p-4 text-sm leading-relaxed text-(--muted)">
         <p>
           Your data stays in your account. Pocketbook stores the financial
           entries you create so it can show them back to you across devices, and

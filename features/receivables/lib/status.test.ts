@@ -47,4 +47,10 @@ describe("isOverdue", () => {
   it("false when date is in the future", () => {
     expect(isOverdue(utc(2026, 8, 1), "outstanding", now)).toBe(false);
   });
+  it("not overdue on the due day itself, whatever the clock time", () => {
+    expect(isOverdue(utc(2026, 7, 20), "outstanding", now)).toBe(false);
+    // A real instant later that day (what `new Date()` used to be).
+    expect(isOverdue(utc(2026, 7, 20), "outstanding", new Date(Date.UTC(2026, 6, 20, 18)))).toBe(false);
+    expect(isOverdue(utc(2026, 7, 19), "outstanding", now)).toBe(true);
+  });
 });

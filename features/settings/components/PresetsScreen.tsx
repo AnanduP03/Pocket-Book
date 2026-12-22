@@ -88,7 +88,7 @@ export function PresetsScreen({ initial, categories }: Props) {
   return (
     <SettingsScreen
       title="Quick log presets"
-      description="Tap a preset in the quick-log sheet to log it instantly. Drag to reorder. Up to 6."
+      description="Choose a preset in the quick-log sheet to log it instantly. Drag to reorder. Up to 6."
     >
       {variableCategories.length === 0 ? (
         <Card padding="none" className="px-4 py-6 text-sm text-(--muted)">
@@ -101,7 +101,7 @@ export function PresetsScreen({ initial, categories }: Props) {
         >
           <span
             aria-hidden
-            className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30"
+            className="flex h-10 w-10 items-center justify-center rounded-input bg-(--accent)/30"
           >
             <Zap className="h-4 w-4 text-(--text)" />
           </span>
@@ -111,7 +111,7 @@ export function PresetsScreen({ initial, categories }: Props) {
           </p>
         </Card>
       ) : (
-        <ul className="divide-y divide-(--border) overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface)">
+        <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
           {presets.map((p, i) => {
             const cat = categoryById.get(p.categoryId);
             return (
@@ -146,7 +146,7 @@ export function PresetsScreen({ initial, categories }: Props) {
                   ) : (
                     <span
                       aria-hidden
-                      className="h-9 w-9 shrink-0 rounded-[var(--radius-input)] bg-(--surface-2)"
+                      className="h-9 w-9 shrink-0 rounded-input bg-(--surface-2)"
                     />
                   )}
                   <span className="min-w-0 flex-1">

@@ -28,7 +28,7 @@ import {
 export type { LogPayload, RejectedLog, FlushResult } from "./log-queue-core";
 
 export type LogOutcome =
-  | { status: "saved"; id: string }
+  | { status: "saved"; id: string; likelyDuplicates?: number }
   | { status: "queued" }
   /** Session expired: parked, will sync after the user signs back in. */
   | { status: "signed-out" }
@@ -123,7 +123,9 @@ export async function sendLog(p: LogPayload): Promise<LogOutcome> {
   }
   switch (verdict.kind) {
     case "ok":
-      return { status: "saved", id: verdict.id };
+      return verdict.likelyDuplicates
+        ? { status: "saved", id: verdict.id, likelyDuplicates: verdict.likelyDuplicates }
+        : { status: "saved", id: verdict.id };
     case "rejected":
       return { status: "failed", message: verdict.message };
     case "auth":

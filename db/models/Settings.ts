@@ -47,6 +47,14 @@ export interface SettingsDoc {
   timeZone: string;
   /** Auto-debit bills count as paid on their due date (no confirm step). */
   autoSettleAutoDebits: boolean;
+  /** In-app notification preferences. Absent on older documents: the
+   *  repository reads defaults (no migration). */
+  notifications?: { billDaysBefore: number; budgets: boolean; unusual: boolean };
+  /** The user skipped the first-run checklist on Home. */
+  onboardingDismissed?: boolean;
+  /** Push bookkeeping (server only): last local day a push went out and
+   *  the notification ids already pushed, so nothing is sent twice. */
+  pushState?: { lastSentDay: string | null; sentIds: string[] };
   /** Deprecated — read for migration, never written by the app. */
   savingsGoal: SavingsGoalLegacy | null;
   savingsGoals: SavingsGoal[];
@@ -150,6 +158,28 @@ const settingsSchema = new Schema<SettingsDoc>(
       },
     },
     autoSettleAutoDebits: { type: Boolean, required: true, default: true },
+    onboardingDismissed: { type: Boolean, default: false },
+    pushState: {
+      type: new Schema(
+        {
+          lastSentDay: { type: String, default: null },
+          sentIds: { type: [String], default: [] },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    notifications: {
+      type: new Schema(
+        {
+          billDaysBefore: { type: Number, min: 0, max: 14, default: 3 },
+          budgets: { type: Boolean, default: true },
+          unusual: { type: Boolean, default: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     savingsGoal: { type: savingsGoalLegacySubSchema, default: null },
     savingsGoals: {
       type: [savingsGoalSubSchema],

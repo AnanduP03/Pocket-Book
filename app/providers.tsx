@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { useState, type ReactNode } from "react";
+import { THEME_IDS } from "@/lib/theme/themes";
 
 /**
  * Last-resort feedback for a mutation that throws (network drop, server
@@ -53,6 +54,7 @@ export function Providers({
   return (
     <ThemeProvider
       attribute="class"
+      themes={THEME_IDS}
       defaultTheme="system"
       enableSystem
       {...(nonce ? { nonce } : {})}
@@ -67,12 +69,18 @@ export function Providers({
             bottom:
               "calc(var(--mobile-tabbar-h, 56px) + var(--safe-bottom, 0px) + 0.75rem)",
           }}
+          // Desktop: the quick-log button sits in this corner (48px tall,
+          // 0.75rem up); stack toasts above it instead of over it.
+          offset={{ bottom: "calc(48px + 1.5rem)", right: "2rem" }}
           toastOptions={{
             style: {
               background: "var(--surface)",
               color: "var(--text)",
               border: "1px solid var(--border)",
             },
+            // sonner's default description grey is tuned for its own white
+            // theme and fails contrast on ours; use the AA-checked token.
+            classNames: { description: "!text-(--muted)" },
           }}
         />
       </QueryClientProvider>

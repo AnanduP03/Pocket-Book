@@ -1,4 +1,5 @@
-const DEFAULT_RETURN_TO = "/variable";
+// Home holds the headline figure (Free cash), so a fresh sign-in starts there.
+const DEFAULT_RETURN_TO = "/dashboard";
 
 export function safeReturnTo(
   raw: string | undefined | null,

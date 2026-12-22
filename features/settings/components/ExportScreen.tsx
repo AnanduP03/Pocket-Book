@@ -223,7 +223,7 @@ export function ExportScreen() {
         <>
           <div className="flex flex-col gap-2">
             <SectionLabel>Data</SectionLabel>
-            <div className="divide-y divide-(--border) overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface)">
+            <div className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
               {DOMAINS.map((d) => {
                 const on = selected.has(d.key);
                 return (
@@ -238,9 +238,9 @@ export function ExportScreen() {
                     <span
                       aria-hidden
                       className={cn(
-                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors",
+                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-xs border transition-colors",
                         on
-                          ? "border-(--accent) bg-(--accent) text-(--accent-fg)"
+                          ? "border-(--accent) bg-(--accent) text-(--on-accent)"
                           : "border-(--border) bg-(--surface)",
                       )}
                     >

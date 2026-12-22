@@ -28,7 +28,7 @@ const RIGHT: Tab[] = [
     href: "/money",
     label: "Money",
     icon: Wallet,
-    also: ["/income", "/savings", "/receivables"],
+    also: ["/income", "/savings", "/receivables", "/budgets"],
   },
 ];
 
@@ -67,12 +67,13 @@ export function MobileTabBar() {
         aria-current={active ? "page" : undefined}
         {...(dir ? { transitionTypes: [dir] } : {})}
         className={cn(
-          "flex h-full flex-col items-center justify-center gap-0.5 text-xs font-medium",
+          // Press feedback on the icon only, so the label doesn't wobble.
+          "group flex h-full flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)",
           active ? "text-(--text)" : "text-(--muted)",
         )}
       >
         <Icon
-          className="h-[22px] w-[22px]"
+          className="h-[22px] w-[22px] transition-transform duration-(--dur-fast) group-active:scale-90 motion-reduce:transition-none"
           aria-hidden
           strokeWidth={active ? 2.3 : 1.8}
         />
@@ -99,13 +100,13 @@ export function MobileTabBar() {
           type="button"
           aria-label="Add expense"
           onClick={() => emitAppEvent("pocketbook:open-quick-log")}
-          className="relative flex h-14 w-14 items-center justify-center rounded-full bg-(--accent) text-(--accent-fg) shadow-[var(--shadow-sheet)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface)"
+          className="relative flex h-14 w-14 items-center justify-center rounded-full bg-(--accent) text-(--on-accent) shadow-sheet transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface)"
         >
           <Plus className="h-6 w-6" strokeWidth={2.4} aria-hidden />
           {pending > 0 ? (
             <span
               aria-label={`${pending} expense${pending === 1 ? "" : "s"} waiting to sync`}
-              className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold text-(--warning-fg)"
+              className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold text-(--on-warning)"
             >
               {pending}
             </span>

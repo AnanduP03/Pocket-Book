@@ -36,7 +36,7 @@ export function CategoryGrid({
           <li
             key={c.id}
             data-padding="md"
-            className="pb-card flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+            className="pb-card flex items-center gap-3 rounded-card border border-(--border) bg-(--surface) p-4"
           >
             <CategoryIcon name={c.icon} color={c.color} size="md" />
             <div className="min-w-0 flex-1">

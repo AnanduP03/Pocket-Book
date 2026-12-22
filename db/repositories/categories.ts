@@ -10,6 +10,7 @@ import { VariableExpense } from "@/db/models/VariableExpense";
 import { Settings } from "@/db/models/Settings";
 import { connectDb } from "@/db/client";
 import { lockKey, runInTransaction } from "@/db/transaction";
+import { Budget } from "@/db/models/Budget";
 import { isObjectId } from "@/lib/action-result";
 import type { ClientSession } from "mongoose";
 
@@ -184,15 +185,6 @@ export async function assertCategory(
   return { ok: true, category };
 }
 
-export async function deleteCategory(
-  userId: string,
-  id: string,
-): Promise<boolean> {
-  await connectDb();
-  const res = await Category.deleteOne({ _id: id, userId }).exec();
-  return res.deletedCount === 1;
-}
-
 export type DeleteIfUnusedResult =
   | { ok: true }
   | { ok: false; reason: "NOT_FOUND" }
@@ -218,9 +210,10 @@ export async function deleteCategoryIfUnused(
       return { ok: false, reason: "IN_USE", usage };
     }
     const res = await Category.deleteOne({ _id: id, userId }, { session }).exec();
-    return res.deletedCount === 1
-      ? { ok: true }
-      : { ok: false, reason: "NOT_FOUND" };
+    if (res.deletedCount !== 1) return { ok: false, reason: "NOT_FOUND" };
+    // Budgets aren't "usage" (nothing was spent), but they go with it.
+    await Budget.deleteMany({ userId, categoryId: id }, { session }).exec();
+    return { ok: true };
   });
 }
 

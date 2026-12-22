@@ -28,12 +28,12 @@ export function InlineError({
       role="status"
       aria-live="polite"
       className={cn(
-        "pb-card flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-(--danger)/50 bg-(--surface) p-4",
+        "pb-card flex flex-wrap items-center gap-3 rounded-card border border-(--danger)/50 bg-(--surface) p-4",
         className,
       )}
       data-padding="default"
     >
-      <AlertCircle className="h-5 w-5 shrink-0 text-(--danger-fg)" aria-hidden />
+      <AlertCircle className="h-5 w-5 shrink-0 text-(--danger-text)" aria-hidden />
       <p className="min-w-0 flex-1 text-sm text-(--text)">{message}</p>
       {onRetry ? (
         <Button

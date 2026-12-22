@@ -1,5 +1,9 @@
 import "server-only";
 import {
+  DEFAULT_NOTIFICATION_PREFS,
+  type NotificationPrefs,
+} from "@/features/notifications/lib/build";
+import {
   Settings,
   type SettingsDoc,
   type ThemeMode,
@@ -43,6 +47,8 @@ export type PlainSettings = {
   timeZone: string;
   /** Auto-debit bills settle themselves on their due date. */
   autoSettleAutoDebits: boolean;
+  notifications: NotificationPrefs;
+  onboardingDismissed: boolean;
   /** Derived: the first named goal (or legacy single goal) for callers that
    *  haven't been updated yet. New code should use `savingsGoals`. */
   savingsGoal: PlainSavingsGoal | null;
@@ -94,6 +100,11 @@ function toPlain(d: SettingsDoc): PlainSettings {
     timeZone: isValidTimeZone(d.timeZone) ? d.timeZone : DEFAULT_TIME_ZONE,
     // Absent on documents created before the setting existed: default on.
     autoSettleAutoDebits: d.autoSettleAutoDebits !== false,
+    onboardingDismissed: d.onboardingDismissed === true,
+    notifications: {
+      ...DEFAULT_NOTIFICATION_PREFS,
+      ...(d.notifications ?? {}),
+    },
     savingsGoal: firstGoal,
     savingsGoals: goals,
     quickPresets: Array.isArray(d.quickPresets)

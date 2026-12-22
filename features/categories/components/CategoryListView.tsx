@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,10 +9,16 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionLabel } from "@/components/layout/SectionLabel";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
-import { CategoryForm } from "./CategoryForm";
 import { CategoryGrid } from "./CategoryGrid";
 import { deleteCategoryAction, fetchCategories } from "../actions";
 import type { PlainCategory } from "@/db/repositories/categories";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const CategoryForm = dynamic(() => import("./CategoryForm").then((m) => m.CategoryForm), {
+  ssr: false,
+});
 
 type Props = {
   initial: PlainCategory[];
