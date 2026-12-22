@@ -1,5 +1,6 @@
 import { type ReactNode, ViewTransition } from "react";
-import { Wallet } from "lucide-react";
+import { LogoMark } from "@/components/brand/LogoMark";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { TabNav } from "./TabNav";
 import { ThemeToggle } from "./ThemeToggle";
 import { GlobalSearch } from "@/features/search/components/GlobalSearch";
@@ -44,16 +45,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <aside className="hidden lg:sticky lg:top-10 lg:block lg:h-[calc(100dvh-5rem)] lg:w-60 lg:flex-shrink-0">
           <div className="flex h-full flex-col gap-6 rounded-card border border-(--border) bg-(--surface) p-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span
-                  className="flex h-8 w-8 items-center justify-center rounded-input bg-(--accent)/40"
-                  aria-hidden
-                >
-                  <Wallet className="h-4 w-4 text-(--text)" />
-                </span>
-                <span className="text-sm font-semibold tracking-tight text-(--text)">
-                  Pocketbook
-                </span>
+              <div className="flex items-center gap-2 text-(--text)">
+                <LogoMark className="h-8 w-8" />
+                <Wordmark className="h-[18px] w-auto" />
               </div>
               <ThemeToggle />
             </div>

@@ -1,4 +1,13 @@
 import { ImageResponse } from "next/og";
+import {
+  BRAND_INK,
+  BRAND_MINT,
+  LOGO_PATH,
+  LOGO_VIEWBOX,
+  WORDMARK_PATH,
+  WORDMARK_RATIO,
+  WORDMARK_VIEWBOX,
+} from "@/lib/brand/logo";
 
 export const dynamic = "force-static";
 
@@ -44,39 +53,26 @@ export async function GET(
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background:
-            "linear-gradient(135deg, #a6e3c4 0%, #7fd1a8 60%, #5fb98c 100%)",
+          background: BRAND_MINT,
           borderRadius: radius,
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: Math.round(glyph * 0.62),
-            fontWeight: 700,
-            fontFamily: "ui-serif, Georgia, serif",
-            color: "#0f1512",
-            letterSpacing: -Math.round(glyph * 0.025),
-            lineHeight: 1,
-            paddingBottom: Math.round(glyph * 0.04),
-          }}
+        <svg
+          width={Math.round(glyph * 0.7)}
+          height={Math.round(glyph * 0.7)}
+          viewBox={LOGO_VIEWBOX}
         >
-          P
-        </div>
+          <path fill={BRAND_INK} fillRule="evenodd" d={LOGO_PATH} />
+        </svg>
       </div>
-      <div
-        style={{
-          marginTop: Math.round(min * 0.06),
-          fontSize: wordmark,
-          fontFamily: "ui-serif, Georgia, serif",
-          color: "#e9efe9",
-          letterSpacing: -Math.round(wordmark * 0.04),
-        }}
+      <svg
+        style={{ marginTop: Math.round(min * 0.06) }}
+        width={Math.round(wordmark * WORDMARK_RATIO)}
+        height={wordmark}
+        viewBox={WORDMARK_VIEWBOX}
       >
-        Pocketbook
-      </div>
+        <path fill="#e9efe9" d={WORDMARK_PATH} />
+      </svg>
     </div>,
     { width: w, height: h },
   );

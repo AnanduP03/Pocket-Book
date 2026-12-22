@@ -37,6 +37,7 @@ export const metadata: Metadata = {
   description:
     "A calm personal finance tracker built around free cash and recurring commitments.",
   applicationName: "Pocketbook",
+  twitter: { card: "summary_large_image" },
   appleWebApp: {
     capable: true,
     title: "Pocketbook",

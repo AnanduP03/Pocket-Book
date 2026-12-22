@@ -1,4 +1,8 @@
+<p><img src="docs/brand/pocketbook-symbol-app-icon.svg" width="72" alt="Pocketbook logo"></p>
+
 # Pocketbook
+
+Brand files and usage rules: [docs/brand](docs/brand/README.md).
 
 > **Redesign (Dec 2026):** navigation is now four tabs around a centre **Add** button: **Home** (`/dashboard`), **Bills** (`/fixed`), **Spending** (`/variable`) and **Money** (`/money`, which links to income, savings and receivables). Settings and Categories live behind the profile button. Home is a single free-cash hero plus an action inbox, a "Where it went" glance and a savings line; trends, category breakdown and the heatmap moved to `/dashboard/insights`. Screen descriptions below that mention the old dashboard cards (Remaining, Burn rate, Income allocation, Soft caps, Deferral experiment, Usage prompts, first-run tour), the annual summary, tag reflection, rituals and the tax export card are out of date: those were removed.
 
