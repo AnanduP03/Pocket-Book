@@ -10,6 +10,7 @@ import {
   Tags,
   Settings,
   ChartColumn,
+  FileText,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ const ITEMS: {
 }[] = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/dashboard/insights", label: "Insights", icon: ChartColumn },
+  { href: "/reports", label: "Reports", icon: FileText },
   { href: "/fixed", label: "Bills", icon: Receipt },
   { href: "/variable", label: "Spending", icon: ListChecks },
   {
