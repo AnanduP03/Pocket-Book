@@ -194,7 +194,7 @@ export function NumpadQuickLog({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Amount, date, label and categories scroll; the numpad and the
           submit button stay pinned so they are always reachable. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0">
         <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
           <span className="font-display text-3xl text-(--muted)" aria-hidden>
             {symbol}
@@ -261,9 +261,91 @@ export function NumpadQuickLog({
           aria-label="Label"
         />
 
+        {/* Category first: it's required for the amount being typed, while
+            presets are an optional shortcut, so they give way on short screens. */}
+        {!showAll ? (
+          <div
+            role="radiogroup"
+            aria-label="Category"
+            // One row that scrolls sideways: wrapping pushed the second row
+            // under the numpad, inside a scroll area with no visible edge.
+            className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+          >
+            {top3.map((c) => {
+              const active = categoryId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setCategoryId(c.id)}
+                  className={cn(
+                    "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
+                    active
+                      ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                      : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+                  )}
+                >
+                  <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                  {c.name}
+                </button>
+              );
+            })}
+            {variableCats.length > top3.length ? (
+              <button
+                type="button"
+                onClick={() => setShowAll(true)}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-(--control-border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
+              >
+                More →
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="eyebrow text-(--muted)">
+                All categories
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAll(false)}
+                className="text-xs text-(--muted) underline-offset-2 hover:underline"
+              >
+                Show fewer
+              </button>
+            </div>
+            <div className="grid max-h-[180px] grid-cols-3 gap-2 overflow-y-auto">
+              {rankedCats.map((c) => {
+                const active = categoryId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryId(c.id);
+                      setShowAll(false);
+                    }}
+                    className={cn(
+                      "flex min-h-11 items-center justify-center gap-1.5 rounded-input border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
+                      active
+                        ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                        : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+                    )}
+                  >
+                    <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                    <span className="truncate">{c.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {validPresets.length > 0 ? (
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5 text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <div className="flex items-center gap-1.5 eyebrow text-(--muted)">
               <Zap className="h-3 w-3 text-(--accent-text)" aria-hidden /> Quick
               log
             </div>
@@ -298,84 +380,6 @@ export function NumpadQuickLog({
             </div>
           </div>
         ) : null}
-
-        {!showAll ? (
-          <div
-            role="radiogroup"
-            aria-label="Category"
-            className="flex flex-wrap gap-1.5"
-          >
-            {top3.map((c) => {
-              const active = categoryId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setCategoryId(c.id)}
-                  className={cn(
-                    "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
-                    active
-                      ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                      : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
-                  )}
-                >
-                  <CategoryIcon name={c.icon} color={c.color} size="sm" />
-                  {c.name}
-                </button>
-              );
-            })}
-            {variableCats.length > top3.length ? (
-              <button
-                type="button"
-                onClick={() => setShowAll(true)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-dashed border-(--border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
-              >
-                More →
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-caption uppercase tracking-[0.18em] text-(--muted)">
-                All categories
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAll(false)}
-                className="text-xs text-(--muted) underline-offset-2 hover:underline"
-              >
-                Show fewer
-              </button>
-            </div>
-            <div className="grid max-h-[180px] grid-cols-3 gap-2 overflow-y-auto">
-              {rankedCats.map((c) => {
-                const active = categoryId === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setCategoryId(c.id);
-                      setShowAll(false);
-                    }}
-                    className={cn(
-                      "flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-input)] border px-2 text-xs font-medium transition-colors active:scale-[0.97]",
-                      active
-                        ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                        : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
-                    )}
-                  >
-                    <CategoryIcon name={c.icon} color={c.color} size="sm" />
-                    <span className="truncate">{c.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="flex shrink-0 flex-col gap-2">
@@ -388,7 +392,7 @@ export function NumpadQuickLog({
                   type="button"
                   onClick={() => pressKey("back")}
                   aria-label="Delete last digit"
-                  className="flex h-11 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+                  className="flex h-11 items-center justify-center rounded-input bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
                 >
                   <Delete className="h-5 w-5" aria-hidden />
                 </button>
@@ -400,7 +404,7 @@ export function NumpadQuickLog({
                 type="button"
                 onClick={() => pressKey(k)}
                 className={cn(
-                  "h-11 rounded-[var(--radius-input)] bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
+                  "h-11 rounded-input bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
                   k === "00" ? "text-xl" : "text-2xl",
                 )}
               >
@@ -416,8 +420,15 @@ export function NumpadQuickLog({
           disabled={amountPaise <= 0}
           className="h-12 w-full text-base"
         >
-          <Check className="h-4 w-4" aria-hidden />
-          Log expense
+          {/* Say why it's disabled rather than only fading it. */}
+          {amountPaise > 0 ? (
+            <>
+              <Check className="h-4 w-4" aria-hidden />
+              Log expense
+            </>
+          ) : (
+            "Enter an amount"
+          )}
         </Button>
       </div>
     </div>

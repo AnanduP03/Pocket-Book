@@ -8,6 +8,8 @@ const envSchema = z.object({
       32,
       "AUTH_SECRET must be at least 32 characters (use `openssl rand -base64 32`)",
     ),
+  // Push notifications (optional; the feature hides itself without them).
+  // Generate the pair with `npx web-push generate-vapid-keys`.
 });
 
 const parsed = envSchema.safeParse(process.env);

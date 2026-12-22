@@ -17,6 +17,10 @@ export function filtersFromSearch(sp: URLSearchParams): VariableFiltersInput {
     ...(page ? { page } : {}),
     ...(pageSize ? { pageSize } : {}),
     before: sp.get("before"),
+    // Shape only; fetchVariable validates every value with zod.
+    ...(sp.get("sort") ? { sort: sp.get("sort") as NonNullable<VariableFiltersInput["sort"]> } : {}),
+    ...(num("min") !== undefined ? { minAmountPaise: num("min")! } : {}),
+    ...(num("max") !== undefined ? { maxAmountPaise: num("max")! } : {}),
   };
 }
 

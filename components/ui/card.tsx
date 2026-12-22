@@ -28,7 +28,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
       ref={ref}
       data-padding={padding}
       className={cn(
-        "pb-card rounded-[var(--radius-card)] border border-(--border) bg-(--surface)",
+        "pb-card rounded-card border border-(--border) bg-(--surface)",
         dashed && "border-dashed",
         PADDING[padding],
         className,

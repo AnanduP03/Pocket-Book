@@ -1,14 +1,21 @@
+import { Suspense } from "react";
 import { fetchHomeSummary } from "@/features/dashboard/queries";
+import { BudgetsGlance } from "@/features/budgets/components/BudgetsGlance";
 import { HomeHero } from "@/features/dashboard/components/HomeHero";
 import { ActionInboxCard } from "@/features/dashboard/components/ActionInboxCard";
 import { CategoryGlance } from "@/features/dashboard/components/CategoryGlance";
 import { SavingsGlance } from "@/features/dashboard/components/SavingsGlance";
 import { DashboardPullToRefresh } from "@/features/dashboard/components/DashboardPullToRefresh";
 import { UpcomingBills } from "@/features/dashboard/components/UpcomingBills";
+import { CashFlowCard } from "@/features/dashboard/components/CashFlowCard";
+import { RecentSpends } from "@/features/dashboard/components/RecentSpends";
 import { AutoSettledToast } from "@/features/fixed/components/AutoSettledToast";
 import { MonthEndWrapUp } from "@/features/dashboard/components/MonthEndWrapUp";
 import { homeHero } from "@/features/dashboard/lib/home-hero";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
+import { SearchButton } from "@/features/search/components/SearchButton";
+import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
+import { GettingStarted } from "@/features/onboarding/components/GettingStarted";
 import { formatDate } from "@/lib/format/date";
 import { ensureStarterCategories } from "@/features/categories/actions";
 import { RefreshOnMount } from "@/features/shared/components/RefreshOnMount";
@@ -53,49 +60,100 @@ export default async function DashboardPage() {
             {monthName}
           </h1>
         </div>
-        <div className="lg:hidden">
-          <ProfileMenu />
+        <div className="flex items-center gap-2">
+          <Suspense fallback={null}>
+            <NotificationsBell />
+          </Suspense>
+          <div className="flex items-center gap-2 lg:hidden">
+            <SearchButton />
+            <ProfileMenu />
+          </div>
         </div>
       </header>
 
-      <HomeHero
-        currency={data.currency}
-        locale={data.locale}
-        hero={hero}
-        climate={data.spendingClimate}
-        fixedPaise={data.monthlyFixedPaise}
-        variablePaise={data.monthlyVariablePaise}
-        todaySpendPaise={data.todaySpendPaise}
-      />
+      {/* Phone: one column, in reading priority. Wide screens (xl; at lg the sidebar leaves too little room): the money story
+          on the left (hero, cash flow, recent), what needs doing on the
+          right. The column wrappers are `display: contents` on phones so
+          `order` can interleave their children. */}
+      {/* First-run checklist: renders nothing once set up or skipped. */}
+      <Suspense fallback={null}>
+        <GettingStarted />
+      </Suspense>
 
-      <ActionInboxCard
-        currency={data.currency}
-        locale={data.locale}
-        statusCounts={data.statusCounts}
-        remainingFixedPaise={data.remainingFixedPaise}
-        pendingSweep={data.pendingSweep}
-        shortfallHint={data.shortfallHint}
-        autoDebitNeedsConfirm={data.autoDebitNeedsConfirm}
-        savingsGoals={data.savingsGoals}
-        savingsBalanceByGoal={data.savingsBalanceByGoal}
-      />
+      <div className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-6">
+        <div className="contents xl:flex xl:flex-col xl:gap-5">
+          <div className="order-1 xl:order-none">
+            <HomeHero
+              currency={data.currency}
+              locale={data.locale}
+              hero={hero}
+              climate={data.spendingClimate}
+              incomePaise={data.monthlyIncomePaise}
+              fixedPaise={data.monthlyFixedPaise}
+              variablePaise={data.monthlyVariablePaise}
+              todaySpendPaise={data.todaySpendPaise}
+            />
+          </div>
+          <div className="order-5 xl:order-none">
+            <CashFlowCard
+              monthlyTotals={data.monthlyTotals}
+              projectedFreeCashPaise={data.projectedFreeCashPaise}
+              currency={data.currency}
+              locale={data.locale}
+            />
+          </div>
+          <div className="order-6 xl:order-none">
+            <RecentSpends
+              spends={data.recentSpends}
+              categories={data.recentSpendCategories}
+              locale={data.locale}
+              today={data.today}
+            />
+          </div>
+        </div>
 
-      <UpcomingBills
-        bills={data.upcomingBills}
-        currency={data.currency}
-        locale={data.locale}
-      />
-
-      <CategoryGlance currency={data.currency} locale={data.locale} />
-
-      <SavingsGlance
-        currency={data.currency}
-        locale={data.locale}
-        balancePaise={data.savingsBalance}
-        thisMonthDeltaPaise={data.savingsThisMonthDeltaPaise}
-        goals={data.savingsGoals}
-        balanceByGoal={data.savingsBalanceByGoal}
-      />
+        <div className="contents xl:flex xl:flex-col xl:gap-5">
+          <div className="order-2 empty:hidden xl:order-none">
+            <ActionInboxCard
+              currency={data.currency}
+              locale={data.locale}
+              statusCounts={data.statusCounts}
+              overdueFixedPaise={data.overdueFixedPaise}
+              pendingSweep={data.pendingSweep}
+              shortfallHint={data.shortfallHint}
+              autoDebitNeedsConfirm={data.autoDebitNeedsConfirm}
+              savingsGoals={data.savingsGoals}
+              savingsBalanceByGoal={data.savingsBalanceByGoal}
+            />
+          </div>
+          <div className="order-3 empty:hidden xl:order-none">
+            <UpcomingBills
+              bills={data.upcomingBills}
+              currency={data.currency}
+              locale={data.locale}
+            />
+          </div>
+          <div className="order-4 empty:hidden xl:order-none">
+            {/* Streams in; renders nothing until the user sets a budget. */}
+            <Suspense fallback={null}>
+              <BudgetsGlance />
+            </Suspense>
+          </div>
+          <div className="order-4 xl:order-none">
+            <CategoryGlance currency={data.currency} locale={data.locale} />
+          </div>
+          <div className="order-7 xl:order-none">
+            <SavingsGlance
+              currency={data.currency}
+              locale={data.locale}
+              balancePaise={data.savingsBalance}
+              thisMonthDeltaPaise={data.savingsThisMonthDeltaPaise}
+              goals={data.savingsGoals}
+              balanceByGoal={data.savingsBalanceByGoal}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

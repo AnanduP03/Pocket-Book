@@ -20,7 +20,7 @@ export function UpcomingBills({ bills, currency, locale }: Props) {
   return (
     <section aria-label="Coming up" className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-medium uppercase tracking-[0.08em] text-(--muted)">
+        <h2 className="font-medium eyebrow text-(--muted)">
           Coming up
         </h2>
         <Link
@@ -38,7 +38,7 @@ export function UpcomingBills({ bills, currency, locale }: Props) {
               <li key={b.id} className="flex items-center gap-3 px-4 py-3">
                 <span
                   aria-hidden
-                  className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] bg-(--surface-2) leading-none"
+                  className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-tile bg-(--surface-2) leading-none"
                 >
                   <span className="text-caption uppercase text-(--muted)">
                     {fmt.format(due)}

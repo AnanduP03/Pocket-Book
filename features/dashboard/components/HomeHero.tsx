@@ -7,6 +7,8 @@ import { CLIMATE_LABEL, type HeroModel } from "../lib/home-hero";
 import type { SpendingClimate } from "../queries";
 
 type Props = {
+  /** This month's income: the total the three figures below split. */
+  incomePaise: number;
   currency: string;
   locale: string;
   hero: HeroModel;
@@ -17,10 +19,10 @@ type Props = {
 };
 
 const CLIMATE_TONE: Record<SpendingClimate, string> = {
-  surplus: "bg-(--success)/25 text-(--success-fg)",
+  surplus: "bg-(--success)/25 text-(--success-text)",
   steady: "bg-(--surface-2) text-(--muted)",
   brisk: "bg-(--accent)/25 text-(--text)",
-  tight: "bg-(--warning)/30 text-(--warning-fg)",
+  tight: "bg-(--warning)/30 text-(--warning-text)",
 };
 
 /**
@@ -49,16 +51,25 @@ function TodayMeter({
         ? 100
         : 0;
   const over = safePaise === null ? todayPaise > 0 : todayPaise > safePaise;
+  // Lead with the comparison the meter exists for ("₹X left" / "₹X over"),
+  // not "₹7,117 of ₹758", which hides that today is 9× the safe amount.
+  const delta = safePaise !== null ? Math.abs(safePaise - todayPaise) : 0;
   return (
-    <div className="rounded-[var(--radius-input)] bg-(--bg) p-3">
+    <div className="rounded-input bg-(--bg) p-3">
       <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-(--text)">Today</span>
-        <span className="pb-amount pb-num text-(--text)">
-          <b className="font-medium">{money(todayPaise)}</b>
-          {safePaise !== null ? (
-            <span className="text-(--muted)"> of {money(safePaise)} safe</span>
-          ) : null}
+        <span className="text-(--text)">
+          Today <span className="pb-amount pb-num text-(--muted)">· {money(todayPaise)} spent</span>
         </span>
+        {safePaise !== null ? (
+          <span
+            className={cn(
+              "pb-amount pb-num font-medium",
+              over ? "text-(--warning-text)" : "text-(--text)",
+            )}
+          >
+            {money(delta)} {over ? "over" : "left"}
+          </span>
+        ) : null}
       </div>
       <div
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-(--surface-2)"
@@ -71,7 +82,7 @@ function TodayMeter({
       >
         <div
           className={cn(
-            "h-full rounded-full",
+            "pb-bar h-full rounded-full",
             over ? "bg-(--warning)" : "bg-(--series-free)",
           )}
           style={{ width: `${pct}%` }}
@@ -79,7 +90,7 @@ function TodayMeter({
       </div>
       <p className="mt-2 text-caption text-(--muted)">
         {safePaise !== null
-          ? `Safe daily amount for the next ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`
+          ? `Safe to spend: ${money(safePaise)} a day for the next ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`
           : "Free cash is used up for this month. Bills are still covered."}
       </p>
     </div>
@@ -91,6 +102,7 @@ export function HomeHero({
   locale,
   hero,
   climate,
+  incomePaise,
   fixedPaise,
   variablePaise,
   todaySpendPaise,
@@ -151,7 +163,7 @@ export function HomeHero({
       <p
         className={cn(
           "pb-amount pb-num font-display text-5xl leading-none tracking-tight sm:text-6xl",
-          over ? "text-(--warning-fg)" : "text-(--text)",
+          over ? "text-(--warning-text)" : "text-(--text)",
         )}
       >
         {money(Math.abs(free))}
@@ -169,9 +181,9 @@ export function HomeHero({
         role="img"
         aria-label={`This month's money: ${money(fixedPaise)} promised to bills, ${money(variablePaise)} spent, ${money(Math.abs(free))} ${over ? "over" : "free"}.`}
       >
-        <span className="bg-(--series-fixed)" style={{ width: `${hero.bar.fixedPct}%` }} />
-        <span className="bg-(--series-variable)" style={{ width: `${hero.bar.spentPct}%` }} />
-        <span className="bg-(--series-free)" style={{ width: `${hero.bar.freePct}%` }} />
+        <span className="pb-bar bg-(--series-fixed)" style={{ width: `${hero.bar.fixedPct}%` }} />
+        <span className="pb-bar bg-(--series-variable)" style={{ width: `${hero.bar.spentPct}%` }} />
+        <span className="pb-bar bg-(--series-free)" style={{ width: `${hero.bar.freePct}%` }} />
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-sm">
@@ -182,7 +194,7 @@ export function HomeHero({
             label: splitLabel,
             value: Math.abs(free),
             dot: over
-              ? "border border-(--warning-fg) bg-transparent"
+              ? "border border-(--warning-text) bg-transparent"
               : "bg-(--series-free)",
           },
         ].map((item) => (
@@ -197,6 +209,12 @@ export function HomeHero({
           </div>
         ))}
       </dl>
+      {/* The reconciliation the three figures add up to. */}
+      <p className="pb-num -mt-1 text-xs text-(--muted)">
+        {over
+          ? `Income ${money(incomePaise)} − promised − spent = −${money(Math.abs(free))}`
+          : `Promised + spent + free = ${money(incomePaise)} income this month`}
+      </p>
     </Card>
   );
 }

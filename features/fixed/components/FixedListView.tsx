@@ -1,7 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   keepPreviousData,
   useMutation,
@@ -11,11 +12,12 @@ import {
 import { invalidateFor, qk } from "@/lib/query-keys";
 import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, Repeat } from "lucide-react";
+import Link from "next/link";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { upcomingBills } from "@/features/dashboard/lib/upcoming-bills";
-import { FixedForm } from "./FixedForm";
-import { FixedList } from "./FixedList";
+import { FixedList, settledLabel } from "./FixedList";
 import { FixedHistorySheet } from "./FixedHistorySheet";
 import { MonthlySummary } from "./MonthlySummary";
 import { AutoDebitBanner } from "./AutoDebitBanner";
@@ -35,12 +37,20 @@ import {
 } from "../actions";
 import { useFixedOptimisticMutation } from "../hooks/use-fixed-optimistic-mutation";
 import { groupByStatus, type StatusGroups } from "../lib/group-by-status";
+import { recurringCost } from "../lib/recurring-cost";
 import { heroViewModel } from "../lib/hero-view-model";
 import { frequencyBucket } from "../lib/frequency";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainFixedExpense } from "@/db/repositories/fixed";
 import type { PlainPayment } from "@/db/repositories/payments";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const FixedForm = dynamic(() => import("./FixedForm").then((m) => m.FixedForm), {
+  ssr: false,
+});
 
 type Props = {
   initial: PlainFixedExpense[];
@@ -51,6 +61,8 @@ type Props = {
   defaultLocale: string;
   /** Settings time zone: optimistic "paid today" uses the user's date. */
   timeZone?: string;
+  /** Server-rendered header extra (the phone profile button). */
+  headerAction?: React.ReactNode;
 };
 
 type FormState =
@@ -75,16 +87,19 @@ export function FixedListView({
   defaultCurrency,
   defaultLocale,
   timeZone = DEFAULT_TIME_ZONE,
+  headerAction,
 }: Props) {
   const queryClient = useQueryClient();
-  const [formState, setFormState] = useState<FormState>(null);
   const [history, setHistory] = useState<PlainFixedExpense | null>(null);
   const [autoDebitReviewOpen, setAutoDebitReviewOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // ?new=1 (from onboarding) opens the new-bill form straight away.
+  const [formState, setFormState] = useState<FormState>(() =>
+    searchParams.get("new") === "1" ? { mode: "create" } : null,
+  );
   const [filters, setFiltersState] = useState<FixedFiltersState>(() => {
     const cat = searchParams.get("cat");
     const q = searchParams.get("q");
@@ -111,7 +126,9 @@ export function FixedListView({
     if (next.frequencies.length > 0)
       params.set("fq", next.frequencies.join(","));
     const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // Filtering is client-side; native history keeps the URL in step
+    // without re-running the server page.
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
   };
 
   const { data: items = initial } = useQuery<PlainFixedExpense[]>({
@@ -162,7 +179,12 @@ export function FixedListView({
     });
   }, [items, filters]);
 
-  const groups = useMemo(() => groupByStatus(filtered), [filtered]);
+  // The user's calendar day, not the server's/UTC: a bill due today must
+  // read as due in IST between 00:00 and 05:30 too.
+  const todayMs = todayInTimeZone(timeZone).getTime();
+  const today = useMemo(() => new Date(todayMs), [todayMs]);
+  const groups = useMemo(() => groupByStatus(filtered, today), [filtered, today]);
+  const cost = useMemo(() => recurringCost(items, today), [items, today]);
 
   // The status filter hides whole sections rather than filtering rows:
   // "Upcoming" covers overdue + upcoming + skipped, "Paid" the paid group,
@@ -187,8 +209,8 @@ export function FixedListView({
   }, [groups, filters.statuses]);
 
   const vm = useMemo(
-    () => heroViewModel(items, monthPayments),
-    [items, monthPayments],
+    () => heroViewModel(items, monthPayments, todayInTimeZone(timeZone)),
+    [items, monthPayments, timeZone],
   );
 
   const confirmAutoDebitMutation = useMutation({
@@ -284,7 +306,6 @@ export function FixedListView({
     filters.text.length > 0 ||
     filters.statuses.length > 0 ||
     filters.frequencies.length > 0;
-  const showEmptyPageCta = items.length === 0 && !filtersActive;
 
   const billActions = {
     onEdit: (f: PlainFixedExpense) => setFormState({ mode: "edit", fixed: f }),
@@ -298,12 +319,17 @@ export function FixedListView({
     onDelete: (f: PlainFixedExpense) => deleteOne(f),
   };
 
-  const unpaidCount = groups.overdue.length;
+  // One set of numbers and words for the header line, the status chips and
+  // the section titles (they used to say 4 / 5 unpaid and ended / paused).
+  const unpaidCount =
+    groups.overdue.length + groups.upcoming.length + groups.skipped.length;
   const settledCount = groups.paused.length + groups.ended.length;
+  const settledWord = settledLabel(groups);
   const headerCaption = [
+    groups.overdue.length > 0 ? `${groups.overdue.length} due now` : null,
     unpaidCount > 0 ? `${unpaidCount} unpaid` : null,
     groups.paid.length > 0 ? `${groups.paid.length} paid` : null,
-    settledCount > 0 ? `${settledCount} ended` : null,
+    settledCount > 0 ? `${settledCount} ${settledWord.toLowerCase()}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -313,30 +339,36 @@ export function FixedListView({
 
   return (
     <div className="flex flex-col gap-5 pb-20">
-      <header className="rise-in flex items-center justify-between gap-3">
+      <header className="rise-in flex flex-col gap-1">
+        <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          {headerCaption ? (
-            <p className="pb-num text-sm text-(--muted)">{headerCaption}</p>
-          ) : null}
           <h1 className="font-display text-3xl tracking-tight text-(--text)">
             Bills
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setFormState({ mode: "create" })}
-          disabled={hasNoFixedCategories}
-          aria-label="New bill"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--accent) text-(--accent-fg) transition-transform hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) active:scale-[0.95] disabled:opacity-50"
-        >
-          <Plus className="h-5 w-5" aria-hidden />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Labelled, unlike the bare "+" that logs a spend, so the two
+              add actions on this screen can't be mistaken for each other. */}
+          <Button
+            onClick={() => setFormState({ mode: "create" })}
+            disabled={hasNoFixedCategories}
+          >
+            <Plus className="h-4 w-4" aria-hidden /> New bill
+          </Button>
+          {headerAction}
+        </div>
+        </div>
+        {headerCaption ? (
+          <p className="pb-num text-sm text-(--muted)">{headerCaption}</p>
+        ) : null}
       </header>
 
       <div className="rise-in" style={{ animationDelay: "30ms" }}>
         <MonthlySummary
           vm={vm}
           next={nextBill}
+          today={today}
+          cost={cost}
           currency={defaultCurrency}
           locale={defaultLocale}
         />
@@ -359,8 +391,9 @@ export function FixedListView({
 
       <div className="rise-in" style={{ animationDelay: "90ms" }}>
         <FilterBar
+          labels={{ ended: settledWord }}
           counts={{
-            upcoming: groups.overdue.length + groups.upcoming.length + groups.skipped.length,
+            upcoming: unpaidCount,
             paid: groups.paid.length,
             ended: settledCount,
           }}
@@ -376,27 +409,52 @@ export function FixedListView({
           categories={categories}
           currency={defaultCurrency}
           locale={defaultLocale}
+          today={today}
           busyId={busyId}
-          emptyMessage={
-            filtersActive
-              ? "Nothing matches those filters."
-              : "No bills tracked yet. Add a recurring expense and we'll surface what's due, what's overdue, and what's still ahead."
+          empty={
+            filtersActive ? (
+              <EmptyState
+                title="No bills match"
+                description="Try fewer filters, or clear them to see every bill."
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setFilters({ categoryIds: [], text: "", statuses: [], frequencies: [] })
+                    }
+                  >
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<Repeat />}
+                title="No bills yet"
+                description={
+                  hasNoFixedCategories
+                    ? "Bills need a Fixed category first (Rent, EMI, Subscriptions). Add one in Categories."
+                    : "Add rent, EMIs and subscriptions once. Pocketbook shows what's due, what's overdue and what's still ahead."
+                }
+                action={
+                  hasNoFixedCategories ? (
+                    <Button asChild variant="secondary">
+                      <Link href="/categories">Open Categories</Link>
+                    </Button>
+                  ) : (
+                    <Button type="button" onClick={() => setFormState({ mode: "create" })}>
+                      <Plus className="h-4 w-4" aria-hidden /> Add your first bill
+                    </Button>
+                  )
+                }
+              />
+            )
           }
           {...billActions}
         />
       </div>
 
-      {showEmptyPageCta ? (
-        <div className="flex justify-center">
-          <Button
-            type="button"
-            onClick={() => setFormState({ mode: "create" })}
-            disabled={hasNoFixedCategories}
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Add your first bill
-          </Button>
-        </div>
-      ) : null}
 
       <FixedForm
         open={formState !== null}
@@ -406,6 +464,7 @@ export function FixedListView({
         categories={categories}
         defaultCurrency={defaultCurrency}
         defaultLocale={defaultLocale}
+        today={today}
         {...(formState?.mode === "edit" ? { fixed: formState.fixed } : {})}
       />
 

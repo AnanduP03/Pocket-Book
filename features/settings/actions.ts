@@ -34,6 +34,7 @@ export async function updateSettingsAction(
       quickPresets,
       timeZone,
       autoSettleAutoDebits,
+      notifications,
       ...rest
     } = parsed.data;
 
@@ -85,6 +86,7 @@ export async function updateSettingsAction(
       ...(quickPresets !== undefined ? { quickPresets } : {}),
       ...(timeZone !== undefined ? { timeZone } : {}),
       ...(autoSettleAutoDebits !== undefined ? { autoSettleAutoDebits } : {}),
+      ...(notifications !== undefined ? { notifications } : {}),
       ...(resolvedGoals !== undefined ? { savingsGoals: resolvedGoals } : {}),
     });
     revalidatePath("/", "layout");

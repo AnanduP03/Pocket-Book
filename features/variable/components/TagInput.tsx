@@ -63,7 +63,7 @@ export function TagInput({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-2 py-1.5 focus-within:ring-2 focus-within:ring-(--ring)">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-input border border-(--border) bg-(--surface) px-2 py-1.5 focus-within:ring-2 focus-within:ring-(--ring)">
         {value.map((tag, i) => (
           <span
             key={`${tag}-${i}`}

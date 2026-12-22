@@ -7,5 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function DefaultsSettingsPage() {
   const user = await requireUser();
   const settings = await getSettings(user.id);
-  return <DefaultsScreen initial={settings} />;
+  return (
+    <DefaultsScreen initial={settings} />
+  );
 }

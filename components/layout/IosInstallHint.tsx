@@ -45,7 +45,7 @@ export function IosInstallHint() {
     <div
       role="dialog"
       aria-label="Install Pocketbook"
-      className="fixed inset-x-3 z-40 flex items-start gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface)/95 px-3 py-2.5 text-xs text-(--text) shadow-(--shadow-sheet) backdrop-blur lg:hidden"
+      className="fixed inset-x-3 z-40 flex items-start gap-3 rounded-card border border-(--border) bg-(--surface)/95 px-3 py-2.5 text-xs text-(--text) shadow-sheet backdrop-blur lg:hidden"
       style={{
         bottom:
           "calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.5rem)",

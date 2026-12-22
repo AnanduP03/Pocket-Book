@@ -23,7 +23,7 @@ export function CategoryIcon({
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)",
+        "inline-flex shrink-0 items-center justify-center rounded-input border border-(--border) bg-(--surface-2)",
         dim.box,
         className,
       )}

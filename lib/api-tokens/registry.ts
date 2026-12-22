@@ -82,7 +82,7 @@ const variableBody: ApiField[] = [
   { name: "amountPaise", type: "int (1–1000000000)" },
   { name: "categoryId", type: "id (Variable category)" },
   { name: "date", type: "YYYY-MM-DD" },
-  { name: "currency", type: '"INR"', optional: true },
+  { name: "currency", type: "your Settings currency (default; others refused)", optional: true },
   { name: "note", type: "string ≤280 | null", optional: true },
   { name: "tags", type: "string[] ≤6", optional: true },
 ];

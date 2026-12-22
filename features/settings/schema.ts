@@ -77,6 +77,13 @@ export const settingsInputSchema = z.object({
   /** Optional so existing clients that don't send it keep working. */
   timeZone: timeZoneSchema.optional(),
   autoSettleAutoDebits: z.boolean().optional(),
+  notifications: z
+    .object({
+      billDaysBefore: z.number().int().min(0).max(14),
+      budgets: z.boolean(),
+      unusual: z.boolean(),
+    })
+    .optional(),
   /** Legacy single-goal field — sent by SettingsForm. Translated to a
    *  one-entry savingsGoals array on the server. */
   savingsGoal: savingsGoalInputSchema.nullable().optional(),

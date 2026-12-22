@@ -26,7 +26,7 @@ export function SavingsGlance({
     goal && goal.amountPaise > 0
       ? Math.max(
           0,
-          Math.min(100, Math.round(((balanceByGoal[goal.id] ?? 0) / goal.amountPaise) * 100)),
+          Math.min(100, Math.floor(((balanceByGoal[goal.id] ?? 0) / goal.amountPaise) * 100)),
         )
       : null;
 
@@ -34,7 +34,7 @@ export function SavingsGlance({
     <Link
       href="/savings"
       data-padding="lg"
-      className="pb-card flex flex-col gap-2 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-5 transition-colors hover:bg-(--surface-2)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+      className="pb-card flex flex-col gap-2 rounded-card border border-(--border) bg-(--surface) p-5 transition-colors hover:bg-(--surface-2)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
     >
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium text-(--muted)">Savings</span>
@@ -56,7 +56,7 @@ export function SavingsGlance({
           </div>
           <div className="h-2 rounded-full bg-(--surface-2)">
             <div
-              className="h-2 rounded-full bg-(--success)"
+              className="pb-bar h-2 rounded-full bg-(--success)"
               style={{ width: `${goalPct}%` }}
             />
           </div>

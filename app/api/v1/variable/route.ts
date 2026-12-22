@@ -2,6 +2,8 @@ import {
   createVariableIdempotent,
   listVariablePage,
 } from "@/db/repositories/variable";
+import { getSettings } from "@/db/repositories/settings";
+import { currencyMismatch } from "@/features/shared/currency";
 import { getCategoryById } from "@/db/repositories/categories";
 import {
   decodeVariableCursor,
@@ -92,11 +94,17 @@ export const POST = withApi("variable", async (request, { userId }) => {
     );
   }
 
+  const { defaultCurrency } = await getSettings(userId);
+  const currencyProblem = currencyMismatch(input.currency, defaultCurrency);
+  if (currencyProblem) {
+    return apiError("VALIDATION", `currency: ${currencyProblem}`, { field: "currency" });
+  }
+
   const { item, replayed } = await createVariableIdempotent(userId, {
     amountPaise: input.amountPaise,
     categoryId: input.categoryId,
     date: input.date,
-    currency: input.currency,
+    currency: input.currency?.toUpperCase() ?? defaultCurrency,
     note: input.note,
     tags: input.tags,
     clientId,

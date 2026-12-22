@@ -33,7 +33,7 @@ export function IntervalPicker({
       <div
         role="radiogroup"
         aria-label="Repeat unit"
-        className="grid grid-cols-4 gap-0.5 rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2) p-0.5"
+        className="grid grid-cols-4 gap-0.5 rounded-input border border-(--border) bg-(--surface-2) p-0.5"
       >
         {UNITS.map((u) => {
           const active = intervalUnit === u.value;
@@ -45,9 +45,9 @@ export function IntervalPicker({
               aria-checked={active}
               onClick={() => onIntervalUnitChange(u.value)}
               className={cn(
-                "rounded-[var(--radius-input)] px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                "rounded-input px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
                 active
-                  ? "bg-(--surface) text-(--text) shadow-sm"
+                  ? "bg-(--surface) text-(--text) shadow-raised"
                   : "text-(--muted) hover:text-(--text)",
               )}
             >

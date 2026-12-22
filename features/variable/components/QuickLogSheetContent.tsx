@@ -50,7 +50,7 @@ export default function QuickLogSheetContent({
           </SheetTitle>
           <SheetDescription id="quick-log-desc">
             Log a variable expense for today &middot; press{" "}
-            <kbd className="rounded border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
+            <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
               N
             </kbd>{" "}
             from anywhere
@@ -70,7 +70,7 @@ export default function QuickLogSheetContent({
   return (
     <SheetContent
       side="bottom"
-      className="max-h-[92dvh] gap-3 overflow-hidden rounded-t-[var(--radius-card)]"
+      className="max-h-[92dvh] gap-3 overflow-hidden rounded-t-card"
       aria-describedby="quick-log-desc"
     >
       <SheetHeader>

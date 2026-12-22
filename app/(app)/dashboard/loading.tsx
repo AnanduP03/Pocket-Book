@@ -13,7 +13,7 @@ export default function DashboardLoading() {
       </div>
 
       {/* Hero */}
-      <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-5">
+      <div className="flex flex-col gap-4 rounded-card border border-(--border) bg-(--surface) p-5">
         <div className="flex items-center justify-between">
           <Skeleton className="h-4 w-36" />
           <Skeleton className="h-6 w-24 rounded-full" />

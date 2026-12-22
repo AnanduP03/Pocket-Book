@@ -25,6 +25,17 @@ describe("classifyResult", () => {
   it("treats ok results as synced", () => {
     expect(classifyResult({ ok: true, data: { id: "x" } })).toEqual({ kind: "ok", id: "x" });
   });
+  it("passes on a likely-duplicate count, only when there is one", () => {
+    expect(classifyResult({ ok: true, data: { id: "x", likelyDuplicates: 2 } })).toEqual({
+      kind: "ok",
+      id: "x",
+      likelyDuplicates: 2,
+    });
+    expect(classifyResult({ ok: true, data: { id: "x", likelyDuplicates: 0 } })).toEqual({
+      kind: "ok",
+      id: "x",
+    });
+  });
   it("treats validation failures as rejected", () => {
     expect(
       classifyResult({ ok: false, error: { code: "NOT_FOUND", message: "Category not found" } }),

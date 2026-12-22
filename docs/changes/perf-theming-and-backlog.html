@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocketbook branch changes</title>
+<meta name="claude:search" content="A change log for one branch of a personal-finance web app: what was added, why, and how it was checked. It opens with the branch's totals and the steps left before deploy, then a bar chart of lines added per commit, then one section per area of the app. Green on warm neutrals with a serif title, like a release notes page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f8f4,#0f1512);--surface:light-dark(#fff,#161f1a);--ink:light-dark(#1b2a21,#e9efe9);--muted:light-dark(#56665b,#93a198);
+--line:light-dark(#d9e2d6,#263229);--accent:#7fd1a8;--acc-t:light-dark(#1d7048,#7fd1a8);--band:light-dark(#1d7048,#13251b);--on-band:#f2f8f3;
+--warn:light-dark(#8a5a06,#f0a64a);--warn-bg:light-dark(#fdf1dc,#2a2114)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:Fraunces,ui-serif,Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+h3{font-size:20px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--acc-t)}
+code{font:14px "Geist Mono",ui-monospace,monospace;background:light-dark(#eef3ec,#1d2922);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0;font:14px/1.5 "Geist Mono",ui-monospace,monospace}
+header.band{background:var(--band);color:var(--on-band)}
+header .branch{font:15px "Geist Mono",ui-monospace,monospace;opacity:.85;margin-bottom:14px}
+header .lede{font-size:18px;max-width:62ch;margin-top:16px;opacity:.95}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:rgba(255,255,255,.2);margin-top:28px;border-radius:12px;overflow:hidden}
+.figs div{background:var(--band);padding:14px 16px}
+.figs b{display:block;font:600 clamp(26px,3.4vw,36px)/1.1 Fraunces,ui-serif,serif;font-variant-numeric:tabular-nums}
+.figs span{font-size:14px;opacity:.85}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.chart h2{font-size:22px}
+.cap{color:var(--muted);font-size:14px;margin-bottom:14px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:5px 0}
+.row .lab{font-size:14px;line-height:1.3}
+.row .lab small{display:block;color:var(--muted);font:12.5px "Geist Mono",ui-monospace,monospace}
+.track{height:14px;background:light-dark(#eef3ec,#1d2922);border-radius:4px;overflow:hidden}
+.bar{height:100%;background:var(--acc-t);border-radius:0 4px 4px 0}
+.row .n{font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+.todo{background:var(--warn-bg);border-radius:16px;padding:20px}
+.todo h2{font-size:22px}
+.todo ol{margin:8px 0 0;padding-left:1.3em}
+.todo li{margin-bottom:12px}
+.todo li::marker{font-weight:600;color:var(--warn)}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;border-block:1px solid var(--line);padding:12px max(5vw,16px);background:var(--surface)}
+nav a{text-decoration:none;font-weight:500}
+nav a:hover,nav a:focus-visible{text-decoration:underline}
+section.band:nth-of-type(even){background:var(--surface)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px 40px;margin-top:22px}
+.item p{color:var(--ink)}
+.item ul{margin:0;padding-left:1.15em}
+.item li{margin-bottom:6px}
+.why{color:var(--muted);font-size:15px}
+.files{color:var(--muted);font-size:14px;margin-top:8px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:20px}
+.checks div{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg)}
+.checks b{display:block;font:600 26px/1.1 Fraunces,ui-serif,serif;color:var(--acc-t)}
+.checks span{font-size:15px}
+.dec{border-left:3px solid var(--warn);padding-left:16px;margin-top:18px}
+.cmd{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0 18px;position:relative}
+.cmd button{position:absolute;top:8px;right:8px;font:500 14px Geist,system-ui,sans-serif;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.cmd button:focus-visible,nav a:focus-visible{outline:2px solid var(--acc-t);outline-offset:2px}
+.cmd pre{padding-right:70px}
+footer{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="in">
+  <div class="branch">perf-theming-and-backlog → main · 10 commits</div>
+  <h1>Pocketbook is faster, themeable and gains budgets, reports, search and reminders</h1>
+  <p class="lede">This branch works through the full backlog: a load-time pass, a theme system, a Home redesign, fixes to how bills and spending are totalled, five new features, and an accessibility and consistency sweep. Every check passes, the production indexes are synced, and the branch is merged into main.</p>
+  <div class="figs">
+   <div><b>258</b><span>files changed</span></div>
+   <div><b>+10,024</b><span>lines added</span></div>
+   <div><b>−1,231</b><span>lines removed</span></div>
+   <div><b>563</b><span>unit tests passing</span></div>
+   <div><b>5 / 5</b><span>browser tests passing</span></div>
+  </div>
+ </div>
+</header>
+
+<div class="band">
+ <div class="in top">
+  <div class="chart">
+   <h2>Most of the work is in the first commit</h2>
+   <p class="cap">Lines added in the 8 feature commits, in order. The first holds the cross-cutting polish; each later one is a single feature. Two follow-up commits remove push and add this page.</p>
+   <div id="bars"></div>
+  </div>
+  <div class="todo">
+   <h2>Release status</h2>
+   <ol>
+    <li><b>Production indexes synced.</b> Nothing to create; three stale indexes dropped (two replaced on <code>variable_expenses</code>, one unused on <code>fixed_expenses</code>). No data changed.</li>
+    <li><b>Merged into main</b>, which Vercel deploys to production.</li>
+    <li><b>Still to do:</b> re-measure Home load time on the deployed site, and a pass with a real screen reader.</li>
+   </ol>
+  </div>
+ </div>
+</div>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#speed">Speed</a><a href="#look">Look and Home</a><a href="#money">Money correctness</a><a href="#features">New features</a><a href="#notify">Notifications</a><a href="#a11y">Accessibility</a><a href="#safety">Security</a><a href="#tests">Tests</a><a href="#decisions">Open decisions</a><a href="#deploy">Deploy</a>
+</nav>
+
+<section class="band" id="speed">
+ <div class="in">
+  <h2>First load ships less JavaScript and waits on less</h2>
+  <p class="why">The audit ranked fixes by their effect on first paint; the top five were done.</p>
+  <div class="grid">
+   <div class="item"><h3>Load less up front</h3><ul>
+    <li>Charts and the heavy forms load only when they are shown.</li>
+    <li>zod is gone from the login page bundle.</li>
+    <li>The two fonts that paint the first screen are preloaded; the rest load later.</li>
+   </ul></div>
+   <div class="item"><h3>Fewer round trips to the database</h3><ul>
+    <li>Page loaders are cached per request, so a value several parts of a page need is fetched once.</li>
+    <li>New index on bill payments by <code>userId</code> and <code>cycleStart</code>, which the bill status queries filter on.</li>
+    <li>Spending keeps the previous results on screen while a new filter loads.</li>
+   </ul></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="look">
+ <div class="in">
+  <h2>One theme system, and a Home that answers "how am I doing?"</h2>
+  <div class="grid">
+   <div class="item"><h3>Theming</h3>
+    <p>All colours are CSS custom properties in <code>app/theme.css</code>. Every text-on-surface pair is checked for AA contrast by a unit test, so a new theme can't ship unreadable text.</p>
+    <p class="files">Documented in <code>docs/design-system.md</code>, with token, type, spacing and states sections.</p></div>
+   <div class="item"><h3>Home and Insights</h3><ul>
+    <li>A hero with Free Cash, a cash-flow view and longer-range charts.</li>
+    <li>An insights engine: a category counts as above usual at ≥30% and ≥₹1,000 over its usual level, one rule shared by Home and the category glance.</li>
+    <li>A skippable getting-started checklist for new accounts.</li>
+   </ul></div>
+   <div class="item"><h3>Consistency</h3><ul>
+    <li>A shared <code>Chip</code> replaces five hand-made pill styles.</li>
+    <li>Shared <code>EmptyState</code> and <code>ErrorState</code> across Bills, Spending, Income, Savings, Receivables and Goals.</li>
+    <li>Spending no longer says "Nothing matches those filters" when no filter is set.</li>
+   </ul></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="money">
+ <div class="in">
+  <h2>Bills and spending are totalled the same way everywhere</h2>
+  <div class="grid">
+   <div class="item"><h3>Calculation fixes</h3><ul>
+    <li>Overdue bills from earlier cycles now count in the current month's committed money.</li>
+    <li>Every screen uses one fixed-spend engine, so Home, Bills and Reports can't disagree.</li>
+    <li>Past data is never rewritten. Full audit in <code>docs/audits/06-financial-calculations.md</code>.</li>
+   </ul></div>
+   <div class="item"><h3>Spending and bills</h3><ul>
+    <li>Spending: sort, amount range, debounced search, and a duplicate warning with undo.</li>
+    <li>Bills: a yearly-cost line, and <code>?new=1</code> opens the new-bill form directly.</li>
+   </ul></div>
+   <div class="item"><h3>One currency per user</h3>
+    <p>New entries must use the account's currency, in the app and the REST API. The API now fills in the account's currency when none is sent, rather than assuming INR. Amounts are never converted.</p>
+    <p class="files">Write-up: <code>docs/audits/24-multi-currency.md</code></p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="features">
+ <div class="in">
+  <h2>Four new features</h2>
+  <div class="grid">
+   <div class="item"><h3>Budgets</h3><ul>
+    <li>Monthly and yearly budgets per category, with optional rollover.</li>
+    <li>Budget history only grows: a past month keeps the budget it had.</li>
+    <li>A budgets page, a glance on Home, and budget-aware insights.</li>
+   </ul></div>
+   <div class="item"><h3>Reports</h3><ul>
+    <li>Reports for any period, with CSV export and a print layout.</li>
+   </ul></div>
+   <div class="item"><h3>Search and shortcuts</h3><ul>
+    <li><kbd>⌘K</kbd> or <kbd>/</kbd> opens global search across spending, bills, categories, budgets, money owed and goals.</li>
+    <li><kbd>?</kbd> lists every shortcut; <kbd>j</kbd>/<kbd>k</kbd> move through lists; <kbd>g</kbd> then a letter jumps to a page.</li>
+    <li>Single-letter keys do nothing while a dialog is open.</li>
+   </ul></div>
+   <div class="item"><h3>Onboarding</h3><ul>
+    <li>A first-run checklist on Home: add income, add bills, log a first spend, and optionally set a budget. It can be dismissed for good.</li>
+   </ul></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="notify">
+ <div class="in">
+  <h2>Reminders live in the app, not in push</h2>
+  <div class="grid">
+   <div class="item"><h3>In-app bell</h3><ul>
+    <li>Bills due soon or overdue, budgets near their limit, and unusual spends; up to 8 at a time.</li>
+    <li>Settings → Defaults sets the bill lead time (default 3 days) and turns each kind on or off.</li>
+    <li>Dismissing a notification is remembered on that device.</li>
+   </ul></div>
+   <div class="item"><h3>Why there is no push</h3>
+    <p>A daily push digest was built in commit <code>2ff4eae</code> and then removed. It needed a server-side scheduler (a Vercel cron, once a day on Hobby), VAPID keys, a cron secret and a subscriptions collection. With one run a day and quiet hours, users around UTC+1 to UTC+4 would never have received one. The bell covers the need without any of that.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="a11y">
+ <div class="in">
+  <h2>Keyboard and screen-reader users lose their place less</h2>
+  <div class="grid">
+   <div class="item"><ul>
+    <li>Closing a dialog or sheet returns focus to whatever opened it, including the quick-log button.</li>
+    <li>Form errors are tied to their fields with <code>aria-invalid</code> and <code>aria-describedby</code>.</li>
+   </ul></div>
+   <div class="item"><ul>
+    <li>All animation stops under "reduce motion".</li>
+    <li>Small controls get at least 24px targets; section headers on Bills grew to 40px.</li>
+   </ul></div>
+   <div class="item"><p>Report: <code>docs/audits/25-accessibility.md</code>. A pass with a real screen reader is still to do.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="safety">
+ <div class="in">
+  <h2>Busy endpoints are rate-limited per user</h2>
+  <div class="grid">
+   <div class="item"><ul>
+    <li>Search: 60 requests a minute. Spending list and summary: 180 a minute.</li>
+    <li>Over the limit returns 429 with <code>Retry-After</code>. If the limiter itself fails, requests go through.</li>
+   </ul></div>
+   <div class="item"><ul>
+    <li>A test checks that every repository function is scoped to the signed-in user.</li>
+    <li>The service worker only opens same-origin links from a notification.</li>
+   </ul></div>
+   <div class="item"><p>Full readiness review: <code>docs/audits/28-production-readiness.md</code>.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="tests">
+ <div class="in">
+  <h2>Every check passes on the pushed tree</h2>
+  <div class="checks">
+   <div><b>563</b><span>unit tests in 52 files</span></div>
+   <div><b>5 / 5</b><span>Playwright tests in installed Chrome</span></div>
+   <div><b>0</b><span>lint problems; typecheck clean</span></div>
+   <div><b>Pass</b><span>production build</span></div>
+  </div>
+  <p style="margin-top:20px">The new browser suite (<code>pnpm test:e2e</code>) covers sign-up and empty states, logging and undoing an expense, paying a bill, setting a budget, and two users not seeing each other's data. It refuses to run unless its database URI is on localhost.</p>
+ </div>
+</section>
+
+<section class="band" id="decisions">
+ <div class="in">
+  <h2>Two product choices were kept at the safe default</h2>
+  <div class="dec"><h3>Late payments for an old cycle</h3><p>A payment made this month for last month's bill stays in last month. Moving it would change past totals, so it waits for your call.</p></div>
+  <div class="dec"><h3>More than one currency</h3><p>Only the guard shipped. Real multi-currency needs exchange rates, and a live rate service has cost and reliability trade-offs that should be decided first.</p></div>
+ </div>
+</section>
+
+<section class="band" id="deploy">
+ <div class="in">
+  <h2>Deploy steps</h2>
+  <p>1. Done for this release. For future index changes: preview, then apply, with the production URI. The sync deletes indexes the code doesn't declare, so read the dry run first.</p>
+  <div class="cmd"><button type="button" data-copy="c1">Copy</button><pre id="c1">pnpm db:sync-indexes -- --dry-run
+pnpm db:sync-indexes</pre></div>
+  <p>2. After deploy, re-measure Home load time against Atlas; local numbers don't include network latency.</p>
+ </div>
+</section>
+
+<footer class="band"><div class="in">Branch <code>perf-theming-and-backlog</code>, merged into main on 22 December 2026.</div></footer>
+
+<script>
+{
+ const commits=[
+  ["22986fe","Perf, theming and polish",5432],
+  ["3d78464","Budgets",1289],
+  ["1b6e53b","Reports",743],
+  ["e50a688","Search and shortcuts",629],
+  ["2ff4eae","Notifications",907],
+  ["98c2a2a","Onboarding",270],
+  ["31b13e4","Browser tests",250],
+  ["55c52ee","Docs and audits",504]
+ ];
+ const max=Math.max(...commits.map(c=>c[2]));
+ document.getElementById("bars").innerHTML=commits.map(([h,l,n])=>
+  `<div class="row"><div class="lab">${l}<small>${h}</small></div><div class="track"><div class="bar" style="width:${(n/max*100).toFixed(1)}%"></div></div><div class="n">${n.toLocaleString("en-IN")}</div></div>`).join("");
+ for(const b of document.querySelectorAll("[data-copy]"))b.addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);b.textContent="Copied"}catch{b.textContent="Select and copy"}
+  setTimeout(()=>b.textContent="Copy",1800)});
+}
+</script>
+</body>
+</html>

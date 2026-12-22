@@ -37,13 +37,13 @@ export function GoalProgress({
       <div
         className="h-2 w-full overflow-hidden rounded-full bg-(--surface-2)"
         role="progressbar"
-        aria-valuenow={Math.round(pct)}
+        aria-valuenow={Math.floor(pct)}
         aria-valuemin={0}
         aria-valuemax={100}
       >
         <div
           className={cn(
-            "h-full rounded-full transition-[width] duration-700",
+            "pb-bar h-full rounded-full",
             funded ? "bg-(--success)" : "bg-(--accent)",
           )}
           style={{ width: `${pct}%` }}
@@ -60,7 +60,7 @@ export function GoalProgress({
             </span>
           </span>
           <span className="pb-num font-medium text-(--text)">
-            {Math.round(pct)}%
+            {Math.floor(pct)}%
           </span>
         </div>
       )}

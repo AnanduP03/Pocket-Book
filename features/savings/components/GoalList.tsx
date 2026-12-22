@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Target } from "lucide-react";
 import { GoalCard } from "./GoalCard";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
 
 type Props = {
@@ -23,19 +24,12 @@ export function GoalList({
 }: Props) {
   if (goals.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) px-4 py-10 text-center">
-        <span
-          aria-hidden
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-(--accent)/30"
-        >
-          <Target className="h-5 w-5 text-(--text)" />
-        </span>
-        <p className="max-w-xs text-sm text-(--muted)">
-          No goals yet. Name what you&apos;re saving for — an emergency fund, a
-          trip, a bike — and sweeps split between them automatically.
-        </p>
-        {emptyAction}
-      </div>
+      <EmptyState
+        icon={<Target />}
+        title="No goals yet"
+        description="Name what you're saving for: an emergency fund, a trip, a bike. Sweeps split between your goals automatically."
+        action={emptyAction}
+      />
     );
   }
 

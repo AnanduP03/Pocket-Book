@@ -81,8 +81,12 @@ export function formatDate(d: Date, locale: string = "en-IN"): string {
   return dateFormatter(locale).format(d);
 }
 
-export function formatDateRelative(d: Date, locale: string = "en-IN"): string {
-  const today = todayUtc();
+/** `today`: the user's day (todayInTimeZone); defaults to the app zone. */
+export function formatDateRelative(
+  d: Date,
+  locale: string = "en-IN",
+  today: Date = todayUtc(),
+): string {
   const diffMs = utcMidnight(d).getTime() - today.getTime();
   const diffDays = Math.round(diffMs / 86_400_000);
   if (diffDays === 0) return "Today";
@@ -190,3 +194,10 @@ export function normalizeDateInput(value: unknown): Date | null {
   }
   return null;
 }
+
+/** English short month labels by 0-based UTC month: chart axes and the
+ *  bucket labels Home, Insights and reports share. */
+export const MONTH_LABELS_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;

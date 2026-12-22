@@ -118,4 +118,64 @@ describe("fixedSpendForMonth", () => {
       "rent:2026-05-05",
     );
   });
+
+  describe("arrears", () => {
+    const quarterly: FixedLike = {
+      id: "ins",
+      categoryId: "insurance",
+      amountPaise: 8_000_00,
+      isActive: true,
+      startDate: utc(2026, 1, 15),
+      intervalValue: 3,
+      intervalUnit: "month",
+      endDate: null,
+      skippedCycles: [],
+      // Paid the July cycle, not the October one.
+      lastPaidDate: utc(2026, 7, 16),
+    };
+    const dec = { monthStart: utc(2026, 12, 1), nextMonthStart: utc(2027, 1, 1) };
+
+    it("an overdue cycle from an earlier month is carried by the current month", () => {
+      const res = fixedSpendForMonth({ ...dec, today: utc(2026, 12, 22), fixedItems: [quarterly], payments: [] });
+      expect(res.arrearsPaise).toBe(8_000_00);
+      expect(res.projectedPaise).toBe(0);
+      expect(res.totalPaise).toBe(8_000_00);
+      expect(res.byCategory.get("insurance")).toBe(8_000_00);
+    });
+
+    it("is not counted once that cycle is paid", () => {
+      const paid = { ...quarterly, lastPaidDate: utc(2026, 12, 20) };
+      const res = fixedSpendForMonth({ ...dec, today: utc(2026, 12, 22), fixedItems: [paid], payments: [] });
+      expect(res.arrearsPaise).toBe(0);
+    });
+
+    it("is not counted in past or future months", () => {
+      for (const m of [
+        { monthStart: utc(2026, 11, 1), nextMonthStart: utc(2026, 12, 1) },
+        { monthStart: utc(2027, 1, 1), nextMonthStart: utc(2027, 2, 1) },
+      ]) {
+        const res = fixedSpendForMonth({ ...m, today: utc(2026, 12, 22), fixedItems: [quarterly], payments: [] });
+        expect(res.arrearsPaise).toBe(0);
+      }
+    });
+
+    it("an overdue cycle inside this month is projected, not double-counted", () => {
+      const monthly = { ...rent, lastPaidDate: utc(2026, 11, 6) }; // Dec 5 unpaid
+      const res = fixedSpendForMonth({ ...dec, today: utc(2026, 12, 22), fixedItems: [monthly], payments: [] });
+      expect(res.projectedPaise).toBe(20_000_00);
+      expect(res.arrearsPaise).toBe(0);
+    });
+
+    it("skips paused bills and callers that don't pass lastPaidDate", () => {
+      const { lastPaidDate: _omit, ...noDate } = quarterly;
+      void _omit;
+      const res = fixedSpendForMonth({
+        ...dec,
+        today: utc(2026, 12, 22),
+        fixedItems: [{ ...quarterly, id: "p", isActive: false }, { ...noDate, id: "n" }],
+        payments: [],
+      });
+      expect(res.arrearsPaise).toBe(0);
+    });
+  });
 });

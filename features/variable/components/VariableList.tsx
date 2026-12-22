@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { useMemo, useRef, type ReactNode } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { formatCurrency } from "@/lib/format/money";
@@ -16,7 +17,8 @@ type Props = {
   locale: string;
   onEdit: (e: PlainVariable) => void;
   onDelete: (e: PlainVariable) => void;
-  emptyMessage?: string;
+  /** Shown when the list is empty (see EmptyState). */
+  empty?: ReactNode;
   /** When set, the row gets checkbox treatment and clicks toggle selection
    *  instead of opening edit/delete. */
   selectMode?: boolean;
@@ -25,6 +27,11 @@ type Props = {
    *  to enter select mode on touch. Click-toggle is handled via onSelectToggle. */
   onLongPress?: (e: PlainVariable) => void;
   onSelectToggle?: (e: PlainVariable) => void;
+  /** When set, no day headings: one group under this label, and each row
+   *  shows its date (used when sorted by amount). */
+  flatLabel?: string | undefined;
+  /** The user's day (todayInTimeZone) for Today / Yesterday headings. */
+  today?: Date | undefined;
 };
 
 const LONG_PRESS_MS = 450;
@@ -35,11 +42,13 @@ export function VariableList({
   locale,
   onEdit,
   onDelete,
-  emptyMessage,
+  empty,
   selectMode = false,
   selectedIds,
   onLongPress,
   onSelectToggle,
+  flatLabel,
+  today,
 }: Props) {
   const categoryById = useMemo(() => {
     const m = new Map<string, PlainCategory>();
@@ -47,7 +56,19 @@ export function VariableList({
     return m;
   }, [categories]);
 
-  const groups = useMemo(() => groupByDay(items, locale), [items, locale]);
+  const groups = useMemo(
+    () =>
+      flatLabel
+        ? items.length > 0
+          ? [{ dateKey: "all", label: flatLabel, items }]
+          : []
+        : groupByDay(items, locale, today),
+    [items, locale, flatLabel, today],
+  );
+  const dayFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
+    [locale],
+  );
 
   // Long-press detection: pointerdown starts a timer; pointerup/cancel
   // clears it; if the timer fires first, treat it as a long-press.
@@ -69,14 +90,7 @@ export function VariableList({
   };
 
   if (items.length === 0) {
-    return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
-        <p className="text-sm text-(--muted)">
-          {emptyMessage ??
-            "Nothing logged yet. Tap + and your day starts paying attention."}
-        </p>
-      </div>
-    );
+    return empty ?? <EmptyState title="Nothing logged yet" />;
   }
 
   return (
@@ -85,111 +99,116 @@ export function VariableList({
         <section key={g.dateKey} aria-labelledby={`day-${g.dateKey}`}>
           <h2
             id={`day-${g.dateKey}`}
-            className="mb-2 text-caption font-semibold uppercase tracking-[0.18em] text-(--muted)"
+            className="mb-2 font-semibold eyebrow text-(--muted)"
           >
             {g.label}
           </h2>
-          <ul className="flex flex-col gap-2">
+          {/* One card per day with divided rows (as on Bills): denser, so
+              a phone shows twice the rows. The row itself opens the editor;
+              only Delete keeps a button, and it's undoable. */}
+          <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
             {g.items.map((e) => {
               const c = categoryById.get(e.categoryId);
               const selected = selectedIds?.has(e.id) ?? false;
-              const onRowClick = selectMode
-                ? () => onSelectToggle?.(e)
-                : undefined;
+              const amount = formatCurrency(e.amountPaise, e.currency, locale);
+              const name = c?.name ?? "Unknown";
+              const onMainClick = () => {
+                // A long-press already switched to select mode: don't also
+                // open the editor when the finger lifts.
+                if (longPressFired.current) {
+                  longPressFired.current = false;
+                  return;
+                }
+                if (selectMode) onSelectToggle?.(e);
+                else onEdit(e);
+              };
               return (
                 <li
                   key={e.id}
                   className={cn(
-                    "flex items-center gap-3 rounded-[var(--radius-card)] border bg-(--surface) p-4 transition-colors",
-                    selected
-                      ? "border-(--accent) bg-(--accent)/15"
-                      : "border-(--border)",
-                    selectMode && "cursor-pointer",
+                    "flex items-center gap-1 pr-2 transition-colors",
+                    selected && "bg-(--accent)/15",
                   )}
-                  onClick={onRowClick}
                   onPointerDown={() => startLongPress(e)}
                   onPointerUp={cancelLongPress}
                   onPointerCancel={cancelLongPress}
                   onPointerLeave={cancelLongPress}
                 >
-                  {selectMode ? (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border",
-                        selected
-                          ? "border-(--accent) bg-(--accent)/40"
-                          : "border-(--border)",
-                      )}
-                    >
-                      {selected ? (
-                        <span className="block h-2.5 w-2.5 rounded-full bg-(--text)" />
-                      ) : null}
-                    </span>
-                  ) : c ? (
-                    <CategoryIcon name={c.icon} color={c.color} size="md" />
-                  ) : (
-                    <span
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2) text-xs text-(--muted)"
-                      aria-hidden
-                    >
-                      ?
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="truncate text-sm font-medium text-(--text)">
-                        {c?.name ?? "Unknown"}
-                      </p>
-                      <p className="shrink-0 pb-num text-sm font-semibold text-(--text)">
-                        {formatCurrency(e.amountPaise, e.currency)}
-                      </p>
-                    </div>
-                    {e.note ? (
-                      <p className="mt-0.5 truncate text-xs text-(--muted)">
-                        {e.note}
-                      </p>
-                    ) : null}
-                    {e.tags.length > 0 ? (
-                      <div className="mt-1.5 flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    data-list-row
+                    onClick={onMainClick}
+                    aria-pressed={selectMode ? selected : undefined}
+                    aria-label={
+                      selectMode
+                        ? `${selected ? "Deselect" : "Select"} ${name} ${amount}`
+                        : `Edit ${name} ${amount}${e.note ? `, ${e.note}` : ""}`
+                    }
+                    className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left transition-colors hover:bg-(--surface-2)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
+                  >
+                    {selectMode ? (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border",
+                          selected
+                            ? "border-(--accent) bg-(--accent)/40"
+                            : "border-(--control-border)",
+                        )}
+                      >
+                        {selected ? (
+                          <span className="block h-2.5 w-2.5 rounded-full bg-(--text)" />
+                        ) : null}
+                      </span>
+                    ) : c ? (
+                      <CategoryIcon name={c.icon} color={c.color} size="md" />
+                    ) : (
+                      <span
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-input bg-(--surface-2) text-xs text-(--muted)"
+                        aria-hidden
+                      >
+                        ?
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-(--text)">
+                        {e.note || name}
+                      </span>
+                      {e.note || e.tags.length > 0 || flatLabel ? (
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-(--muted)">
+                        {flatLabel ? (
+                          <span className="shrink-0 pb-num">
+                            {dayFmt.format(new Date(e.date))}
+                            {e.note ? " ·" : ""}
+                          </span>
+                        ) : null}
+                        {e.note ? <span className="truncate">{name}</span> : null}
                         {e.tags.map((t) => (
                           <span
                             key={t}
-                            className="rounded-full bg-(--surface-2) px-1.5 py-0.5 text-caption text-(--muted)"
+                            className="shrink-0 rounded-full bg-(--surface-2) px-1.5 py-0.5 text-caption"
                           >
                             {t}
                           </span>
                         ))}
-                      </div>
-                    ) : null}
-                  </div>
+                      </span>
+                      ) : null}
+                    </span>
+                    <span className="pb-amount shrink-0 pb-num text-sm font-semibold text-(--text)">
+                      {amount}
+                    </span>
+                  </button>
                   {!selectMode ? (
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Edit expense ${formatCurrency(e.amountPaise, e.currency)}`}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          onEdit(e);
-                        }}
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete expense"
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          onDelete(e);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden />
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0 text-(--muted) hover:text-(--danger-text)"
+                      aria-label={`Delete ${name} ${amount}`}
+                      onClick={() => onDelete(e)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                    </Button>
                   ) : null}
                 </li>
               );

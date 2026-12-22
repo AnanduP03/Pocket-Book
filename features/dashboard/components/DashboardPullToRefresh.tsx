@@ -69,7 +69,7 @@ export function DashboardPullToRefresh() {
     >
       <div
         className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-full border bg-(--surface) shadow-(--shadow-sheet)",
+          "flex h-9 w-9 items-center justify-center rounded-full border bg-(--surface) shadow-sheet",
           armed || refreshing ? "border-(--accent)" : "border-(--border)",
         )}
       >

@@ -21,7 +21,7 @@ export function BackLink({ href, label, className }: Props) {
       href={href}
       transitionTypes={["nav-back"]}
       className={cn(
-        "-ml-2 inline-flex h-11 w-fit items-center gap-0.5 rounded-[var(--radius-input)] px-2 text-sm font-medium text-(--accent-text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+        "-ml-2 inline-flex h-11 w-fit items-center gap-0.5 rounded-input px-2 text-sm font-medium text-(--accent-text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
         className,
       )}
     >
@@ -50,18 +50,17 @@ export function NavHeader({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <BackLink href={back.href} label={back.label} />
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-        <div className="min-w-0">
-          <h1 className="font-display text-3xl tracking-tight text-(--text) sm:text-4xl">
+      {/* Same layout as PageHeader: action on the title row. */}
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3 sm:items-end sm:gap-6">
+          <h1 className="min-w-0 font-display text-3xl tracking-tight text-(--text) sm:text-4xl">
             {title}
           </h1>
-          {description ? (
-            <p className="mt-2 max-w-prose text-sm text-(--muted)">
-              {description}
-            </p>
-          ) : null}
+          {action ? <div className="shrink-0">{action}</div> : null}
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {description ? (
+          <p className="max-w-prose text-sm text-(--muted)">{description}</p>
+        ) : null}
       </header>
     </div>
   );

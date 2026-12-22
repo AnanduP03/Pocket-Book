@@ -65,7 +65,7 @@ export function CompactBillCard({
         ) : (
           <span
             aria-hidden
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-input bg-(--surface-2)"
           />
         )
       }
@@ -81,7 +81,7 @@ export function CompactBillCard({
       }
       trailing={
         section === "paid" ? undefined : (
-          <span className="hidden shrink-0 rounded-full border border-(--border) px-2 py-0.5 text-caption uppercase tracking-[0.14em] text-(--muted) sm:inline">
+          <span className="hidden shrink-0 rounded-full border border-(--border) px-2 py-0.5 eyebrow text-(--muted) sm:inline">
             {CHIP_LABEL[section]}
           </span>
         )

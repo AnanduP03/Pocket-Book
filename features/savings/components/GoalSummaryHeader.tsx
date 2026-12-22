@@ -20,9 +20,9 @@ export function GoalSummaryHeader({
   locale,
 }: Props) {
   return (
-    <div className="grid grid-cols-3 gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
+    <div className="grid grid-cols-3 gap-3 rounded-card border border-(--border) bg-(--surface) p-4">
       <div className="flex flex-col gap-1">
-        <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+        <p className="eyebrow text-(--muted)">
           Reserve
         </p>
         <p className="font-display text-xl pb-num tracking-tight text-(--text) sm:text-2xl">
@@ -30,7 +30,7 @@ export function GoalSummaryHeader({
         </p>
       </div>
       <div className="flex flex-col gap-1">
-        <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+        <p className="eyebrow text-(--muted)">
           Total target
         </p>
         <p className="pb-num text-base font-semibold text-(--text) sm:text-lg">
@@ -38,7 +38,7 @@ export function GoalSummaryHeader({
         </p>
       </div>
       <div className="flex flex-col gap-1">
-        <p className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+        <p className="eyebrow text-(--muted)">
           Active
         </p>
         <p className="pb-num text-base font-semibold text-(--text) sm:text-lg">

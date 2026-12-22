@@ -94,7 +94,7 @@ export function GlobalQuickLog({
               : "Quick log expense"
           }
           onClick={openSheet}
-          className="fixed right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--accent-fg) shadow-[var(--shadow-sheet)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8 lg:flex"
+          className="fixed right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--on-accent) shadow-sheet transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8 lg:flex"
           style={{
             bottom:
               "calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.75rem)",
@@ -105,7 +105,7 @@ export function GlobalQuickLog({
           {pending > 0 ? (
             <span
               aria-hidden
-              className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold pb-num text-(--accent-fg)"
+              className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-(--warning) px-1 text-caption font-semibold pb-num text-(--on-warning)"
             >
               {pending}
             </span>

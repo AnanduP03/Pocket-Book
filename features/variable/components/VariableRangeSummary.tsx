@@ -68,13 +68,13 @@ export function VariableRangeSummary({
       aria-label="Spending summary"
       aria-live="polite"
       className={cn(
-        "rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-5 py-4 transition-opacity",
+        "rounded-card border border-(--border) bg-(--surface) px-5 py-4 transition-opacity",
         isFetching && "opacity-60",
       )}
     >
       <dl className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="flex flex-col gap-1">
-          <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+          <dt className="eyebrow text-(--muted)">
             {eyebrow}
           </dt>
           <dd className="font-display text-3xl pb-num tracking-tight text-(--text) sm:text-4xl">
@@ -84,7 +84,7 @@ export function VariableRangeSummary({
 
         {count === 0 ? null : (
           <div className="flex flex-col gap-1 text-sm sm:items-end">
-            <dt className="text-caption uppercase tracking-[0.18em] text-(--muted)">
+            <dt className="eyebrow text-(--muted)">
               Activity
             </dt>
             <dd className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-num text-(--text)">
@@ -132,7 +132,7 @@ function DeltaPill({
         className="inline-flex items-center rounded-full bg-(--surface-2) px-2 py-0.5 text-caption font-medium text-(--muted)"
         title={tooltip ? `On par vs ${tooltip}` : "On par"}
       >
-        On par
+        On par{tooltip ? ` with ${tooltip}` : ""}
       </span>
     );
   }
@@ -151,6 +151,11 @@ function DeltaPill({
       <Icon className="h-2.5 w-2.5" aria-hidden />
       {sign}
       {formatCurrency(Math.abs(deltaPaise), currency, locale)}
+      {/* A delta needs its reference point on screen, not only in a hover
+          tooltip that phones never show. */}
+      {tooltip ? (
+        <span className="font-normal">vs {tooltip}</span>
+      ) : null}
     </span>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Wallet } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
@@ -8,6 +9,8 @@ import type { PlainIncomeEntry } from "@/db/repositories/income";
 
 type Props = {
   entries: PlainIncomeEntry[];
+  /** Next step offered when there are no entries. */
+  onAdd?: () => void;
   currency: string;
   locale: string;
   onEdit: (e: PlainIncomeEntry) => void;
@@ -17,6 +20,7 @@ type Props = {
 
 export function IncomeList({
   entries,
+  onAdd,
   currency,
   locale,
   onEdit,
@@ -25,24 +29,31 @@ export function IncomeList({
 }: Props) {
   if (entries.length === 0) {
     return (
-      <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
-        <p className="text-sm text-(--muted)">
-          We need a rough income figure to show free cash. Drop one in once
-          — we&apos;ll handle the math from there.
-        </p>
-      </div>
+      <EmptyState
+        icon={<Wallet />}
+        title="No income yet"
+        description="A rough monthly figure is enough. Free cash starts from it: income minus bills minus spending."
+        action={
+          onAdd ? (
+            <Button type="button" onClick={onAdd}>
+              Add income
+            </Button>
+          ) : null
+        }
+      />
     );
   }
 
   return (
-    <ul className="flex flex-col gap-2">
+    // One divided card, like every other list (docs/design-system.md).
+    <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
       {entries.map((e, idx) => {
         const isLatest = idx === 0;
         const busy = busyId === e.id;
         return (
           <li
             key={e.id}
-            className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4"
+            className="flex min-h-14 items-center gap-3 px-4 py-3"
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
@@ -50,7 +61,7 @@ export function IncomeList({
                   {formatCurrency(e.amountPaise, currency, locale)}
                 </p>
                 {isLatest ? (
-                  <span className="rounded-full bg-(--success)/30 px-2 py-0.5 text-caption font-semibold uppercase tracking-wide text-(--text)">
+                  <span className="rounded-full bg-(--success)/30 px-2 py-0.5 font-semibold eyebrow text-(--text)">
                     Active
                   </span>
                 ) : null}

@@ -15,7 +15,7 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-9 w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-3 py-2 text-sm text-(--text) data-[placeholder]:text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-9 w-full items-center justify-between gap-2 rounded-input border border-(--border) bg-(--surface) px-3 py-2 text-sm text-(--text) data-[placeholder]:text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}
@@ -37,7 +37,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        "z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-1 shadow-(--shadow-sheet)",
+        "pb-menu z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-card border border-(--border) bg-(--surface) p-1 shadow-sheet",
         position === "popper" && "mt-1",
         className,
       )}
@@ -56,7 +56,7 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-[var(--radius-input)] px-2 py-1.5 text-sm text-(--text) data-[highlighted]:bg-(--surface-2) data-[highlighted]:outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-pointer select-none items-center gap-2 rounded-input px-2 py-1.5 text-sm text-(--text) data-[highlighted]:bg-(--surface-2) data-[highlighted]:outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className,
     )}
     {...props}

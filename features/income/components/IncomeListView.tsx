@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
@@ -12,14 +13,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { NavHeader } from "@/components/layout/BackLink";
 import { SectionLabel } from "@/components/layout/SectionLabel";
-import { IncomeForm } from "./IncomeForm";
 import { IncomeList } from "./IncomeList";
 import { createIncomeAction, deleteIncomeAction, fetchIncome } from "../actions";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import type { PlainIncomeEntry } from "@/db/repositories/income";
+
+// The add/edit sheet is closed on first paint. Loading it as its own
+// client chunk keeps the form stack (react-hook-form, zod, resolvers)
+// out of this page's entry scripts; it is fetched right after hydration.
+const IncomeForm = dynamic(() => import("./IncomeForm").then((m) => m.IncomeForm), {
+  ssr: false,
+});
 
 type Props = {
   initial: PlainIncomeEntry[];
@@ -65,7 +72,8 @@ export function IncomeListView({
   return (
     <div className="flex flex-col gap-6">
       <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
+        <NavHeader
+          back={{ href: "/money", label: "Money" }}
           title="Income"
           description="Track each income rate change. The most recent entry effective on or before today is what the dashboard uses."
           action={
@@ -113,6 +121,7 @@ export function IncomeListView({
         <SectionLabel>History</SectionLabel>
         <IncomeList
           entries={entries}
+          onAdd={() => setCreating(true)}
           currency={defaultCurrency}
           locale={defaultLocale}
           onEdit={(e) => setEditing(e)}

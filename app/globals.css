@@ -1,44 +1,26 @@
 @import "tailwindcss";
+/* Colour themes and semantic colour tokens: see the notes in theme.css. */
+@import "./theme.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* `dark:` mirrors theme.css: the .dark class, or an OS dark preference
+   unless .light is set. Tokens are the theming API; `dark:` (unused today)
+   can't tell what a future theme looks like, so avoid it in components. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light) *) {
+      @slot;
+    }
+  }
+}
 
 :root {
-  --bg: #f5f8f4;
-  --surface: #ffffff;
-  --surface-2: #e9efe6;
-  --border: #d9e2d6;
-  --text: #1b2a21;
-  --muted: #56665b;
-  --accent: #7fd1a8;
-  --accent-fg: #0f1512;
-  --success: #8fd1ac;
-  --warning: #f0b95a;
-  --danger: #eba09c;
-  /* Focus ring: darker than --accent so it reaches >=3:1 against bg,
-     surface and surface-2 (WCAG 1.4.11). */
-  --ring: #2a8a5c;
-  /* Accent as TEXT (links, back links, checkmarks): >=4.5:1 on every
-     light surface. --accent itself is a pastel fill and fails as text. */
-  --accent-text: #1d7048;
-  /* Outline for unselected controls (switch track, radios): >=3:1. */
-  --control-border: #76867b;
-  /* Chart / money-split series. Fixed (promised) vs Variable (spent) vs
-     Free — never swap these, never use --warning for normal spending.
-     Each is >=3:1 against surface, bg and surface-2 (non-text contrast). */
-  --series-fixed: #9a7512;
-  --series-variable: #c4532f;
-  --series-free: #1d8057;
-  /* Text-safe status colours (>=4.5:1 on surfaces). The base tokens are
-     pastel fills and fail contrast when used as text in light mode. */
-  --success-fg: #1d6a44;
-  --warning-fg: #7a5200;
-  --danger-fg: #a8362f;
-
-  --radius-card: 16px;
-  --radius-input: 8px;
+  /* Colour tokens live in theme.css; radius and shadow tokens in the
+     @theme static block below (see docs/design-system.md). */
   /* Smallest text size allowed anywhere (captions, chart legends, badges). */
   --text-caption: 0.75rem;
-  --shadow-sheet: 0 10px 40px -12px rgb(0 0 0 / 0.18);
 
   /* Safe-area + bottom tab bar — used everywhere mobile chrome reserves space */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -55,44 +37,66 @@
   }
 }
 
-.dark {
-  --bg: #0f1512;
-  --surface: #161f1a;
-  --surface-2: #1c2721;
-  --border: #263229;
-  --text: #e9efe9;
-  --muted: #93a198;
-  --accent: #7fd1a8;
-  --accent-fg: #0f1512;
-  --success: #7fd1a8;
-  --warning: #f0a64a;
-  --danger: #e8837f;
-  --ring: #7fd1a8;
-  --accent-text: #7fd1a8;
-  --control-border: #6f8077;
-  --series-fixed: #d9b86c;
-  --series-variable: #ee8f72;
-  --series-free: #7fd1a8;
-  --success-fg: var(--success);
-  --warning-fg: var(--warning);
-  --danger-fg: var(--danger);
+/* Shape and elevation tokens. `static` keeps every one emitted as a CSS
+   variable too, for the few places that need var() (inline styles, calc).
+   The whole scale is deliberately small: see docs/design-system.md. */
+@theme static {
+  /* rounded-card: cards, sheets, dialogs, list groups. */
+  --radius-card: 16px;
+  /* rounded-tile: icon and date tiles inside rows. */
+  --radius-tile: 10px;
+  /* rounded-input: inputs, buttons, selects, segmented controls. */
+  --radius-input: 8px;
+  /* rounded-xs: checkboxes, kbd hints. Chips and avatars use rounded-full. */
+  --radius-xs: 4px;
+  /* shadow-raised: a control lifted off its track (segment, switch thumb). */
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.14), 0 1px 1px rgb(0 0 0 / 0.06);
+  /* shadow-sheet: anything floating over the page (sheets, menus, tooltips,
+     the quick-log button). Cards are flat: border, no shadow. */
+  --shadow-sheet: 0 10px 40px -12px rgb(0 0 0 / 0.18);
+
+  /* Motion. ease-standard: things arriving (decelerate). ease-sheet:
+     panels that slide. Durations: fast = state feedback (hover, press,
+     menus), base = small reveals, slow = data changing (bars). Nothing
+     that gates a money action is ever longer than base. */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 360ms;
+}
+
+/* Small uppercase label above a group or figure ("NEEDS YOU", "THIS MONTH").
+   One tracking value app-wide; colour and weight stay with the caller. */
+@utility eyebrow {
+  font-size: var(--text-caption);
+  line-height: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
 @theme inline {
+  /* Tailwind colour utilities (bg-surface, text-muted, …) for every token. */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-border: var(--border);
   --color-text: var(--text);
   --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-fg: var(--accent-fg);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-danger: var(--danger);
-  --color-ring: var(--ring);
-  --color-accent-text: var(--accent-text);
+  --color-border: var(--border);
   --color-control-border: var(--control-border);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-on-success: var(--on-success);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-on-warning: var(--on-warning);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-on-danger: var(--on-danger);
   --color-series-fixed: var(--series-fixed);
   --color-series-variable: var(--series-variable);
   --color-series-free: var(--series-free);
@@ -405,6 +409,59 @@ body::before {
   }
 }
 
+/* Menus and select lists grow from their trigger (Radix sets the origin). */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+}
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+.pb-menu[data-state="open"] {
+  transform-origin: var(
+    --radix-dropdown-menu-content-transform-origin,
+    var(--radix-select-content-transform-origin, top)
+  );
+  animation: menu-in var(--dur-fast) var(--ease-standard);
+}
+.pb-menu[data-state="closed"] {
+  animation: menu-out 90ms ease-in;
+}
+
+/* Validation messages slide in under their field instead of popping. */
+@keyframes error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.pb-error-in {
+  animation: error-in var(--dur-base) var(--ease-standard);
+}
+
+/* Bars and meters ease to new values when data changes (a logged spend,
+   a paid bill) instead of jumping. First paint has nothing to ease from. */
+.pb-bar {
+  transition:
+    width var(--dur-slow) var(--ease-standard),
+    height var(--dur-slow) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-menu,
+  .pb-error-in {
+    animation: none !important;
+  }
+  .pb-bar {
+    transition: none;
+  }
+}
+
 /* Stagger-reveal for dashboard cards */
 @keyframes rise-in {
   from {
@@ -631,4 +688,55 @@ input[type="datetime-local"] {
 }
 input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
+}
+
+/* Printing a report (/reports): print only the report, in ink-friendly
+   light colours whatever the app theme, without app chrome. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #pb-report,
+  #pb-report * {
+    visibility: visible;
+  }
+  #pb-report {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    --text: #111;
+    --muted: #4a4a4a;
+    --border: #d4d4d4;
+    --surface: #fff;
+    --surface-2: #f3f3f3;
+    --danger-text: #a8362f;
+    --success-text: #1d6b49;
+    color: #111;
+    background: #fff;
+  }
+  #pb-report [data-print-hide] {
+    display: none !important;
+  }
+  #pb-report table {
+    break-inside: auto;
+  }
+  #pb-report tr,
+  #pb-report section > h2 {
+    break-inside: avoid;
+    break-after: avoid;
+  }
+}
+
+/* Reduced motion, catch-all (WCAG 2.3.3). The specific rules above stay;
+   this covers anything added later: Tailwind transition-*, animate-pulse
+   skeletons, smooth scrolling. State changes still happen, just instantly. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

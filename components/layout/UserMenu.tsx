@@ -11,7 +11,7 @@ type Props = {
 
 export function UserMenu({ name, email }: Props) {
   return (
-    <div className="flex items-center gap-2 rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)/40 px-2 py-1.5">
+    <div className="flex items-center gap-2 rounded-input border border-(--border) bg-(--surface-2)/40 px-2 py-1.5">
       <span
         aria-hidden
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-(--accent)/40"
@@ -28,7 +28,7 @@ export function UserMenu({ name, email }: Props) {
           size="icon-touch"
           variant="ghost"
           aria-label="Sign out"
-          className="text-(--danger-fg)/80 hover:bg-(--danger)/15 hover:text-(--danger-fg)"
+          className="text-(--danger-text)/80 hover:bg-(--danger)/15 hover:text-(--danger-text)"
         >
           <LogOut className="h-4 w-4" aria-hidden />
         </Button>

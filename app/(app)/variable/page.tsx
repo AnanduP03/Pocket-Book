@@ -1,3 +1,4 @@
+import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { listCategories } from "@/db/repositories/categories";
 import {
   listVariableWithCount,
@@ -38,6 +39,11 @@ export default async function VariablePage() {
 
   return (
     <VariableListView
+      headerAction={
+        <div className="lg:hidden">
+          <ProfileMenu />
+        </div>
+      }
       initial={{
         items: page.items,
         total: page.total,

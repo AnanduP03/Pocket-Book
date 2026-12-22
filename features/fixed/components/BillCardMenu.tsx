@@ -131,7 +131,7 @@ export function BillCardMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => onDelete(f)}
-          className="text-(--danger-fg) data-[highlighted]:bg-(--danger)/15 data-[highlighted]:text-(--danger-fg)"
+          className="text-(--danger-text) data-[highlighted]:bg-(--danger)/15 data-[highlighted]:text-(--danger-text)"
         >
           <Trash2 className="h-4 w-4" aria-hidden />
           Delete

@@ -59,7 +59,7 @@ export function OptionList<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="divide-y divide-(--border) overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface)"
+      className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)"
     >
       {options.map((opt, i) => {
         const active = opt.value === value;
@@ -80,7 +80,7 @@ export function OptionList<T extends string | number>({
             {opt.icon ? (
               <span
                 aria-hidden
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--accent)/30 text-(--text)"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-input bg-(--accent)/30 text-(--text)"
               >
                 {opt.icon}
               </span>

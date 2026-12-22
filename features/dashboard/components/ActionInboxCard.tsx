@@ -34,7 +34,7 @@ type Props = {
   currency: string;
   locale: string;
   statusCounts: FixedStatusCounts;
-  remainingFixedPaise: number;
+  overdueFixedPaise: number;
   pendingSweep: PendingSweep | null;
   shortfallHint: ShortfallHint | null;
   autoDebitNeedsConfirm: PlainFixedExpense[];
@@ -49,8 +49,8 @@ type Tone = "danger" | "bills" | "success" | "warning";
 /** Icon chip colours per kind. Tones map to the money vocabulary: bills use
  *  the Promised colour, savings the Free colour. */
 const toneClasses: Record<Tone, string> = {
-  danger: "bg-(--danger)/20 text-(--danger-fg)",
-  warning: "bg-(--warning)/20 text-(--warning-fg)",
+  danger: "bg-(--danger)/20 text-(--danger-text)",
+  warning: "bg-(--warning)/20 text-(--warning-text)",
   bills: "bg-(--series-fixed)/20 text-(--series-fixed)",
   success: "bg-(--series-free)/20 text-(--series-free)",
 };
@@ -59,7 +59,7 @@ export function ActionInboxCard({
   currency,
   locale,
   statusCounts,
-  remainingFixedPaise,
+  overdueFixedPaise,
   pendingSweep,
   shortfallHint,
   autoDebitNeedsConfirm,
@@ -155,14 +155,13 @@ export function ActionInboxCard({
       tone: "danger",
       icon: AlertTriangle,
       title: `${statusCounts.overdue} overdue ${statusCounts.overdue === 1 ? "bill" : "bills"}`,
-      detail: `${formatCurrency(remainingFixedPaise, currency, locale)} this month`,
+      detail: `${formatCurrency(overdueFixedPaise, currency, locale)} past due`,
       action: (
-        <Link
-          href="/fixed"
-          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-(--control-border) px-3 text-sm font-medium text-(--text) transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-        >
-          Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <Button asChild size="sm" variant="outline">
+          <Link href="/fixed">
+            Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </Button>
       ),
     });
   }
@@ -198,10 +197,12 @@ export function ActionInboxCard({
       key: "cover",
       tone: "warning",
       icon: HandCoins,
-      title: `${formatCurrency(shortfallHint.shortfallPaise, currency, locale)} projected shortfall`,
+      // A projection, not money already gone: say so, or it reads as
+      // contradicting the positive Free cash above it.
+      title: `${formatCurrency(shortfallHint.shortfallPaise, currency, locale)} short by month end`,
       detail: fullCover
-        ? "Savings can cover it"
-        : `Savings can cover ${formatCurrency(shortfallHint.coverablePaise, currency, locale)} of it`,
+        ? "At today's pace · savings can cover it"
+        : `At today's pace · savings can cover ${formatCurrency(shortfallHint.coverablePaise, currency, locale)}`,
       action: (
         <Button
           type="button"
@@ -241,7 +242,7 @@ export function ActionInboxCard({
   return (
     <section aria-label="Needs you" className="flex flex-col gap-2">
       <Confetti trigger={celebrate} />
-      <h2 className="px-1 text-caption font-medium uppercase tracking-[0.08em] text-(--muted)">
+      <h2 className="px-1 font-medium eyebrow text-(--muted)">
         Needs you &middot; {items.length}
       </h2>
       <Card padding="none" className="overflow-hidden">
@@ -253,17 +254,19 @@ export function ActionInboxCard({
                 <span
                   aria-hidden
                   className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-tile",
                     toneClasses[it.tone],
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-(--text)">
+                  {/* Wrap, never truncate: these are the amounts that need
+                      acting on. */}
+                  <p className="text-sm font-medium text-pretty text-(--text)">
                     {it.title}
                   </p>
-                  <p className="pb-num truncate text-xs text-(--muted)">
+                  <p className="pb-num text-xs text-pretty text-(--muted)">
                     {it.detail}
                   </p>
                 </div>

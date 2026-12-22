@@ -104,7 +104,7 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
 
   return (
     <Sheet open={reviewOpen && rejected.length > 0} onOpenChange={setReviewOpen}>
-      <SheetContent side="bottom" className="gap-4 overflow-y-auto rounded-t-[var(--radius-card)]">
+      <SheetContent side="bottom" className="gap-4 overflow-y-auto rounded-t-card">
         <SheetHeader>
           <SheetTitle>Needs attention</SheetTitle>
           <SheetDescription>
@@ -125,7 +125,7 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
                 {r.payload.note ? (
                   <p className="truncate text-xs text-(--muted)">{r.payload.note}</p>
                 ) : null}
-                <p className="text-xs text-(--danger-fg)">{r.message}</p>
+                <p className="text-xs text-(--danger-text)">{r.message}</p>
               </div>
               <Button
                 type="button"

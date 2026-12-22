@@ -48,7 +48,7 @@ function DonutTooltip({ active, payload, currency, locale }: DonutTooltipProps) 
   const point = payload[0]?.payload;
   if (!point) return null;
   return (
-    <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-2.5 py-1.5 shadow-(--shadow-sheet)">
+    <div className="rounded-input border border-(--border) bg-(--surface) px-2.5 py-1.5 shadow-sheet">
       <p className="text-xs font-medium text-(--text)">{point.name}</p>
       <p className="text-xs pb-num text-(--muted)">
         {formatCurrency(point.paise, currency, locale)}
@@ -89,7 +89,14 @@ function TrendBadge({
     );
   }
   const up = delta > 0;
-  const tone = up ? "bg-(--warning)/40" : "bg-(--success)/40";
+  // Colour only what stands out. Small month-to-month drift stays neutral,
+  // or every row is orange and none of them reads as a signal.
+  const notable = Math.abs(deltaPct) >= 20;
+  const tone = !notable
+    ? "bg-(--surface-2)"
+    : up
+      ? "bg-(--warning)/40"
+      : "bg-(--success)/40";
   const Icon = up ? ArrowUp : ArrowDown;
   const sign = up ? "+" : "−";
   return (
@@ -206,7 +213,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Button>
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-xs uppercase tracking-wide text-(--muted)">
+          <span className="eyebrow text-(--muted)">
             Total
           </span>
           <span className="pb-num text-base font-semibold text-(--text)">
@@ -226,7 +233,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
       </div>
 
       {data.length === 0 ? (
-        <div className="rounded-[var(--radius-input)] border border-dashed border-(--border) bg-(--surface-2)/30 p-6 text-center text-sm text-(--muted)">
+        <div className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-6 text-center text-sm text-(--muted)">
           {tab === "Variable"
             ? `No variable spending logged for ${monthLabel}.`
             : `No fixed renewals fell in ${monthLabel} — quarterly or yearly bills only show up on their renewal months.`}
@@ -294,7 +301,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
                   <div className="flex items-center gap-3">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-(--surface-2)">
                       <div
-                        className="h-full rounded-full"
+                        className="pb-bar h-full rounded-full"
                         style={{ width: `${share}%`, background: c.color }}
                         aria-hidden
                       />

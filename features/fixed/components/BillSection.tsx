@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { AlertCircle, ChevronRight, SkipForward } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Collapse } from "@/components/ui/collapse";
 
 export type SectionTone = "danger" | "warning" | "muted";
 
@@ -20,8 +21,8 @@ type Props = {
 };
 
 const TONE_CLASS: Record<SectionTone, string> = {
-  danger: "text-(--danger-fg)",
-  warning: "text-(--warning-fg)",
+  danger: "text-(--danger-text)",
+  warning: "text-(--warning-text)",
   muted: "text-(--muted)",
 };
 
@@ -52,7 +53,7 @@ export function BillSection({
           <h2
             id={id}
             className={cn(
-              "flex items-center gap-1.5 text-caption font-medium uppercase tracking-[0.08em]",
+              "flex items-center gap-1.5 font-medium eyebrow",
               TONE_CLASS[tone],
             )}
           >
@@ -76,7 +77,7 @@ export function BillSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-1.5 px-1 text-left text-caption font-medium uppercase tracking-[0.08em] text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
+          className="-my-3 flex min-h-10 w-full items-center gap-1.5 px-1 text-left font-medium eyebrow text-(--muted) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg)"
         >
           <ChevronRight
             aria-hidden
@@ -88,19 +89,9 @@ export function BillSection({
           {title} &middot; {count}
         </button>
       </h2>
-      <div
-        id={panelId}
-        className="grid"
-        style={{
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 200ms ease",
-        }}
-        aria-hidden={!open}
-      >
-        <div className="overflow-hidden">
-          <div className="pt-2">{children}</div>
-        </div>
-      </div>
+      <Collapse id={panelId} open={open}>
+        <div className="pt-2">{children}</div>
+      </Collapse>
     </section>
   );
 }

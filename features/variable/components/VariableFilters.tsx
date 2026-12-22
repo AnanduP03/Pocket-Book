@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
-import { cn } from "@/lib/utils";
+import { chipClassName } from "@/components/ui/chip";
 import {
   daysAgoUtc,
   endOfMonthUtc,
@@ -15,13 +15,20 @@ import {
   todayUtc,
 } from "@/lib/format/date";
 import type { PlainCategory } from "@/db/repositories/categories";
+import type { VariableSort } from "../lib/sort";
 
 export type VariableFiltersState = {
   start: Date | null;
   end: Date | null;
   categoryIds: string[];
   text: string;
+  sort: VariableSort;
+  /** Inclusive amount bounds in paise; null = unbounded. */
+  minAmountPaise: number | null;
+  maxAmountPaise: number | null;
 };
+
+export const DEFAULT_SORT: VariableSort = "date-desc";
 
 type Props = {
   filters: VariableFiltersState;
@@ -87,7 +94,7 @@ export function VariableFilters({ filters, onChange, categories }: Props) {
   }
 
   function clearAll() {
-    onChange({ start: null, end: null, categoryIds: [], text: "" });
+    onChange({ start: null, end: null, categoryIds: [], text: "", sort: DEFAULT_SORT, minAmountPaise: null, maxAmountPaise: null });
   }
 
   const hasFilters =
@@ -97,7 +104,7 @@ export function VariableFilters({ filters, onChange, categories }: Props) {
     filters.text.length > 0;
 
   return (
-    <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4">
+    <div className="flex flex-col gap-4 rounded-card border border-(--border) bg-(--surface) p-4">
       <div className="flex flex-wrap items-center gap-2">
         {PRESETS.map((p) => {
           const active = activePreset?.id === p.id;
@@ -171,12 +178,7 @@ export function VariableFilters({ filters, onChange, categories }: Props) {
                   type="button"
                   onClick={() => toggleCategory(c.id)}
                   aria-pressed={selected}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors",
-                    selected
-                      ? "border-(--accent) bg-(--accent)/30 text-(--text)"
-                      : "border-(--border) bg-(--surface) text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
-                  )}
+                  className={chipClassName(selected)}
                 >
                   <CategoryIcon name={c.icon} color={c.color} size="sm" />
                   {c.name}

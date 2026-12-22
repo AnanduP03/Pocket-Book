@@ -2,6 +2,7 @@
 
 import { Check, CheckCircle2, SkipForward, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { BillCard } from "./BillCard";
 import { BillCardMenu, type BillCardActions } from "./BillCardMenu";
@@ -24,7 +25,7 @@ type Props = BillCardActions & {
 };
 
 const TONE_CLASS: Record<RelativeDueTone, string> = {
-  overdue: "text-(--danger-fg)",
+  overdue: "text-(--danger-text)",
   due: "font-medium text-(--text)",
   upcoming: "text-(--muted)",
 };
@@ -144,7 +145,7 @@ export function UpcomingBillCard({
         ) : (
           <span
             aria-hidden
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--surface-2)"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-(--surface-2)"
           />
         )
       }
@@ -173,9 +174,11 @@ function MetaLine({
   freq: string;
 }) {
   return (
-    <p className="truncate text-xs">
-      <span className={TONE_CLASS[tone]}>{label}</span>
-      <span className="text-(--muted)"> · {freq.toLowerCase()}</span>
+    // The due label ("3 days late") is the point of the line: it never
+    // truncates; only the frequency gives way on a narrow row.
+    <p className="flex min-w-0 text-xs">
+      <span className={cn("shrink-0", TONE_CLASS[tone])}>{label}</span>
+      <span className="truncate text-(--muted)">&nbsp;· {freq.toLowerCase()}</span>
     </p>
   );
 }

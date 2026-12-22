@@ -9,6 +9,9 @@ type ActionVisual = {
   icon: ReactNode;
   /** Tailwind class for the bg color of the action backdrop. */
   bgClass: string;
+  /** Text/icon colour for the backdrop. Default --text, right for tints
+   *  like bg-(--success)/40; a solid fill needs its --on-{role} ink. */
+  fgClass?: string;
 };
 
 type Props = {
@@ -59,8 +62,9 @@ export function SwipeRow({
         <div
           aria-hidden
           className={cn(
-            "absolute inset-y-0 left-0 flex w-full items-center justify-start px-4 text-(--accent-fg)",
+            "absolute inset-y-0 left-0 flex w-full items-center justify-start px-4",
             rightAction.visual.bgClass,
+            rightAction.visual.fgClass ?? "text-(--text)",
             showRight ? "opacity-100" : "opacity-0",
           )}
         >
@@ -76,8 +80,9 @@ export function SwipeRow({
         <div
           aria-hidden
           className={cn(
-            "absolute inset-y-0 right-0 flex w-full items-center justify-end px-4 text-(--accent-fg)",
+            "absolute inset-y-0 right-0 flex w-full items-center justify-end px-4",
             leftAction.visual.bgClass,
+            leftAction.visual.fgClass ?? "text-(--text)",
             showLeft ? "opacity-100" : "opacity-0",
           )}
         >

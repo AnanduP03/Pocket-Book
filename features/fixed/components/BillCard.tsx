@@ -71,7 +71,9 @@ export function BillCard({
               compact ? "py-2" : "py-3",
             )}
           >
-            {icon}
+            {/* Below 360px (iPhone SE, small Androids) the category tile
+                gives its room to the bill name; the actions stay. */}
+            <span className="hidden min-[360px]:contents">{icon}</span>
 
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-1.5">

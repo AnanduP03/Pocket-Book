@@ -36,10 +36,10 @@ export function AutoDebitBanner({
   const singleName = count === 1 ? first?.name : null;
 
   return (
-    <div className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) py-3 pl-4 pr-3">
+    <div className="flex items-center gap-3 rounded-card border border-(--border) bg-(--surface) py-3 pl-4 pr-3">
       <span
         aria-hidden
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-(--series-fixed)/20 text-(--series-fixed)"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-tile bg-(--series-fixed)/20 text-(--series-fixed)"
       >
         <Zap className="h-[18px] w-[18px]" />
       </span>

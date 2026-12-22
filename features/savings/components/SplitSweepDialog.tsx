@@ -282,7 +282,7 @@ export function SplitSweepDialog({
                     <li
                       key={g.id}
                       className={cn(
-                        "flex flex-wrap items-center gap-3 rounded-[var(--radius-input)] border border-(--border) bg-(--surface-2)/30 p-3",
+                        "flex flex-wrap items-center gap-3 rounded-input border border-(--border) bg-(--surface-2)/30 p-3",
                         showAsSkipped && "opacity-70",
                       )}
                     >
@@ -297,7 +297,7 @@ export function SplitSweepDialog({
                       <p className="min-w-0 flex-1 truncate text-sm font-medium text-(--text)">
                         {g.name}
                         {showAsSkipped ? (
-                          <span className="ml-2 text-caption font-normal text-(--success-fg)">
+                          <span className="ml-2 text-caption font-normal text-(--success-text)">
                             ✓ goal reached
                           </span>
                         ) : null}
@@ -351,7 +351,7 @@ export function SplitSweepDialog({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-(--muted)">
                   {sweepToUnallocated ? (
-                    <span className="text-(--success-fg)">
+                    <span className="text-(--success-text)">
                       All goals reached — surplus will land in Unallocated.
                     </span>
                   ) : (
@@ -361,8 +361,8 @@ export function SplitSweepDialog({
                         className={cn(
                           "pb-num font-medium",
                           sharesOk
-                            ? "text-(--success-fg)"
-                            : "text-(--warning-fg)",
+                            ? "text-(--success-text)"
+                            : "text-(--warning-text)",
                         )}
                       >
                         {Math.round(totalShare)}%

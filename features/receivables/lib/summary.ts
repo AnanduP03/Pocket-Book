@@ -1,3 +1,4 @@
+import { todayInTimeZone } from "@/lib/format/date";
 import type { PlainReceivable } from "@/db/repositories/receivables";
 import { deriveStatus, isOverdue, outstandingPaise } from "./status";
 
@@ -15,7 +16,8 @@ export type ReceivablesSummary = {
 export function receivablesSummary(
   items: PlainReceivable[],
   recoveredByReceivable: Map<string, number>,
-  now: Date = new Date(),
+  /** The user's day (todayInTimeZone). */
+  now: Date = todayInTimeZone(),
 ): ReceivablesSummary {
   let outstanding = 0;
   let recovered = 0;

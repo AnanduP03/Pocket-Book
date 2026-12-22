@@ -30,10 +30,14 @@ type Props = {
 
 type Point = {
   label: string;
-  fixed: number;
-  variable: number;
-  income: number;
-  spend: number;
+  /** null on forecast months, so the actual series stop at the current
+   *  month instead of falling to ₹0 (which reads as spending collapsing). */
+  fixed: number | null;
+  variable: number | null;
+  income: number | null;
+  spend: number | null;
+  /** The current month: only partly over, so its totals are "so far". */
+  isPartial?: boolean;
   /** Range tuple [low, high] used by recharts to draw a band. Only set
    *  on forecast months; historical months omit it so the band only
    *  shows on the right side of the chart. */
@@ -65,7 +69,7 @@ function ChartTooltip({
   if (!p) return null;
   if (p.isForecast) {
     return (
-      <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-3 py-2 shadow-(--shadow-sheet)">
+      <div className="rounded-input border border-(--border) bg-(--surface) px-3 py-2 shadow-sheet">
         <p className="text-xs font-medium text-(--text)">{p.label} · forecast</p>
         <ul className="mt-1.5 flex flex-col gap-0.5 text-xs">
           <li className="flex items-center justify-between gap-3 pb-num">
@@ -92,25 +96,28 @@ function ChartTooltip({
     );
   }
   return (
-    <div className="rounded-[var(--radius-input)] border border-(--border) bg-(--surface) px-3 py-2 shadow-(--shadow-sheet)">
-      <p className="text-xs font-medium text-(--text)">{p.label}</p>
+    <div className="rounded-input border border-(--border) bg-(--surface) px-3 py-2 shadow-sheet">
+      <p className="text-xs font-medium text-(--text)">
+        {p.label}
+        {p.isPartial ? <span className="text-(--muted)"> · so far</span> : null}
+      </p>
       <ul className="mt-1.5 flex flex-col gap-0.5 text-xs">
         <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Income</span>
           <span className="text-(--text)">
-            {formatCurrency(p.income, currency, locale)}
+            {formatCurrency(p.income ?? 0, currency, locale)}
           </span>
         </li>
         <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Fixed</span>
           <span className="text-(--text)">
-            {formatCurrency(p.fixed, currency, locale)}
+            {formatCurrency(p.fixed ?? 0, currency, locale)}
           </span>
         </li>
         <li className="flex items-center justify-between gap-3 pb-num">
           <span className="text-(--muted)">Variable</span>
           <span className="text-(--text)">
-            {formatCurrency(p.variable, currency, locale)}
+            {formatCurrency(p.variable ?? 0, currency, locale)}
           </span>
         </li>
       </ul>
@@ -137,19 +144,21 @@ function compactCurrency(paise: number, currency: string, locale: string): strin
 
 export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
   const data = useMemo<Point[]>(() => {
-    const historical: Point[] = monthlyTotals.map((m) => ({
+    const historical: Point[] = monthlyTotals.map((m, i) => ({
       label: `${m.label} ${String(m.year).slice(-2)}`,
       fixed: m.fixedPaise,
       variable: m.variablePaise,
       income: m.incomePaise,
       spend: m.fixedPaise + m.variablePaise,
+      // The last bucket is the current month (the series ends "now").
+      isPartial: i === monthlyTotals.length - 1,
     }));
     const forecast = buildForecast(monthlyTotals).map((f) => ({
       label: f.label,
-      fixed: 0,
-      variable: 0,
-      income: 0,
-      spend: 0,
+      fixed: null,
+      variable: null,
+      income: null,
+      spend: null,
       forecastBand: [f.lowSpendPaise, f.highSpendPaise] as [number, number],
       forecastLow: f.lowSpendPaise,
       forecastHigh: f.highSpendPaise,
@@ -160,8 +169,8 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
     return [...historical, ...forecast];
   }, [monthlyTotals]);
 
-  const hasIncome = data.some((d) => d.income > 0);
-  const hasSpend = data.some((d) => d.spend > 0);
+  const hasIncome = data.some((d) => (d.income ?? 0) > 0);
+  const hasSpend = data.some((d) => (d.spend ?? 0) > 0);
   const forecastStartIdx = useMemo(
     () => data.findIndex((d) => d.isForecast),
     [data],
@@ -193,7 +202,7 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
           <CardTitle>Trajectory</CardTitle>
           <CardDescription>6-month trend</CardDescription>
         </CardHeader>
-        <div className="rounded-[var(--radius-input)] border border-dashed border-(--border) bg-(--surface-2)/30 p-6 text-center text-sm text-(--muted)">
+        <div className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-6 text-center text-sm text-(--muted)">
           Log a few months of income and expenses to see the long view.
         </div>
       </Card>
@@ -206,7 +215,7 @@ export function TrajectoryCard({ monthlyTotals, currency, locale }: Props) {
         <div>
           <CardTitle>Trajectory</CardTitle>
           <CardDescription>
-            6 months back, 3 months forecast · likely range shaded
+            6 months back (this month so far), 3 months forecast · likely range shaded
           </CardDescription>
         </div>
         <div

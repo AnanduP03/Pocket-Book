@@ -7,10 +7,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { InlineError } from "@/components/ui/inline-error";
 import { formatCurrency } from "@/lib/format/money";
 import { useDashboardBreakdowns } from "../hooks/useDashboardCharts";
+import { isCategoryAboveUsual, MIN_FULL_MONTHS } from "../lib/insights";
 
 type Props = { currency: string; locale: string };
-
-const ABOVE_USUAL_PCT = 15;
 
 /** Top three variable categories this month, with a quiet "above usual"
  *  note. The full breakdown, trend and heatmap live on the Insights screen. */
@@ -39,7 +38,7 @@ export function CategoryGlance({ currency, locale }: Props) {
       <Link
         href="/dashboard/insights"
         transitionTypes={["nav-forward"]}
-        className="pb-card flex min-h-16 items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-5 transition-colors hover:bg-(--surface-2)/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+        className="pb-card flex min-h-16 items-center gap-3 rounded-card border border-(--border) bg-(--surface) p-5 transition-colors hover:bg-(--surface-2)/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         data-padding="lg"
       >
         <span
@@ -62,13 +61,11 @@ export function CategoryGlance({ currency, locale }: Props) {
   }
 
   const max = rows[0]?.paise || 1;
-  const above = rows.find(
-    (r) =>
-      current !== undefined &&
-      current.trailingCount > 0 &&
-      r.avgPaise > 0 &&
-      (r.deltaPct ?? 0) >= ABOVE_USUAL_PCT,
-  );
+  // Same rule and history requirement as the Insights list.
+  const above =
+    current !== undefined && current.trailingCount >= MIN_FULL_MONTHS
+      ? rows.find((r) => isCategoryAboveUsual(r.paise, r.avgPaise))
+      : undefined;
 
   return (
     <Card
@@ -84,7 +81,7 @@ export function CategoryGlance({ currency, locale }: Props) {
         <Link
           href="/dashboard/insights"
           transitionTypes={["nav-forward"]}
-          className="inline-flex min-h-11 items-center gap-0.5 rounded-[var(--radius-input)] px-1 text-sm font-medium text-(--accent-text) hover:underline underline-offset-2"
+          className="inline-flex min-h-11 items-center gap-0.5 rounded-input px-1 text-sm font-medium text-(--accent-text) hover:underline underline-offset-2"
         >
           Insights
           <ChevronRight className="h-4 w-4" aria-hidden />
@@ -113,7 +110,10 @@ export function CategoryGlance({ currency, locale }: Props) {
       </ul>
       {above ? (
         <p className="text-sm text-(--muted)">
-          {above.name} is running a little above your usual month.
+          {above.name} is already past a usual month.{" "}
+          <Link href="/dashboard/insights" className="text-(--accent-text) underline-offset-2 hover:underline">
+            Why
+          </Link>
         </p>
       ) : null}
     </Card>

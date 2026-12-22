@@ -67,7 +67,7 @@ export function FixedHistorySheet({
         {isLoading ? (
           <p className="text-sm text-(--muted)">Loading…</p>
         ) : data.length === 0 ? (
-          <div className="rounded-[var(--radius-card)] border border-dashed border-(--border) bg-(--surface) p-8 text-center">
+          <div className="rounded-card border border-dashed border-(--border) bg-(--surface) p-8 text-center">
             <p className="text-sm text-(--muted)">No payments recorded yet.</p>
           </div>
         ) : (
@@ -75,7 +75,7 @@ export function FixedHistorySheet({
             {data.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-3"
+                className="flex items-center gap-3 rounded-card border border-(--border) bg-(--surface) p-3"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium pb-num text-(--text)">

@@ -75,19 +75,20 @@ export function GoalCard({
   return (
     <>
       <SwipeRow
-        className="rounded-[var(--radius-card)]"
+        className="rounded-card"
         leftAction={{
           visual: {
             label: "Delete",
             icon: <Trash2 className="h-4 w-4" aria-hidden />,
             bgClass: "bg-(--danger)",
+            fgClass: "text-(--on-danger)",
           },
           run: () => setConfirming(true),
         }}
       >
         <Link
           href={`/savings/goals/${goal.id}`}
-          className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) p-4 transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          className="flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-4 transition-colors hover:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="min-w-0 flex-1 truncate text-sm font-semibold text-(--text)">

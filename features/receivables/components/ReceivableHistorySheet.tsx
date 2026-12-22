@@ -209,7 +209,7 @@ export function ReceivableHistorySheet({
             </div>
 
             {/* Add recovery */}
-            <div className="flex flex-col gap-4 rounded-[var(--radius-card)] border border-(--border) p-4">
+            <div className="flex flex-col gap-4 rounded-card border border-(--border) p-4">
               <p className="text-sm font-medium text-(--text)">Record money back</p>
 
               <FormField>
@@ -295,7 +295,7 @@ export function ReceivableHistorySheet({
 
             {/* Ledger */}
             <div className="flex flex-col gap-2">
-              <p className="text-caption uppercase tracking-[0.14em] text-(--muted)">
+              <p className="eyebrow text-(--muted)">
                 History
               </p>
               {isLoading ? (
@@ -307,7 +307,7 @@ export function ReceivableHistorySheet({
                   {recoveries.map((r) => (
                     <li
                       key={r.id}
-                      className="flex items-center justify-between gap-2 rounded-[var(--radius-input)] border border-(--border) px-3 py-2"
+                      className="flex items-center justify-between gap-2 rounded-input border border-(--border) px-3 py-2"
                     >
                       <div className="flex flex-col">
                         <span className="pb-num text-(--text)">

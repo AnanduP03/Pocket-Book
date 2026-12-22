@@ -16,7 +16,7 @@ import {
 import {
   bulkRecordPayments,
   listPaymentsFor,
-  listPaymentsForRange,
+  listPaymentsAttributedToRange,
   recordPayment,
   removePaymentAndResync,
   unmarkLatestPayment,
@@ -68,12 +68,14 @@ export async function fetchFixedMonthPayments(
   const ids = Array.isArray(fixedIds) ? fixedIds.filter(isObjectId) : [];
   if (ids.length === 0) return [];
   const today = await userToday(user.id);
-  return listPaymentsForRange(
+  // By cycle, not paid date (see app/(app)/fixed/page.tsx).
+  const wanted = new Set(ids);
+  const rows = await listPaymentsAttributedToRange(
     user.id,
-    ids,
     startOfMonthUtc(today),
     startOfNextMonthUtc(today),
   );
+  return rows.filter((p) => wanted.has(p.fixedExpenseId));
 }
 
 export async function createFixedAction(

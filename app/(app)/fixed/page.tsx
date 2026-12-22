@@ -1,6 +1,7 @@
+import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { listCategories } from "@/db/repositories/categories";
 import { listFixed } from "@/db/repositories/fixed";
-import { listPaymentsForRange } from "@/db/repositories/payments";
+import { listPaymentsAttributedToRange } from "@/db/repositories/payments";
 import { getSettings } from "@/db/repositories/settings";
 import { fetchAutoDebitNeedsConfirm } from "@/features/fixed/actions";
 import { FixedListView } from "@/features/fixed/components/FixedListView";
@@ -31,12 +32,14 @@ export default async function FixedPage() {
   const paymentsP = Promise.all([itemsP, settingsP]).then(
     ([items, settings]) => {
       const today = todayInTimeZone(settings.timeZone);
-      return listPaymentsForRange(
+      // By cycle, not paid date: the summary attributes each payment to the
+      // cycle it settles (features/fixed/lib/fixed-spend.ts).
+      const ids = new Set(items.map((f) => f.id));
+      return listPaymentsAttributedToRange(
         user.id,
-        items.map((f) => f.id),
         startOfMonthUtc(today),
         startOfNextMonthUtc(today),
-      );
+      ).then((rows) => rows.filter((p) => ids.has(p.fixedExpenseId)));
     },
   );
   const [items, autoDebit, categories, settings, monthPayments, autoSettled] =
@@ -53,6 +56,11 @@ export default async function FixedPage() {
     <>
       <AutoSettledToast count={autoSettled} />
       <FixedListView
+        headerAction={
+          <div className="lg:hidden">
+            <ProfileMenu />
+          </div>
+        }
         initial={items}
         initialAutoDebit={autoDebit}
         initialMonthPayments={monthPayments}

@@ -1,9 +1,6 @@
 import type { MonthlyTotal } from "../queries";
 
-const MONTH_LABELS_SHORT = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+import { MONTH_LABELS_SHORT } from "@/lib/format/date";
 
 export type ForecastPoint = {
   label: string;

@@ -28,7 +28,7 @@ const ITEMS: {
     href: "/money",
     label: "Money",
     icon: Wallet,
-    also: ["/income", "/savings", "/receivables"],
+    also: ["/income", "/savings", "/receivables", "/budgets"],
   },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -63,7 +63,7 @@ export function TabNav({ onNavigate }: { onNavigate?: () => void }) {
             {...(onNavigate ? { onClick: onNavigate } : {})}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex min-h-10 items-center gap-3 rounded-[var(--radius-input)] px-3 py-2 text-sm font-medium transition-colors",
+              "flex min-h-10 items-center gap-3 rounded-input px-3 py-2 text-sm font-medium transition-colors duration-(--dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
               active
                 ? "bg-(--accent)/30 text-(--text)"
                 : "text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",

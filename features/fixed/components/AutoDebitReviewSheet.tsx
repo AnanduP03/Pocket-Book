@@ -61,7 +61,7 @@ export function AutoDebitReviewSheet({
           {pending.map((f) => (
             <li
               key={f.id}
-              className="flex items-center gap-3 rounded-[var(--radius-card)] border border-(--border) bg-(--surface) px-4 py-3"
+              className="flex items-center gap-3 rounded-card border border-(--border) bg-(--surface) px-4 py-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-(--text)">

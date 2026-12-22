@@ -32,15 +32,24 @@ async function runLog(
   const outcome = await sendLog(payload);
 
   if (outcome.status === "saved") {
-    toast.success(`Logged${where}`, {
+    const dupe = outcome.likelyDuplicates ?? 0;
+    // Same day, amount and category as an existing entry: say so and keep
+    // Undo in reach for longer. It's saved either way; never block a log.
+    const show = dupe > 0 ? toast.warning : toast.success;
+    show(dupe > 0 ? `Logged${where}. Looks like a repeat` : `Logged${where}`, {
       id,
-      duration: 6000,
+      ...(dupe > 0
+        ? {
+            description: `You already have ${dupe === 1 ? "an entry" : `${dupe} entries`} for this amount and category on that day. Undo if it was logged twice.`,
+          }
+        : {}),
+      duration: dupe > 0 ? 10_000 : 6000,
       action: {
         label: "Undo",
         onClick: async () => {
-          const res = await deleteVariableAction(outcome.id);
-          if (res.ok) toast.success("Removed");
-          else toast.error(res.error.message);
+          const res = await deleteVariableAction(outcome.id).catch(() => null);
+          if (res?.ok) toast.success("Removed");
+          else toast.error(res ? res.error.message : "Couldn't undo: you're offline. Delete it from Spending later.");
           await reconcile(queryClient);
         },
       },

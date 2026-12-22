@@ -12,16 +12,18 @@ type Props = {
  *  screens use NavHeader (components/layout/BackLink) instead. */
 export function PageHeader({ title, description, action }: Props) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <h1 className="font-display text-3xl tracking-tight text-(--text) sm:text-4xl">
+    // Title and action share the first row at every width (on phones the
+    // action used to drop under the description, a row of its own).
+    <header className="flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-3 sm:items-end sm:gap-6">
+        <h1 className="min-w-0 font-display text-3xl tracking-tight text-(--text) sm:text-4xl">
           {title}
         </h1>
-        {description ? (
-          <p className="mt-2 max-w-prose text-sm text-(--muted)">{description}</p>
-        ) : null}
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {description ? (
+        <p className="max-w-prose text-sm text-(--muted)">{description}</p>
+      ) : null}
     </header>
   );
 }

@@ -17,7 +17,7 @@ export function SettingsSection({ title, children, footer }: Props) {
   return (
     <section className="flex flex-col gap-2">
       {title ? <SectionLabel>{title}</SectionLabel> : null}
-      <div className="divide-y divide-(--border) overflow-hidden rounded-[var(--radius-card)] border border-(--border) bg-(--surface)">
+      <div className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
         {children}
       </div>
       {footer ? <p className="px-1 text-xs text-(--muted)">{footer}</p> : null}

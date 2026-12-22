@@ -82,11 +82,11 @@ export function ProfileSheet({ open, onOpenChange, user }: Props) {
               <button type="button" className={settingsRowClassName}>
                 <span
                   aria-hidden
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-input)] bg-(--danger)/25 text-(--danger-fg)"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-input bg-(--danger)/25 text-(--danger-text)"
                 >
                   <LogOut className="h-4 w-4" />
                 </span>
-                <span className="flex-1 text-sm font-medium text-(--danger-fg)">
+                <span className="flex-1 text-sm font-medium text-(--danger-text)">
                   Sign out
                 </span>
               </button>
