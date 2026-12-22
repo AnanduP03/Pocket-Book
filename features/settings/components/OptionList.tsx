@@ -90,7 +90,7 @@ export function OptionList<T extends string | number>({
                 {opt.label}
               </span>
               {opt.description ? (
-                <span className="block truncate text-xs text-(--muted)">
+                <span className="mt-0.5 block text-xs text-(--muted)">
                   {opt.description}
                 </span>
               ) : null}

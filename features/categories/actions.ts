@@ -6,12 +6,15 @@ import {
   createCategory,
   deleteCategoryIfUnused,
   listCategories,
+  moveAndDeleteCategory,
   updateCategoryChecked,
+  categoryUsageTotal,
   type CategoryUsage,
   type NewCategoryInput,
   type PlainCategory,
 } from "@/db/repositories/categories";
 import { requireUser } from "@/lib/auth/server";
+import { loadCategoryOverview, type CategoryOverview } from "./queries";
 import { refreshDashboard } from "@/lib/revalidate";
 import {
   fail,
@@ -205,6 +208,42 @@ export async function deleteCategoryAction(
       "CATEGORY_IN_USE",
       `Linked to ${describeUsage(result.usage)}. Reassign or delete those first.`,
     );
+  } catch (err) {
+    return fromUnknown(err);
+  }
+}
+
+/** The Categories page's data, refetched after every change. */
+export async function fetchCategoryOverview(): Promise<CategoryOverview> {
+  const user = await requireUser();
+  return loadCategoryOverview(user.id);
+}
+
+/**
+ * Re-file everything in one category under another of the same type, then
+ * delete it. The user picks the target and confirms in the delete dialog.
+ */
+export async function moveAndDeleteCategoryAction(
+  id: string,
+  targetId: string,
+): Promise<ActionResult<{ id: string; moved: number }>> {
+  const user = await requireUser();
+  try {
+    const result = await moveAndDeleteCategory(user.id, id, targetId);
+    if (!result.ok) {
+      switch (result.reason) {
+        case "NOT_FOUND":
+          return fail("NOT_FOUND", "Category not found");
+        case "TARGET_NOT_FOUND":
+          return fail("NOT_FOUND", "The category to move into no longer exists", "targetId");
+        case "SAME_CATEGORY":
+          return fail("VALIDATION", "Pick a different category to move into", "targetId");
+        case "WRONG_TYPE":
+          return fail("VALIDATION", "Move into a category of the same type", "targetId");
+      }
+    }
+    refreshCategoryViews();
+    return ok({ id, moved: categoryUsageTotal(result.moved) });
   } catch (err) {
     return fromUnknown(err);
   }

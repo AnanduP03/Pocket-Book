@@ -210,10 +210,10 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
 
   return (
     <SettingsScreen
-      title="Defaults"
-      description="Currency, locale, time zone and the day your week starts. Changes save automatically."
+      title="Defaults and reminders"
+      description="Changes save as you make them."
     >
-      <SettingsSection>
+      <SettingsSection title="Money and dates">
         <SettingsRow
           icon={<Coins className="h-4 w-4" />}
           label="Currency"
@@ -240,7 +240,7 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
         />
       </SettingsSection>
 
-      <SettingsSection>
+      <SettingsSection title="Bills">
         <SettingsRow
           icon={<Zap className="h-4 w-4" />}
           label="Auto-debits pay themselves"
@@ -258,8 +258,8 @@ export function DefaultsScreen({ initial }: { initial: PlainSettings }) {
 
       <div id="notifications" className="scroll-mt-24">
         <SettingsSection
-          title="Notifications"
-          footer="In-app only: they appear in the bell on Home. Nothing is sent by email or push."
+          title="Reminders"
+          footer="They appear in the bell on Home. Nothing is sent by email or push."
         >
           <SettingsRow
             icon={<Bell className="h-4 w-4" />}

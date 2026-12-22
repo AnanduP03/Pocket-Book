@@ -88,3 +88,9 @@ export const FALLBACK_ICON: IconName = "Sparkles";
 export function resolveIcon(name: string): LucideIcon {
   return ICON_MAP[name as IconName] ?? ICON_MAP[FALLBACK_ICON];
 }
+
+/** A readable name for an icon ("ShoppingCart" → "Shopping cart"). */
+export function iconLabel(name: string): string {
+  const words = name.replace(/\d+$/, "").split(/(?=[A-Z])/);
+  return words.map((w, i) => (i === 0 ? w : w.toLowerCase())).join(" ");
+}

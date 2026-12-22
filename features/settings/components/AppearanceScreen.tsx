@@ -12,7 +12,7 @@ import { SettingsScreen } from "./SettingsScreen";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsRow } from "./SettingsRow";
 import { OptionList, type Option } from "./OptionList";
-import { SectionLabel } from "@/components/layout/SectionLabel";
+import { SettingsGroupTitle } from "./SettingsSection";
 
 const THEME_ICONS: Record<string, typeof Sun> = { light: Sun, dark: Moon };
 
@@ -52,7 +52,7 @@ export function AppearanceScreen() {
       description="Choose how Pocketbook looks. Changes apply instantly."
     >
       <section className="flex flex-col gap-2">
-        <SectionLabel>Theme</SectionLabel>
+        <SettingsGroupTitle>Theme</SettingsGroupTitle>
         <OptionList
           options={THEME_OPTIONS}
           value={value}

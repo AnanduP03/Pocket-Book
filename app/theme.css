@@ -4,6 +4,9 @@
  *
  * NAMING
  *   Surfaces   --bg (page) · --surface (cards) · --surface-2 (wells, hovers)
+ *              · --surface-raised (the selected segment, lifted off its track)
+ *   Category   --on-category: ink for icons on a category's pastel fill
+ *              (the pastels are light in every theme, so the ink is too)
  *   Content    --text (primary) · --muted (secondary)
  *   Lines      --border (dividers) · --control-border (unselected controls)
  *              · --ring (focus)
@@ -37,6 +40,8 @@
   --bg: #f5f8f4;
   --surface: #ffffff;
   --surface-2: #e9efe6;
+  --surface-raised: #ffffff;
+  --on-category: #1b2a21;
 
   --text: #1b2a21;
   --muted: #56665b;
@@ -75,6 +80,8 @@
     --bg: #0f1512;
     --surface: #161f1a;
     --surface-2: #1c2721;
+    --surface-raised: #2c3b32;
+    --on-category: #1b2a21;
 
     --text: #e9efe9;
     --muted: #93a198;
@@ -112,6 +119,8 @@
   --bg: #0f1512;
   --surface: #161f1a;
   --surface-2: #1c2721;
+  --surface-raised: #2c3b32;
+  --on-category: #1b2a21;
 
   --text: #e9efe9;
   --muted: #93a198;

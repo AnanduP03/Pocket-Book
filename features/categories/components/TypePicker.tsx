@@ -3,9 +3,10 @@
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CategoryType } from "@/db/models/Category";
 
+// Named after the tabs they feed (Spending, Bills), not the storage type.
 const OPTIONS = [
-  { value: "Fixed", label: "Fixed", title: "Recurring commitments" },
-  { value: "Variable", label: "Variable", title: "One-off spending" },
+  { value: "Variable", label: "Spending", title: "Things you log as you spend" },
+  { value: "Fixed", label: "Bills", title: "Regular payments you track on Bills" },
 ] as const satisfies readonly {
   value: CategoryType;
   label: string;
@@ -23,8 +24,7 @@ export function TypePicker({
 }) {
   return (
     <SegmentedControl
-      ariaLabel="Category type"
-      size="sm"
+      ariaLabel="Used for"
       fullWidth
       options={OPTIONS}
       value={value}

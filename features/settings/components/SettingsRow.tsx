@@ -72,7 +72,7 @@ export function SettingsRow({
           {label}
         </span>
         {description ? (
-          <span className="block truncate text-xs text-(--muted)">
+          <span className="mt-0.5 block text-xs text-(--muted)">
             {description}
           </span>
         ) : null}

@@ -740,3 +740,37 @@ input[type="date"]::-webkit-date-and-time-value {
     scroll-behavior: auto !important;
   }
 }
+
+/* Categories page: a bar is its category's pastel, same hue, deepened so it
+   holds up on the surface. Numbers, not colours, so they live here rather
+   than in theme.css; the selectors mirror the theme blocks there. */
+:root {
+  --category-bar-lift: -0.24;
+  --category-bar-chroma: 2.6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --category-bar-lift: -0.04;
+    --category-bar-chroma: 1.6;
+  }
+}
+:root.dark {
+  --category-bar-lift: -0.04;
+  --category-bar-chroma: 1.6;
+}
+
+/* Categories page: the share bars grow in once, from the left, on load. */
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.pb-bar-grow {
+  transform-origin: left center;
+  animation: bar-grow 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-bar-grow {
+    animation: none;
+  }
+}

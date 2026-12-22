@@ -77,6 +77,8 @@ export const THEME_PAIRINGS: {
   { fg: "warning-text", bg: "warning/30", kind: "text" },
   { fg: "danger-text", bg: "danger/20", kind: "text" },
   { fg: "danger-text", bg: "danger/25", kind: "text" },
+  // Selected segment: label on the raised fill, and the fill against its track.
+  { fg: "text", bg: "surface-raised", kind: "text" },
   // Inverted (tooltips, toasts).
   { fg: "bg", bg: "text", kind: "text" },
   // Non-text: focus ring, control outlines, chart series and their icon chips.

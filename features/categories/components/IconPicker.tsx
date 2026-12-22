@@ -1,20 +1,23 @@
 "use client";
 
-import { ICON_NAMES, ICON_MAP, type IconName } from "../lib/icons";
+import { ICON_NAMES, ICON_MAP, iconLabel, type IconName } from "../lib/icons";
 import { cn } from "@/lib/utils";
 
+/** Icon grid; the chosen one wears the category's colour, as it will in lists. */
 export function IconPicker({
   value,
+  color,
   onChange,
 }: {
   value: string;
+  color: string;
   onChange: (name: IconName) => void;
 }) {
   return (
     <div
       role="radiogroup"
       aria-label="Icon"
-      className="grid grid-cols-7 gap-1.5 rounded-input border border-(--border) bg-(--surface-2)/40 p-2 sm:max-h-44 sm:overflow-y-auto"
+      className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1"
     >
       {ICON_NAMES.map((name) => {
         const Icon = ICON_MAP[name];
@@ -25,16 +28,15 @@ export function IconPicker({
             type="button"
             role="radio"
             aria-checked={selected}
-            aria-label={name}
+            aria-label={iconLabel(name)}
             onClick={() => onChange(name)}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-input transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
-              selected
-                ? "bg-(--accent)/40 text-(--text)"
-                : "text-(--muted) hover:bg-(--surface) hover:text-(--text)",
+              "flex h-11 items-center justify-center rounded-input transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+              !selected && "text-(--muted) hover:bg-(--surface-2) hover:text-(--text)",
             )}
+            style={selected ? { backgroundColor: color, color: "var(--on-category)" } : undefined}
           >
-            <Icon className="h-4 w-4" aria-hidden />
+            <Icon className="h-5 w-5" strokeWidth={selected ? 2.25 : 1.75} aria-hidden />
           </button>
         );
       })}
