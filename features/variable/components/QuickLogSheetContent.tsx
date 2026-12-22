@@ -50,11 +50,11 @@ export default function QuickLogSheetContent({
             <span className="font-display text-2xl tracking-tight">Quick log</span>
           </SheetTitle>
           <SheetDescription id="quick-log-desc">
-            Log a variable expense for today &middot; press{" "}
+            Log something you spent today. Press{" "}
             <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
               N
             </kbd>{" "}
-            from anywhere
+            to open this from anywhere.
           </SheetDescription>
           <Link
             href="/income?add=oneoff"
@@ -86,7 +86,7 @@ export default function QuickLogSheetContent({
           <span className="font-display text-2xl tracking-tight">Quick log</span>
         </SheetTitle>
         <SheetDescription id="quick-log-desc">
-          A variable expense — no keyboard needed.
+          Log something you spent today.
         </SheetDescription>
         <Link
           href="/income?add=oneoff"

@@ -47,13 +47,13 @@ export function VariableQuickAdd({
   const [label, setLabel] = useState("");
   const [picked, setCategoryId] = useState("");
   const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
-  // Explicit pick wins, then the last-used category, then the first one.
+  // Explicit pick wins, then the last-used category, then the most recent
+  // one. With no history, nothing is picked: guessing filed expenses under
+  // whichever category sorted first.
   const categoryId =
-    [picked, savedCategory].find(
+    [picked, savedCategory, ...recent].find(
       (id) => id && variableCats.some((c) => c.id === id),
-    ) ??
-    variableCats[0]?.id ??
-    "";
+    ) ?? "";
 
   function submit() {
     if (amountPaise <= 0) {
@@ -154,11 +154,11 @@ export function VariableQuickAdd({
         <Button
           type="button"
           onClick={submit}
-          disabled={amountPaise <= 0}
+          disabled={amountPaise <= 0 || !categoryId}
           className="w-full"
         >
           <Plus className="h-4 w-4" aria-hidden />
-          Log expense
+          {categoryId ? "Log expense" : "Pick a category"}
         </Button>
 
         <p className="text-xs text-(--muted)">
@@ -166,7 +166,7 @@ export function VariableQuickAdd({
           <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
             Enter
           </kbd>{" "}
-          to log · Date is today
+          to log. Dated today.
         </p>
       </div>
     );
