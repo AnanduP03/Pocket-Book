@@ -11,6 +11,8 @@ import { Category } from "@/db/models/Category";
 import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { FixedExpense } from "@/db/models/FixedExpense";
 import { IncomeEntry } from "@/db/models/IncomeEntry";
+import { IncomeReceipt } from "@/db/models/IncomeReceipt";
+import { IncomeSource } from "@/db/models/IncomeSource";
 import { MutationLock } from "@/db/models/MutationLock";
 import { RateLimit } from "@/db/models/RateLimit";
 import { Receivable } from "@/db/models/Receivable";
@@ -29,6 +31,8 @@ const MODELS: Model<never>[] = [
   ExpensePayment,
   VariableExpense,
   IncomeEntry,
+  IncomeSource,
+  IncomeReceipt,
   SavingsEntry,
   Receivable,
   Recovery,

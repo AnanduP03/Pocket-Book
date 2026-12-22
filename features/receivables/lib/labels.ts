@@ -11,8 +11,8 @@ export const TYPE_OPTIONS: RType[] = [
 ];
 
 export const TYPE_LABELS: Record<RType, string> = {
-  loan: "Loan given",
-  deposit: "Security deposit",
+  loan: "Loan",
+  deposit: "Deposit",
   reimbursement: "Reimbursement",
   advance: "Advance",
   other: "Other",

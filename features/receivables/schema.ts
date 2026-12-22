@@ -10,6 +10,8 @@ export const receivableInputSchema = z
     dateOut: z.date(),
     expectedReturnDate: z.date().nullable(),
     note: z.string().trim().max(280).nullable(),
+    /** Absent (older clients, the API) means off. */
+    countsInFreeCash: z.boolean().optional(),
   })
   .refine(
     (d) =>

@@ -35,6 +35,7 @@ import {
   CircleDollarSign,
   PiggyBank,
   Wallet,
+  HandCoins,
   CreditCard,
   ShieldCheck,
   type LucideIcon,
@@ -77,6 +78,7 @@ export const ICON_MAP = {
   CircleDollarSign,
   PiggyBank,
   Wallet,
+  HandCoins,
   CreditCard,
   ShieldCheck,
 } as const satisfies Record<string, LucideIcon>;

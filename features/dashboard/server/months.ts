@@ -1,3 +1,4 @@
+import { incomeForMonth, type IncomeLedger } from "@/features/income/lib/ledger";
 import "server-only";
 import { cache } from "react";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
@@ -12,7 +13,6 @@ import {
 } from "@/db/repositories/variable";
 import { fixedSpendForMonth, paidCycleKeys } from "@/features/fixed/lib/fixed-spend";
 import {
-  incomeAsOf,
   monthWindowUtc,
   type MonthWindow,
 } from "@/features/savings/lib/month-surplus";
@@ -142,13 +142,13 @@ export function buildBuckets(data: WindowData): MonthBucket[] {
 }
 
 /** Per-month Income / Fixed / Variable / Free, the figures Home and
- *  Insights both chart. Income is the entry in force at each month's end. */
+ *  Insights both chart. Income per features/income/lib/ledger.ts. */
 export function toMonthlyTotals(
   buckets: ReturnType<typeof buildBuckets>,
-  incomes: Parameters<typeof incomeAsOf>[0],
+  incomes: IncomeLedger,
 ): MonthlyTotal[] {
   return buckets.map((b) => {
-    const incomePaise = incomeAsOf(incomes, b.nextStart);
+    const incomePaise = incomeForMonth(incomes, new Date(b.nextStart.getTime() - 1));
     return {
       label: b.label,
       year: b.year,

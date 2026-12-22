@@ -21,6 +21,7 @@ export type PlainReceivable = {
   dateOut: Date;
   expectedReturnDate: Date | null;
   writtenOff: boolean;
+  countsInFreeCash: boolean;
   note: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +43,7 @@ function toPlain(d: Lean): PlainReceivable {
     dateOut: d.dateOut,
     expectedReturnDate: d.expectedReturnDate,
     writtenOff: d.writtenOff,
+    countsInFreeCash: d.countsInFreeCash === true,
     note: d.note,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
@@ -72,8 +74,8 @@ export async function getReceivableById(
 
 export type NewReceivableInput = Omit<
   PlainReceivable,
-  "id" | "createdAt" | "updatedAt" | "writtenOff"
-> & { writtenOff?: boolean };
+  "id" | "createdAt" | "updatedAt" | "writtenOff" | "countsInFreeCash"
+> & { writtenOff?: boolean; countsInFreeCash?: boolean | undefined };
 
 export async function createReceivable(
   userId: string,
@@ -84,6 +86,7 @@ export async function createReceivable(
     ...input,
     userId,
     writtenOff: input.writtenOff ?? false,
+    countsInFreeCash: input.countsInFreeCash ?? false,
   });
   return toPlain(created.toObject<Lean>());
 }

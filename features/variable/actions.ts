@@ -13,6 +13,7 @@ import {
   bulkSetCategory,
   createVariable,
   deleteVariable,
+  isLinkedVariable,
   listVariableWithCount,
   countLikelyDuplicates,
   VARIABLE_SORTS,
@@ -177,12 +178,18 @@ export async function updateVariableAction(
       ...fields,
       tags: fields.tags ?? [],
     });
-    if (!updated) return fail("NOT_FOUND", "Expense not found");
+    if (!updated) return missingOrLinked(user.id, id);
     refreshDashboard();
     return ok(updated);
   } catch (err) {
     return fromUnknown(err);
   }
+}
+
+async function missingOrLinked(userId: string, id: string) {
+  return (await isLinkedVariable(userId, id))
+    ? fail("LINKED", "This is money you lent. Change or remove it in Owed to you.")
+    : fail("NOT_FOUND", "Expense not found");
 }
 
 export async function deleteVariableAction(
@@ -192,7 +199,7 @@ export async function deleteVariableAction(
   if (!isObjectId(id)) return fail("NOT_FOUND", "Expense not found");
   try {
     const deleted = await deleteVariable(user.id, id);
-    if (!deleted) return fail("NOT_FOUND", "Expense not found");
+    if (!deleted) return missingOrLinked(user.id, id);
     refreshDashboard();
     return ok({ id });
   } catch (err) {

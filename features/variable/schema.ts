@@ -32,7 +32,12 @@ export const variableInputSchema = z.object({
     .max(6, "Up to 6 tags")
     .optional(),
   /** Idempotency key for retried / offline-queued logs. */
-  clientId: z.string().min(8).max(64).optional(),
+  clientId: z
+    .string()
+    .min(8)
+    .max(64)
+    .refine((v) => !v.startsWith("rcv:"), "Invalid client id")
+    .optional(),
 });
 
 export type VariableInput = z.infer<typeof variableInputSchema>;
@@ -61,7 +66,12 @@ export const variableApiInputSchema = z.object({
   currency: z.string().length(3).optional(),
   note: z.string().trim().max(280).nullable().optional().default(null),
   tags: z.array(z.string().trim().min(1).max(24)).max(6).optional().default([]),
-  clientId: z.string().min(8).max(64).optional(),
+  clientId: z
+    .string()
+    .min(8)
+    .max(64)
+    .refine((v) => !v.startsWith("rcv:"), "Invalid client id")
+    .optional(),
 });
 
 export type VariableApiInput = z.infer<typeof variableApiInputSchema>;

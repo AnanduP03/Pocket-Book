@@ -49,6 +49,8 @@ export type PlainSettings = {
   autoSettleAutoDebits: boolean;
   notifications: NotificationPrefs;
   onboardingDismissed: boolean;
+  countExpectedIncome: boolean;
+  incomeMigrated: boolean;
   /** Derived: the first named goal (or legacy single goal) for callers that
    *  haven't been updated yet. New code should use `savingsGoals`. */
   savingsGoal: PlainSavingsGoal | null;
@@ -101,6 +103,8 @@ function toPlain(d: SettingsDoc): PlainSettings {
     // Absent on documents created before the setting existed: default on.
     autoSettleAutoDebits: d.autoSettleAutoDebits !== false,
     onboardingDismissed: d.onboardingDismissed === true,
+    countExpectedIncome: d.countExpectedIncome !== false,
+    incomeMigrated: d.incomeMigrated === true,
     notifications: {
       ...DEFAULT_NOTIFICATION_PREFS,
       ...(d.notifications ?? {}),

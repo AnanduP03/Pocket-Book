@@ -1,8 +1,11 @@
 "use server";
 
 import {
-  listIncomeEntries,
+  listIncomeReceipts,
+  listIncomeSources,
+  listLegacyIncomeEntries,
   type PlainIncomeEntry,
+  type PlainIncomeSource,
 } from "@/db/repositories/income";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
 import { listVariable, type PlainVariable } from "@/db/repositories/variable";
@@ -37,15 +40,32 @@ export type ExportRange = { start: string | null; end: string | null };
 
 type AllUserData = {
   exportedAt: string;
-  schema: "1.0";
+  schema: "1.1";
   range: { start: string | null; end: string | null } | null;
-  income: PlainIncomeEntry[];
+  /** Money that came in: regular payments recorded as received or
+   *  skipped, and one-offs. */
+  income: IncomeExportRow[];
+  incomeSources: PlainIncomeSource[];
+  /** The pre-2027 single-figure entries, kept as they were. */
+  incomeLegacy: PlainIncomeEntry[];
   fixed: PlainFixedExpense[];
   variable: PlainVariable[];
   payments: PlainPayment[];
   savings: PlainSavingsEntry[];
   categories: PlainCategory[];
   settings: Awaited<ReturnType<typeof getSettings>>;
+};
+
+type IncomeExportRow = {
+  id: string;
+  source: string | null;
+  kind: string | null;
+  period: string;
+  status: "received" | "skipped";
+  amountPaise: number;
+  receivedDate: Date | null;
+  note: string | null;
+  createdAt: Date;
 };
 
 /** Whether `d` falls within [start, end]; a null bound is treated as open. */
@@ -65,9 +85,11 @@ async function gather(
 
   const wideStart = new Date(Date.UTC(2000, 0, 1));
   const wideEnd = new Date(Date.UTC(2200, 0, 1));
-  const [income, fixed, variable, payments, savings, categories, settings] =
+  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings] =
     await Promise.all([
-      listIncomeEntries(userId),
+      listIncomeSources(userId),
+      listIncomeReceipts(userId, "2000-01", "2200-12"),
+      listLegacyIncomeEntries(userId),
       listFixed(userId),
       listVariable(userId, {
         start: start ?? wideStart,
@@ -79,15 +101,32 @@ async function gather(
       listCategories(userId),
       getSettings(userId),
     ]);
+  const sourceName = new Map(sources.map((s) => [s.id, s.name] as const));
+  const income: IncomeExportRow[] = receipts.map((r) => ({
+    id: r.id,
+    source: r.sourceId ? (sourceName.get(r.sourceId) ?? null) : null,
+    kind: r.kind,
+    period: r.period,
+    status: r.status,
+    amountPaise: r.amountPaise,
+    receivedDate: r.receivedDate,
+    note: r.note,
+    createdAt: r.createdAt,
+  }));
+  // A month-level row is in range when its month overlaps the range.
+  const periodInRange = (p: string) =>
+    (!start || p >= start.toISOString().slice(0, 7)) && (!end || p <= end.toISOString().slice(0, 7));
   return {
     exportedAt: new Date().toISOString(),
-    schema: "1.0",
+    schema: "1.1",
     range: hasRange
       ? { start: range?.start ?? null, end: range?.end ?? null }
       : null,
-    income: hasRange
-      ? income.filter((e) => inRange(e.effectiveDate, start, end))
-      : income,
+    income: hasRange ? income.filter((e) => periodInRange(e.period)) : income,
+    incomeSources: sources,
+    incomeLegacy: hasRange
+      ? legacy.filter((e) => inRange(e.effectiveDate, start, end))
+      : legacy,
     fixed,
     variable,
     payments: hasRange
@@ -118,6 +157,10 @@ export async function exportAllJsonAction(
         range: data.range,
       };
       for (const d of domains) picked[d] = data[d];
+      if (domains.includes("income")) {
+        picked.incomeSources = data.incomeSources;
+        picked.incomeLegacy = data.incomeLegacy;
+      }
       payload = picked;
     }
     const filename = `pocketbook-export-${rangeSuffix(range)}.json`;
@@ -143,11 +186,14 @@ function rangeSuffix(range?: ExportRange): string {
 const COLUMNS: Record<ExportDomain, string[]> = {
   income: [
     "id",
+    "source",
+    "kind",
+    "period",
+    "status",
     "amountPaise",
-    "effectiveDate",
+    "receivedDate",
     "note",
     "createdAt",
-    "updatedAt",
   ],
   fixed: [
     "id",

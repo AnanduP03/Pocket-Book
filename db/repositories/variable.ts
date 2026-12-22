@@ -444,6 +444,23 @@ export async function createVariable(
   return (await createVariableIdempotent(userId, input)).item;
 }
 
+/**
+ * "Lent" entries mirror an Owed-to-you item (clientId "rcv:<id>", written
+ * by receivable-links.ts). They change only from that item, so edits and
+ * deletes here skip them. $not also matches rows with no clientId.
+ */
+const NOT_LINKED = { clientId: { $not: /^rcv:/ } };
+
+/** True when `id` is a "Lent" entry managed from Owed to you. */
+export async function isLinkedVariable(userId: string, id: string): Promise<boolean> {
+  const oid = toObjectId(id);
+  if (!oid) return false;
+  await connectDb();
+  return Boolean(
+    await VariableExpense.exists({ _id: oid, userId: userObjectId(userId), clientId: /^rcv:/ }).exec(),
+  );
+}
+
 /** Editable fields only — `clientId` is create-only and never rewritten. */
 export type VariablePatch = Partial<Omit<NewVariableInput, "clientId">>;
 
@@ -456,7 +473,7 @@ export async function updateVariable(
   if (!oid) return null;
   await connectDb();
   const doc = await VariableExpense.findOneAndUpdate(
-    { _id: oid, userId: userObjectId(userId) },
+    { _id: oid, userId: userObjectId(userId), ...NOT_LINKED },
     { $set: pickFields(patch) },
     {
       returnDocument: "after",
@@ -478,6 +495,7 @@ export async function deleteVariable(
   const res = await VariableExpense.deleteOne({
     _id: oid,
     userId: userObjectId(userId),
+    ...NOT_LINKED,
   }).exec();
   return res.deletedCount === 1;
 }
@@ -493,6 +511,7 @@ export async function bulkDeleteVariable(
   const res = await VariableExpense.deleteMany({
     userId: userObjectId(userId),
     _id: { $in: oids },
+    ...NOT_LINKED,
   }).exec();
   return res.deletedCount ?? 0;
 }

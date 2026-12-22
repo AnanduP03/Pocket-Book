@@ -6,11 +6,12 @@ import {
 } from "@/db/repositories/savings";
 import { variableDayCategoryTotals } from "@/db/repositories/variable-reports";
 import { getSettings } from "@/db/repositories/settings";
-import { listIncomeForWindow } from "@/db/repositories/income";
+import { loadIncomeLedger } from "@/db/repositories/income";
+import { incomeForMonth } from "@/features/income/lib/ledger";
 import { listFixed } from "@/db/repositories/fixed";
 import { listPaymentsAttributedToRange } from "@/db/repositories/payments";
 import { fixedSpendForMonth } from "@/features/fixed/lib/fixed-spend";
-import { incomeAsOf, monthWindowUtc } from "@/features/savings/lib/month-surplus";
+import { monthWindowUtc } from "@/features/savings/lib/month-surplus";
 import { todayInTimeZone } from "@/lib/format/date";
 import { requireUser } from "@/lib/auth/server";
 
@@ -95,7 +96,7 @@ export async function fetchMonthEndWrapup(): Promise<MonthEndWrapup | null> {
   ] = await Promise.all([
     listFixed(user.id),
     variableDayCategoryTotals(user.id, w.start, w.nextStart),
-    listIncomeForWindow(user.id, w.start, w.nextStart),
+    loadIncomeLedger(user.id, w.start, w.nextStart),
     listCategories(user.id),
     sumSavingsInRange(user.id, w.start, w.nextStart),
     getSavingsBalanceByGoal(user.id),
@@ -108,7 +109,7 @@ export async function fetchMonthEndWrapup(): Promise<MonthEndWrapup | null> {
   }
 
   // Sums. A closed month's fixed spend is what was actually paid.
-  const incomePaise = incomeAsOf(incomes, w.nextStart);
+  const incomePaise = incomeForMonth(incomes, w.start);
   const fixedPaise = fixedSpendForMonth({
     monthStart: w.start,
     nextMonthStart: w.nextStart,

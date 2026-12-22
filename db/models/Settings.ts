@@ -52,6 +52,12 @@ export interface SettingsDoc {
   notifications?: { billDaysBefore: number; budgets: boolean; unusual: boolean };
   /** The user skipped the first-run checklist on Home. */
   onboardingDismissed?: boolean;
+  /** Free cash counts regular pay before it arrives (current month on).
+   *  Absent on older documents: read as true. */
+  countExpectedIncome?: boolean;
+  /** The old single-figure income entries were copied into income
+   *  sources (db/repositories/income.ts ensureIncomeMigrated). */
+  incomeMigrated?: boolean;
   /** Deprecated — read for migration, never written by the app. */
   savingsGoal: SavingsGoalLegacy | null;
   savingsGoals: SavingsGoal[];
@@ -156,6 +162,8 @@ const settingsSchema = new Schema<SettingsDoc>(
     },
     autoSettleAutoDebits: { type: Boolean, required: true, default: true },
     onboardingDismissed: { type: Boolean, default: false },
+    countExpectedIncome: { type: Boolean, default: true },
+    incomeMigrated: { type: Boolean, default: false },
     notifications: {
       type: new Schema(
         {
