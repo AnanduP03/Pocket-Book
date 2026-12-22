@@ -7,6 +7,8 @@ import {
 import { getSettings } from "@/db/repositories/settings";
 import { VariableListView } from "@/features/variable/components/VariableListView";
 import { requireUser } from "@/lib/auth/server";
+import { fetchBudgets } from "@/features/budgets/queries";
+import type { MonthBudget } from "@/features/variable/components/SpendingSummary";
 import {
   endOfMonthUtc,
   startOfMonthUtc,
@@ -26,7 +28,7 @@ export default async function VariablePage() {
   const monthStart = startOfMonthUtc(today);
   const monthEnd = endOfMonthUtc(today);
 
-  const [categories, page, summary] = await Promise.all([
+  const [categories, page, summary, budgetData] = await Promise.all([
     listCategories(user.id),
     listVariableWithCount(user.id, {
       start: monthStart,
@@ -34,8 +36,18 @@ export default async function VariablePage() {
       limit: PAGE_SIZE,
       skip: 0,
     }),
-    variableRangeSummary(user.id, { start: monthStart, end: monthEnd }),
+    variableRangeSummary(user.id, { start: monthStart, end: monthEnd }, today),
+    fetchBudgets(user.id),
   ]);
+  // Monthly budgets only: a yearly one doesn't fit a month's breakdown.
+  const budgets: Record<string, MonthBudget> = {};
+  for (const row of budgetData.rows) {
+    if (row.status.period !== "month") continue;
+    budgets[row.categoryId] = {
+      plannedPaise: row.status.plannedPaise,
+      elapsedRatio: row.status.elapsedRatio,
+    };
+  }
 
   return (
     <VariableListView
@@ -57,6 +69,7 @@ export default async function VariablePage() {
       defaultCurrency={settings.defaultCurrency}
       defaultLocale={settings.locale}
       timeZone={settings.timeZone}
+      budgets={budgets}
     />
   );
 }

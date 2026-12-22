@@ -35,6 +35,8 @@ type Props = {
   filters: VariableFiltersState;
   onChange: (next: VariableFiltersState) => void;
   categories: PlainCategory[];
+  /** Extra controls at the end of the pill row (e.g. Import). */
+  trailing?: React.ReactNode;
 };
 
 type Preset = {
@@ -72,7 +74,7 @@ function rangesEqual(
   );
 }
 
-export function VariableFilterPill({ filters, onChange, categories }: Props) {
+export function VariableFilterPill({ filters, onChange, categories, trailing }: Props) {
   const [open, setOpen] = useState(false);
   const [searchOpenMobile, setSearchOpenMobile] = useState(false);
   const panelId = useId();
@@ -190,6 +192,7 @@ export function VariableFilterPill({ filters, onChange, categories }: Props) {
             <X className="h-3.5 w-3.5" aria-hidden /> Clear
           </Button>
         ) : null}
+        {trailing}
       </div>
 
       {/* Mobile-only expanded search input (full width) */}

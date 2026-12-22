@@ -1,5 +1,7 @@
 "use server";
 
+import { todayInTimeZone } from "@/lib/format/date";
+
 import { z } from "zod";
 import {
   MAX_BULK_IDS,
@@ -271,12 +273,17 @@ export async function fetchVariableRangeSummary(
   const user = await requireUser();
   const parsed = variableFiltersSchema.safeParse(filters);
   const safe = parsed.success ? parsed.data : {};
-  return variableRangeSummary(user.id, {
-    ...rangeOf(safe),
-    ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
-    ...(safe.text ? { text: safe.text } : {}),
-    ...listExtras(safe),
-  });
+  const { timeZone } = await getSettings(user.id);
+  return variableRangeSummary(
+    user.id,
+    {
+      ...rangeOf(safe),
+      ...(safe.categoryIds?.length ? { categoryIds: safe.categoryIds } : {}),
+      ...(safe.text ? { text: safe.text } : {}),
+      ...listExtras(safe),
+    },
+    todayInTimeZone(timeZone),
+  );
 }
 
 /** Refuse a currency other than the user's own (see features/shared/currency). */

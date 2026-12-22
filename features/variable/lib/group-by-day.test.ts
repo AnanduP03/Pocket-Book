@@ -14,6 +14,7 @@ function variable(date: Date, id: string): PlainVariable {
     categoryId: "c1",
     note: null,
     tags: [],
+    linked: false,
     createdAt: date,
     updatedAt: date,
   };
@@ -26,16 +27,16 @@ describe("groupByDay", () => {
     expect(groupByDay([], "en-US", now)).toEqual([]);
   });
 
-  it("labels today's items as TODAY", () => {
+  it("labels today's items as Today", () => {
     const groups = groupByDay([variable(utc(2026, 6, 18), "a")], "en-US", now);
     expect(groups).toHaveLength(1);
-    expect(groups[0]?.label).toBe("TODAY");
+    expect(groups[0]?.label).toBe("Today");
     expect(groups[0]?.items).toHaveLength(1);
   });
 
-  it("labels yesterday's items as YESTERDAY", () => {
+  it("labels yesterday's items as Yesterday", () => {
     const groups = groupByDay([variable(utc(2026, 6, 17), "a")], "en-US", now);
-    expect(groups[0]?.label).toBe("YESTERDAY");
+    expect(groups[0]?.label).toBe("Yesterday");
   });
 
   it("labels 2-6 days ago by named weekday", () => {
@@ -79,8 +80,8 @@ describe("groupByDay", () => {
       "en-US",
       now,
     );
-    expect(groups[0]?.label).toBe("TODAY");
-    expect(groups[1]?.label).toBe("YESTERDAY");
+    expect(groups[0]?.label).toBe("Today");
+    expect(groups[1]?.label).toBe("Yesterday");
   });
 
   it("exposes a stable date key on each group", () => {

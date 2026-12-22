@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,8 @@ type Props = {
   flatLabel?: string | undefined;
   /** The user's day (todayInTimeZone) for Today / Yesterday headings. */
   today?: Date | undefined;
+  /** Whole-day totals by yyyy-mm-dd, shown beside each day heading. */
+  dayTotals?: Map<string, number> | null | undefined;
 };
 
 const LONG_PRESS_MS = 450;
@@ -49,7 +52,9 @@ export function VariableList({
   onSelectToggle,
   flatLabel,
   today,
+  dayTotals,
 }: Props) {
+  const router = useRouter();
   const categoryById = useMemo(() => {
     const m = new Map<string, PlainCategory>();
     for (const c of categories) m.set(c.id, c);
@@ -75,7 +80,7 @@ export function VariableList({
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFired = useRef(false);
   const startLongPress = (e: PlainVariable) => {
-    if (selectMode || !onLongPress) return;
+    if (selectMode || !onLongPress || e.linked) return;
     longPressFired.current = false;
     longPressTimer.current = setTimeout(() => {
       longPressFired.current = true;
@@ -97,12 +102,20 @@ export function VariableList({
     <div className="flex flex-col gap-5">
       {groups.map((g) => (
         <section key={g.dateKey} aria-labelledby={`day-${g.dateKey}`}>
-          <h2
-            id={`day-${g.dateKey}`}
-            className="mb-2 font-semibold eyebrow text-(--muted)"
-          >
-            {g.label}
-          </h2>
+          <div className="mb-2 flex items-baseline justify-between px-1">
+            <h2 id={`day-${g.dateKey}`} className="text-sm font-semibold text-(--muted)">
+              {g.label}
+            </h2>
+            {flatLabel ? null : (
+              <span className="pb-num text-sm text-(--muted)">
+                {formatCurrency(
+                  dayTotals?.get(g.dateKey) ?? g.items.reduce((s, e) => s + e.amountPaise, 0),
+                  g.items[0]?.currency ?? "INR",
+                  locale,
+                )}
+              </span>
+            )}
+          </div>
           {/* One card per day with divided rows (as on Bills): denser, so
               a phone shows twice the rows. The row itself opens the editor;
               only Delete keeps a button, and it's undoable. */}
@@ -117,6 +130,11 @@ export function VariableList({
                 // open the editor when the finger lifts.
                 if (longPressFired.current) {
                   longPressFired.current = false;
+                  return;
+                }
+                // Lent money is changed from Owed to you, where it lives.
+                if (e.linked) {
+                  if (!selectMode) router.push("/receivables");
                   return;
                 }
                 if (selectMode) onSelectToggle?.(e);
@@ -142,7 +160,9 @@ export function VariableList({
                     aria-label={
                       selectMode
                         ? `${selected ? "Deselect" : "Select"} ${name} ${amount}`
-                        : `Edit ${name} ${amount}${e.note ? `, ${e.note}` : ""}`
+                        : e.linked
+                          ? `${e.note ?? name} ${amount}, open in Owed to you`
+                          : `Edit ${name} ${amount}${e.note ? `, ${e.note}` : ""}`
                     }
                     className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left transition-colors hover:bg-(--surface-2)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
                   >
@@ -182,7 +202,7 @@ export function VariableList({
                             {e.note ? " ·" : ""}
                           </span>
                         ) : null}
-                        {e.note ? <span className="truncate">{name}</span> : null}
+                        {e.note ? <span className="truncate">{e.linked ? `${name} · in Owed to you` : name}</span> : null}
                         {e.tags.map((t) => (
                           <span
                             key={t}
@@ -198,7 +218,7 @@ export function VariableList({
                       {amount}
                     </span>
                   </button>
-                  {!selectMode ? (
+                  {!selectMode && !e.linked ? (
                     <Button
                       type="button"
                       variant="ghost"
