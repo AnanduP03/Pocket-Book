@@ -1,17 +1,20 @@
 import { todayInTimeZone } from "@/lib/format/date";
 import Link from "next/link";
-import { ChartColumn, ChevronRight, HandCoins, PiggyBank, ArrowDownToLine, Settings, Tags, Target, FileText } from "lucide-react";
+import { ChartColumn, HandCoins, PiggyBank, ArrowDownToLine, Settings, Tags, Target, FileText } from "lucide-react";
 import { fetchBudgets } from "@/features/budgets/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
 import { SearchButton } from "@/features/search/components/SearchButton";
 import { loadIncomeLedger } from "@/db/repositories/income";
-import { monthIncome } from "@/features/income/lib/ledger";
+import { buildIncomeView, groupRows, payLine, shortDate } from "@/features/income/lib/view-model";
+import { MoneySection, type SectionItem } from "@/features/money/components/MoneySection";
+import { deriveStatus, isOverdue, outstandingPaise } from "@/features/receivables/lib/status";
+import { TYPE_LABELS } from "@/features/receivables/lib/labels";
 import {
   listReceivables,
   sumRecoveredByReceivable,
 } from "@/db/repositories/receivables";
-import { getSavingsBalance } from "@/db/repositories/savings";
+import { getSavingsBalance, getSavingsBalanceByGoal } from "@/db/repositories/savings";
 import { getSettings } from "@/db/repositories/settings";
 import { receivablesSummary } from "@/features/receivables/lib/summary";
 import { formatCurrency } from "@/lib/format/money";
@@ -19,84 +22,144 @@ import { requireUser } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 
-type Row = {
-  href: string;
-  title: string;
-  sub: string;
-  value: string;
-  icon: typeof PiggyBank;
-};
+const PREVIEW = 3;
 
 export default async function MoneyPage() {
   const user = await requireUser();
-  const [settings, income, savings, receivables, recovered, budgets] = await Promise.all([
-    getSettings(user.id),
-    loadIncomeLedgerNow(user.id),
+  const settings = await getSettings(user.id);
+  const today = todayInTimeZone(settings.timeZone);
+  const [income, savings, byGoal, receivables, recovered, budgets] = await Promise.all([
+    loadIncomeNow(user.id, today),
     getSavingsBalance(user.id),
+    getSavingsBalanceByGoal(user.id),
     listReceivables(user.id),
     sumRecoveredByReceivable(user.id),
     fetchBudgets(user.id),
   ]);
-  const owed = receivablesSummary(
-    receivables,
-    recovered,
-    todayInTimeZone(settings.timeZone),
-  );
-  const money = (p: number) =>
-    formatCurrency(p, settings.defaultCurrency, settings.locale);
+  const owed = receivablesSummary(receivables, recovered, today);
+  const money = (p: number) => formatCurrency(p, settings.defaultCurrency, settings.locale);
+  const loc = settings.locale;
+  const monthName = new Intl.DateTimeFormat(loc, { month: "long", timeZone: "UTC" }).format(today);
 
-  const rows: Row[] = [
+  // Income: what needs marking first, then what's coming, then what came.
+  const incomeItems: SectionItem[] = [...income.groups.waiting, ...income.groups.coming, ...income.groups.received].map(
+    (r) => ({
+      key: `${r.source.id}:${r.period}`,
+      title: r.source.name,
+      detail: payLine(r.status, r.period, loc),
+      amount: money("amountPaise" in r.status ? r.status.amountPaise : 0),
+      tone: r.status.kind === "late" || r.status.kind === "due_today" ? "warn" : undefined,
+    }),
+  );
+
+  // Savings: each goal against its target.
+  const goalItems: SectionItem[] = settings.savingsGoals.map((g) => {
+    const saved = byGoal.get(g.id) ?? 0;
+    return {
+      key: g.id,
+      title: g.name,
+      detail: saved >= g.amountPaise ? "Reached" : `${money(Math.max(0, g.amountPaise - saved))} to go`,
+      amount: `${money(saved)} of ${money(g.amountPaise)}`,
+      progress: g.amountPaise > 0 ? saved / g.amountPaise : 0,
+    };
+  });
+
+  // Owed to you: overdue first, then by the date it's due back.
+  const open = receivables
+    .map((r) => {
+      const rec = recovered.get(r.id) ?? 0;
+      const status = deriveStatus(r.principalPaise, rec, r.writtenOff);
+      return { r, rec, status, overdue: isOverdue(r.expectedReturnDate, status, today) };
+    })
+    .filter((x) => x.status !== "settled" && x.status !== "written_off")
+    .sort(
+      (a, b) =>
+        Number(b.overdue) - Number(a.overdue) ||
+        (a.r.expectedReturnDate?.getTime() ?? Infinity) - (b.r.expectedReturnDate?.getTime() ?? Infinity),
+    );
+  const owedItems: SectionItem[] = open.map(({ r, rec, overdue }) => ({
+    key: r.id,
+    title: r.counterparty,
+    detail: [
+      r.purpose || TYPE_LABELS[r.type],
+      r.expectedReturnDate
+        ? `${overdue ? "was due" : "due"} ${shortDate(r.expectedReturnDate, loc)}`
+        : null,
+      rec > 0 ? `${money(rec)} repaid` : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+    amount: money(outstandingPaise(r.principalPaise, rec)),
+    tone: overdue ? "danger" : undefined,
+  }));
+
+  // Budgets: the categories closest to (or past) their limit.
+  const catName = new Map(budgets.categories.map((c) => [c.id, c.name]));
+  const budgetItems: SectionItem[] = [...budgets.rows]
+    .sort((a, b) => (b.status.usedRatio ?? 0) - (a.status.usedRatio ?? 0))
+    .map((b) => {
+      const st = b.status;
+      const over = st.remainingPaise < 0;
+      return {
+        key: b.categoryId,
+        title: catName.get(b.categoryId) ?? "Category",
+        detail: over
+          ? `${money(-st.remainingPaise)} over`
+          : `${money(st.remainingPaise)} left${st.period === "year" ? " this year" : ""}`,
+        amount: `${money(st.spentPaise)} of ${money(st.plannedPaise)}`,
+        progress: st.usedRatio ?? 0,
+        tone: over ? "danger" : (st.usedRatio ?? 0) >= 0.85 ? "warn" : undefined,
+      };
+    });
+
+  const left = budgets.monthly.remainingPaise;
+  const sections = [
     {
       href: "/income",
       title: "Income",
-      sub: incomeSub(income, money),
-      value: income.hasAny ? money(income.month.totalPaise) : "—",
       icon: ArrowDownToLine,
+      total: income.hasAny ? money(income.month.totalPaise) : null,
+      caption: `for ${monthName}`,
+      items: incomeItems,
+      empty: { text: "Add your salary or anything else that comes in every month.", action: "Add income" },
     },
     {
       href: "/savings",
       title: "Savings",
-      sub:
-        settings.savingsGoals.length === 0
-          ? "No goals yet"
-          : `${settings.savingsGoals.length} ${settings.savingsGoals.length === 1 ? "goal" : "goals"}`,
-      value: money(savings),
       icon: PiggyBank,
+      total: savings > 0 || goalItems.length > 0 ? money(savings) : null,
+      caption: "saved",
+      items: goalItems,
+      empty: {
+        text: savings > 0 ? "Give your savings a goal to see how close you are." : "Set money aside and give it a goal.",
+        action: savings > 0 ? "Add a goal" : "Start saving",
+      },
     },
     {
       href: "/receivables",
       title: "Owed to you",
-      sub:
-        owed.activeCount === 0
-          ? "Nothing outstanding"
-          : `${owed.activeCount} open${owed.overdueCount > 0 ? ` · ${owed.overdueCount} overdue` : ""}`,
-      value: money(owed.outstandingPaise),
       icon: HandCoins,
+      total: owed.activeCount > 0 ? money(owed.outstandingPaise) : null,
+      caption: "to come back",
+      items: owedItems,
+      empty: { text: "Nobody owes you anything. Lent money or paid a deposit?", action: "Keep track of it" },
     },
     {
       href: "/budgets",
       title: "Budgets",
-      sub:
-        budgets.rows.length === 0
-          ? "None set"
-          : budgets.monthly.remainingPaise < 0
-            ? "Over this month"
-            : budgets.monthly.plannedPaise > 0
-              ? "Left this month"
-              : `${budgets.rows.length} yearly`,
-      value:
-        budgets.monthly.plannedPaise > 0
-          ? money(Math.abs(budgets.monthly.remainingPaise))
-          : "—",
       icon: Target,
+      total: budgets.monthly.plannedPaise > 0 ? money(Math.abs(left)) : null,
+      caption: left < 0 ? "over this month" : "left this month",
+      items: budgetItems,
+      empty: { text: "Set a limit for a category and see how much is left as you spend.", action: "Set a budget" },
     },
-  ];
+  ] as const;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Money"
-        description="Income, savings, budgets and what others owe you."
+        description="What comes in, what you keep, and what you're owed."
         action={
           <div className="flex items-center gap-2 lg:hidden">
             <SearchButton />
@@ -105,86 +168,54 @@ export default async function MoneyPage() {
         }
       />
 
-      <ul className="flex flex-col gap-3">
-        {rows.map(({ href, title, sub, value, icon: Icon }) => (
-          <li key={href}>
-            <Link
-              href={href}
-              className="flex min-h-16 items-center gap-4 rounded-card border border-(--border) bg-(--surface) px-4 py-3 transition-colors hover:bg-(--surface-2)/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-            >
-              <span
-                aria-hidden
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-(--accent)/30"
-              >
-                <Icon className="h-5 w-5 text-(--text)" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-base font-semibold text-(--text)">
-                  {title}
-                </span>
-                <span className="block truncate text-sm text-(--muted)">{sub}</span>
-              </span>
-              <span className="pb-amount text-lg font-semibold pb-num text-(--text)">
-                {value}
-              </span>
-              <ChevronRight className="h-4 w-4 text-(--muted)" aria-hidden />
-            </Link>
-          </li>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {sections.map((s) => (
+          <MoneySection
+            key={s.href}
+            href={s.href}
+            title={s.title}
+            icon={s.icon}
+            total={s.total}
+            caption={s.caption}
+            items={s.items.slice(0, PREVIEW)}
+            more={Math.max(0, s.items.length - PREVIEW)}
+            empty={s.empty}
+          />
         ))}
-      </ul>
+      </div>
 
-      {/* Phone only (the desktop sidebar lists these). Insights had no
-          entry point on a phone except a link inside a Home card. */}
-      <div className="flex flex-wrap gap-2 lg:hidden">
-        <Link
-          href="/dashboard/insights"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--border) px-4 text-sm text-(--muted)"
-        >
+      <nav aria-label="More" className="flex flex-wrap gap-2 lg:hidden">
+        <Link href="/dashboard/insights" className={moreLink}>
           <ChartColumn className="h-4 w-4" aria-hidden /> Insights
         </Link>
-        <Link
-          href="/reports"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--border) px-4 text-sm text-(--muted)"
-        >
+        <Link href="/reports" className={moreLink}>
           <FileText className="h-4 w-4" aria-hidden /> Reports
         </Link>
-        <Link
-          href="/categories"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--border) px-4 text-sm text-(--muted)"
-        >
+        <Link href="/categories" className={moreLink}>
           <Tags className="h-4 w-4" aria-hidden /> Categories
         </Link>
-        <Link
-          href="/settings"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--border) px-4 text-sm text-(--muted)"
-        >
+        <Link href="/settings" className={moreLink}>
           <Settings className="h-4 w-4" aria-hidden /> Settings
         </Link>
-      </div>
+      </nav>
     </div>
   );
 }
 
-async function loadIncomeLedgerNow(userId: string) {
+const moreLink =
+  "inline-flex min-h-11 items-center gap-2 rounded-full border border-(--border) px-4 text-sm text-(--muted) transition-colors hover:text-(--text)";
+
+async function loadIncomeNow(userId: string, today: Date) {
   // The current month is resolved inside the ledger from the user's time zone;
   // load a window around now wide enough to contain it.
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1));
+  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
+  const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 2, 1));
   const ledger = await loadIncomeLedger(userId, start, end);
+  const view = buildIncomeView(ledger, today, 0);
   return {
     hasAny: ledger.sources.length > 0 || ledger.receipts.length > 0,
-    month: monthIncome(ledger, ledger.currentPeriod),
+    month: view.month,
+    groups: groupRows(view.rows),
+    nextPayday: view.nextPayday,
   };
-}
-
-function incomeSub(
-  income: Awaited<ReturnType<typeof loadIncomeLedgerNow>>,
-  money: (p: number) => string,
-): string {
-  if (!income.hasAny) return "Add your salary";
-  const m = income.month;
-  const arrived = m.receivedPaise + m.oneOffPaise;
-  if (m.pendingPaise === 0) return arrived > 0 ? "All in this month" : "This month";
-  return `${money(arrived)} of ${money(arrived + m.pendingPaise)} in`;
 }
