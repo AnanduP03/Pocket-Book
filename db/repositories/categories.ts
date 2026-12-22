@@ -12,7 +12,7 @@ import { connectDb } from "@/db/client";
 import { lockKey, runInTransaction } from "@/db/transaction";
 import { Budget } from "@/db/models/Budget";
 import { isObjectId } from "@/lib/action-result";
-import type { ClientSession } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 
 export type PlainCategory = {
   id: string;
@@ -261,5 +261,107 @@ export async function updateCategoryChecked(
     return doc
       ? { ok: true, category: toPlain(doc) }
       : { ok: false, reason: "NOT_FOUND" };
+  });
+}
+
+export type VariableCategoryCounts = {
+  categoryId: string;
+  /** Every entry, any date. */
+  entryCount: number;
+  /** Entries and their total in [monthStart, nextMonthStart). */
+  monthCount: number;
+  monthPaise: number;
+};
+
+/** Per-category spending counts for the Categories page, in one aggregation. */
+export async function variableCountsByCategory(
+  userId: string,
+  monthStart: Date,
+  nextMonthStart: Date,
+): Promise<VariableCategoryCounts[]> {
+  if (!isObjectId(userId)) return [];
+  await connectDb();
+  const inMonth = {
+    $and: [{ $gte: ["$date", monthStart] }, { $lt: ["$date", nextMonthStart] }],
+  };
+  const rows = await VariableExpense.aggregate<{
+    _id: { toString(): string };
+    entryCount: number;
+    monthCount: number;
+    monthPaise: number;
+  }>([
+    { $match: { userId: new Types.ObjectId(userId) } },
+    {
+      $group: {
+        _id: "$categoryId",
+        entryCount: { $sum: 1 },
+        monthCount: { $sum: { $cond: [inMonth, 1, 0] } },
+        monthPaise: { $sum: { $cond: [inMonth, "$amountPaise", 0] } },
+      },
+    },
+  ]).exec();
+  return rows.map((r) => ({
+    categoryId: r._id.toString(),
+    entryCount: r.entryCount,
+    monthCount: r.monthCount,
+    monthPaise: r.monthPaise,
+  }));
+}
+
+export type MoveAndDeleteResult =
+  | { ok: true; moved: CategoryUsage }
+  | { ok: false; reason: "NOT_FOUND" | "SAME_CATEGORY" | "TARGET_NOT_FOUND" }
+  | { ok: false; reason: "WRONG_TYPE" };
+
+/**
+ * Merge one category into another of the same type, then delete it: its
+ * spending entries, bills and quick-log presets are re-filed under
+ * `targetId` and its budgets are removed (the target keeps its own).
+ * One transaction; both categories' locks are taken in a fixed order so
+ * two crossing merges can't deadlock, and any expense write that also
+ * locks either category waits for this to commit.
+ */
+export async function moveAndDeleteCategory(
+  userId: string,
+  id: string,
+  targetId: string,
+): Promise<MoveAndDeleteResult> {
+  if (!isObjectId(id)) return { ok: false, reason: "NOT_FOUND" };
+  if (!isObjectId(targetId)) return { ok: false, reason: "TARGET_NOT_FOUND" };
+  if (id === targetId) return { ok: false, reason: "SAME_CATEGORY" };
+  return runInTransaction<MoveAndDeleteResult>(async (session) => {
+    for (const key of [id, targetId].sort()) await lockCategory(key, session);
+    const [source, target] = await Promise.all([
+      Category.findOne({ _id: id, userId }).session(session).lean<Lean | null>().exec(),
+      Category.findOne({ _id: targetId, userId }).session(session).lean<Lean | null>().exec(),
+    ]);
+    if (!source) return { ok: false, reason: "NOT_FOUND" };
+    if (!target) return { ok: false, reason: "TARGET_NOT_FOUND" };
+    if (source.type !== target.type) return { ok: false, reason: "WRONG_TYPE" };
+
+    const from = new Types.ObjectId(id);
+    const to = new Types.ObjectId(targetId);
+    const usage = await countUsage(userId, id, session);
+    await VariableExpense.updateMany(
+      { userId, categoryId: from },
+      { $set: { categoryId: to } },
+      { session },
+    ).exec();
+    await FixedExpense.updateMany(
+      { userId, categoryId: from },
+      { $set: { categoryId: to } },
+      { session },
+    ).exec();
+    if (usage.quickPresetCount > 0) {
+      await Settings.updateOne(
+        { userId },
+        { $set: { "quickPresets.$[p].categoryId": to } },
+        { session, arrayFilters: [{ "p.categoryId": from }] },
+      ).exec();
+    }
+    const res = await Category.deleteOne({ _id: id, userId }, { session }).exec();
+    if (res.deletedCount !== 1) return { ok: false, reason: "NOT_FOUND" };
+    await Budget.deleteMany({ userId, categoryId: id }, { session }).exec();
+    return { ok: true, moved: usage };
   });
 }

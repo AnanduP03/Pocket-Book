@@ -25,6 +25,8 @@ Colour lives in `app/theme.css`. Every pairing is AA-checked by
 | `--accent`, `--success`, `--warning`, `--danger` | Fills (with `--on-*` text) and tints (`/20`–`/40` with `--text`) |
 | `--*-text` | Coloured text on a surface (links, statuses) |
 | `--series-*` | Charts: fixed, variable, free |
+| `--surface-raised` | The selected segment of a `SegmentedControl`, lifted off its `--surface-2` track |
+| `--on-category` | Icon ink on a category's pastel fill (`CategoryIcon`) |
 
 ## Typography
 
@@ -35,7 +37,7 @@ Colour lives in `app/theme.css`. Every pairing is AA-checked by
 | Card title | `CardTitle` (`text-lg font-semibold tracking-tight`) |
 | Body / row title | `text-sm` (`font-medium` for row titles) |
 | Secondary line | `text-xs text-(--muted)` |
-| Eyebrow (group label) | `eyebrow text-(--muted)`, or `SectionLabel` |
+| Eyebrow (group label) | `eyebrow text-(--muted)`, or `SectionLabel`. Settings and Categories use sentence-case group titles instead (`SettingsGroupTitle`, section headings in `font-display`); prefer those for new screens |
 | Floor | `text-caption` (12px). Nothing smaller. |
 
 Amounts always use `pb-num` (tabular figures). Formatting goes through
@@ -109,6 +111,12 @@ Every data surface has four states. Use the shared pieces; don't hand-roll dashe
 | **Loading** | Route `loading.tsx` skeletons (`components/ui/skeleton.tsx`) shaped like the real page; `useQuery` with `placeholderData: keepPreviousData` when refetching | Keep the last good data on screen while refetching, with a quiet "updating…". Never flash unrelated data (e.g. the unfiltered page under new filters). |
 | **Error** | Route level: `app/(app)/error.tsx`. Inline: `components/ui/error-state.tsx` → `<ErrorState onRetry>` | Plain words, "nothing you've saved is affected", a Retry. `role="alert"`. Never show raw error text (console only). Mutations: inline error or `toast.error`, and **never a success toast when the write failed**. |
 | **Success** | `toast.success` / `toast(…, {action: Undo})` | Brief; offer Undo for destructive or easy-to-mistake actions. Don't interrupt (no dialogs for success). |
+
+## Categories
+
+- A category's identity is its tile: `CategoryIcon` fills with the category's pastel and draws the icon in `--on-category`. Never draw the icon in the pastel itself: it disappears on light surfaces.
+- New categories start on the least-used palette colour (`leastUsedColor`) and take an icon from their name (`suggestIcon`) until the user picks one.
+- Share bars use the pastel at the same hue, deepened per theme (`--category-bar-lift`, `--category-bar-chroma` in `app/globals.css`).
 
 ## Chips
 

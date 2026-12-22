@@ -118,7 +118,7 @@ export function SegmentedControl<T extends string>({
                 : "text-sm sm:min-h-9",
               fullWidth && "flex-1",
               active
-                ? "bg-(--surface) text-(--text) shadow-raised"
+                ? "bg-(--surface-raised) text-(--text) shadow-raised"
                 : "text-(--muted) hover:text-(--text)",
             )}
           >

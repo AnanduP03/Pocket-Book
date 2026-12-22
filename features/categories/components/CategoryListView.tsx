@@ -2,135 +2,129 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { SectionLabel } from "@/components/layout/SectionLabel";
-import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
-import { CategoryGrid } from "./CategoryGrid";
-import { deleteCategoryAction, fetchCategories } from "../actions";
+import type { CategoryType } from "@/db/models/Category";
 import type { PlainCategory } from "@/db/repositories/categories";
+import { CATEGORY_PALETTE } from "@/lib/theme/palette";
+import { fetchCategoryOverview } from "../actions";
+import { buildSection, leastUsedColor } from "../lib/overview";
+import type { CategoryOverview } from "../queries";
+import { CategorySection } from "./CategorySection";
 
-// The add/edit sheet is closed on first paint. Loading it as its own
-// client chunk keeps the form stack (react-hook-form, zod, resolvers)
-// out of this page's entry scripts; it is fetched right after hydration.
+// The sheet and dialog are closed on first paint; loading them as their own
+// chunks keeps the form stack (react-hook-form, zod, Radix Select) out of
+// this page's entry scripts.
 const CategoryForm = dynamic(() => import("./CategoryForm").then((m) => m.CategoryForm), {
   ssr: false,
 });
+const DeleteCategoryDialog = dynamic(
+  () => import("./DeleteCategoryDialog").then((m) => m.DeleteCategoryDialog),
+  { ssr: false },
+);
 
-type Props = {
-  initial: PlainCategory[];
-};
+const PALETTE = CATEGORY_PALETTE.map((p) => p.hex);
 
-export function CategoryListView({ initial }: Props) {
-  const queryClient = useQueryClient();
+export function CategoryListView({ initial }: { initial: CategoryOverview }) {
   const [editing, setEditing] = useState<PlainCategory | null>(null);
+  const [creating, setCreating] = useState<CategoryType | null>(null);
   const [deleting, setDeleting] = useState<PlainCategory | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
 
   const { data = initial } = useQuery({
-    queryKey: ["categories"],
-    queryFn: () => fetchCategories(),
+    queryKey: ["categories", "overview"],
+    queryFn: () => fetchCategoryOverview(),
     initialData: initial,
   });
+  const { categories, stats, currency, locale } = data;
 
-  const grouped = useMemo(() => {
-    const fixed = data.filter((c) => c.type === "Fixed");
-    const variable = data.filter((c) => c.type === "Variable");
-    return { fixed, variable };
-  }, [data]);
+  const spending = useMemo(() => buildSection(categories, stats, "Variable"), [categories, stats]);
+  const bills = useMemo(() => buildSection(categories, stats, "Fixed"), [categories, stats]);
+  const defaultColor = useMemo(
+    () => leastUsedColor(PALETTE, categories.map((c) => c.color)),
+    [categories],
+  );
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteCategoryAction,
-    onMutate: (id) => setBusyId(id),
-    onSettled: async () => {
-      setBusyId(null);
-      await queryClient.invalidateQueries({ queryKey: ["categories"] });
-    },
-    onSuccess: (res) => {
-      if (!res.ok) {
-        toast.error(res.error.message);
-        return;
-      }
-      toast.success("Category deleted");
-      setDeleting(null);
-    },
-  });
+  const addButton = (type: CategoryType, label: string) => (
+    <Button variant="outline" size="sm" onClick={() => setCreating(type)}>
+      <Plus className="h-4 w-4" aria-hidden /> {label}
+    </Button>
+  );
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
-          title="Categories"
-          description="Tag every expense with a category so the dashboard can group and trend it. Pick from variable (one-off) or fixed (recurring)."
-          action={
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" aria-hidden /> New category
-            </Button>
-          }
-        />
-      </div>
+    <div className="flex flex-col gap-8 pb-20">
+      <PageHeader
+        title="Categories"
+        description="Spending categories sort what you log day to day. Bill categories group the payments you've committed to."
+        action={
+          <Button onClick={() => setCreating("Variable")}>
+            <Plus className="h-4 w-4" aria-hidden /> New
+          </Button>
+        }
+      />
 
-      <section
-        className="rise-in flex flex-col gap-3"
-        style={{ animationDelay: "60ms" }}
-      >
-        <SectionLabel
-          trailing={`${grouped.fixed.length} ${grouped.fixed.length === 1 ? "category" : "categories"}`}
-        >
-          Fixed
-        </SectionLabel>
-        <CategoryGrid
-          categories={grouped.fixed}
-          onEdit={(c) => setEditing(c)}
-          onDelete={(c) => setDeleting(c)}
-          busyId={busyId}
-        />
-      </section>
+      <CategorySection
+        id="spending-categories"
+        title="Spending"
+        totalLabel="this month"
+        section={spending}
+        currency={currency}
+        locale={locale}
+        onOpen={setEditing}
+        empty={
+          <EmptyState
+            size="sm"
+            title="No spending categories yet"
+            description="Add one for each kind of thing you buy, like food, fuel or shopping."
+            action={addButton("Variable", "Add a spending category")}
+          />
+        }
+      />
 
-      <section
-        className="rise-in flex flex-col gap-3"
-        style={{ animationDelay: "120ms" }}
-      >
-        <SectionLabel
-          trailing={`${grouped.variable.length} ${grouped.variable.length === 1 ? "category" : "categories"}`}
-        >
-          Variable
-        </SectionLabel>
-        <CategoryGrid
-          categories={grouped.variable}
-          onEdit={(c) => setEditing(c)}
-          onDelete={(c) => setDeleting(c)}
-          busyId={busyId}
-        />
-      </section>
+      <CategorySection
+        id="bill-categories"
+        title="Bills"
+        totalLabel="a month on average"
+        section={bills}
+        currency={currency}
+        locale={locale}
+        onOpen={setEditing}
+        empty={
+          <EmptyState
+            size="sm"
+            title="No bill categories yet"
+            description="Add one for each kind of regular payment, like rent, EMIs or insurance."
+            action={addButton("Fixed", "Add a bill category")}
+          />
+        }
+      />
 
-      <CategoryForm open={creating} onOpenChange={setCreating} />
       <CategoryForm
-        open={Boolean(editing)}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
-        {...(editing ? { category: editing } : {})}
+        open={creating !== null}
+        onOpenChange={(open) => !open && setCreating(null)}
+        defaultColor={defaultColor}
+        defaultType={creating ?? "Variable"}
       />
-
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+      <CategoryForm
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        defaultColor={defaultColor}
+        onDelete={(c) => {
+          setEditing(null);
+          setDeleting(c);
         }}
-        title={`Delete ${deleting?.name ?? "category"}?`}
-        description="If any fixed or variable expense is using this category, the deletion will be blocked."
-        confirmLabel="Delete"
-        destructive
-        busy={deleteMutation.isPending}
-        onConfirm={() => {
-          if (deleting) deleteMutation.mutate(deleting.id);
-        }}
+        {...(editing ? { category: editing, stat: stats[editing.id] } : {})}
       />
+      {deleting ? (
+        <DeleteCategoryDialog
+          category={deleting}
+          stat={stats[deleting.id]}
+          all={categories}
+          onOpenChange={(open) => !open && setDeleting(null)}
+        />
+      ) : null}
     </div>
   );
 }
