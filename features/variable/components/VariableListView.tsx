@@ -3,22 +3,23 @@
 import Link from "next/link";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { emitAppEvent } from "@/lib/events";
 import { invalidateFor, qk } from "@/lib/query-keys";
 import { useUndoableDelete } from "@/lib/hooks/use-undoable-delete";
 import { getInternal, toQuery } from "@/lib/internal-api";
 import {
-  ChevronLeft,
-  ChevronRight,
   Plus,
   Receipt,
   Tag,
@@ -39,7 +40,7 @@ import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import { VariableList } from "./VariableList";
-import { VariableRangeSummary } from "./VariableRangeSummary";
+import { SpendingSummary, type MonthBudget } from "./SpendingSummary";
 import { VariableFilterPill } from "./VariableFilterPill";
 import { DEFAULT_SORT, type VariableFiltersState } from "./VariableFilters";
 import { todayInTimeZone } from "@/lib/format/date";
@@ -79,7 +80,11 @@ const VARIABLE_DATE_KEYS = new Set([
   "start",
   "end",
   "bucketStart",
+  "priorStart",
+  "priorEnd",
 ]);
+
+type PageParam = { page: number; before: string | null };
 
 type Props = {
   initial: VariablePage;
@@ -92,6 +97,8 @@ type Props = {
   timeZone?: string | undefined;
   /** Server-rendered header extra (the phone profile button). */
   headerAction?: React.ReactNode;
+  /** Monthly budgets in force this month, by category. */
+  budgets: Record<string, MonthBudget>;
 };
 
 export function VariableListView({
@@ -104,6 +111,7 @@ export function VariableListView({
   defaultLocale,
   timeZone,
   headerAction,
+  budgets,
 }: Props) {
   const queryClient = useQueryClient();
   const pathname = usePathname();
@@ -131,7 +139,6 @@ export function VariableListView({
       maxAmountPaise: bound("max"),
     };
   });
-  const [page, setPage] = useState(1);
   const narrowed =
     filters.categoryIds.length > 0 ||
     filters.text.trim() !== "" ||
@@ -147,11 +154,16 @@ export function VariableListView({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
 
-  // SSR initialData hits when the user first lands (matches the
-  // initialFilter* range). Filter / page changes invalidate the cache
-  // and refetch — anchor numbers come along on the same response.
+  const listParams = {
+    start: filters.start?.toISOString() ?? null,
+    end: filters.end?.toISOString() ?? null,
+    cat: filters.categoryIds,
+    q: searchText,
+    sort: filters.sort === DEFAULT_SORT ? null : filters.sort,
+    min: filters.minAmountPaise,
+    max: filters.maxAmountPaise,
+  };
   const isInitialKey =
-    page === 1 &&
     filters.sort === DEFAULT_SORT &&
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
@@ -159,47 +171,68 @@ export function VariableListView({
     searchText === "" &&
     filters.minAmountPaise === null &&
     filters.maxAmountPaise === null;
-
   const {
-    data = initial,
+    data: pages,
     isFetching,
     isError: listFailed,
     refetch: retryList,
-  } = useQuery<VariablePage>({
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery<VariablePage, Error, InfiniteData<VariablePage, PageParam>, readonly unknown[], PageParam>({
     queryKey: qk.variable.list({
-      start: filters.start?.toISOString() ?? null,
-      end: filters.end?.toISOString() ?? null,
+      start: listParams.start,
+      end: listParams.end,
       categoryIds: filters.categoryIds,
       text: searchText,
       sort: filters.sort,
       min: filters.minAmountPaise,
       max: filters.maxAmountPaise,
-      page,
+      infinite: true,
     }),
     // GET route (not a server action): parallel with the summary request
-    // and aborted when the filter changes again.
-    queryFn: ({ signal }) =>
+    // and aborted when the filter changes again. Newest-first pages use the
+    // keyset cursor, so a delete or a new entry can't shift the next page.
+    queryFn: ({ signal, pageParam }) =>
       getInternal<VariablePage>(
         `/api/internal/variable${toQuery({
-          start: filters.start?.toISOString() ?? null,
-          end: filters.end?.toISOString() ?? null,
-          cat: filters.categoryIds,
-          q: searchText,
-          sort: filters.sort === DEFAULT_SORT ? null : filters.sort,
-          min: filters.minAmountPaise,
-          max: filters.maxAmountPaise,
-          page,
+          ...listParams,
+          page: pageParam.page,
           pageSize: PAGE_SIZE,
+          before: pageParam.before,
         })}`,
         { signal, dateKeys: VARIABLE_DATE_KEYS },
       ),
+    initialPageParam: { page: 1, before: null },
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.items.length, 0);
+      if (loaded >= last.total || last.items.length === 0) return undefined;
+      return { page: all.length + 1, before: last.nextCursor ?? null };
+    },
     // Keep the last results on screen while the next filter loads, instead
     // of flashing the unfiltered first page under the new filters.
     placeholderData: keepPreviousData,
-    ...(isInitialKey ? { initialData: initial } : {}),
+    ...(isInitialKey
+      ? { initialData: { pages: [initial], pageParams: [{ page: 1, before: null }] } }
+      : {}),
   });
+  const items = useMemo(() => pages?.pages.flatMap((p) => p.items) ?? initial.items, [pages, initial.items]);
+  const total = pages?.pages[0]?.total ?? initial.total;
 
-  const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+  // Load the next page as the end of the list scrolls into view.
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasNextPage) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+      },
+      { rootMargin: "400px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const isInitialFilterKey =
     filters.start?.getTime() === initialFilterStart.getTime() &&
@@ -258,7 +291,6 @@ export function VariableListView({
 
   function updateFilters(next: VariableFiltersState) {
     setFilters(next);
-    setPage(1);
 
     const params = new URLSearchParams();
     if (next.categoryIds.length > 0)
@@ -303,11 +335,11 @@ export function VariableListView({
   }
 
   function runBulkDelete() {
-    const items = data.items.filter((i) => selectedIds.has(i.id));
-    if (items.length === 0) return;
+    const picked = items.filter((i) => selectedIds.has(i.id));
+    if (picked.length === 0) return;
     setConfirmingBulkDelete(false);
     exitSelectMode();
-    deleteMany(items);
+    deleteMany(picked);
   }
 
   async function runBulkSetCategory(categoryId: string) {
@@ -330,59 +362,72 @@ export function VariableListView({
     [categories],
   );
 
+  const today = todayInTimeZone(timeZone);
+  // Budgets apply to this calendar month; show them only for that view
+  // (a category filter is fine, a search or amount range isn't).
+  const budgetsInView =
+    filters.start?.getTime() === initialFilterStart.getTime() &&
+    filters.end?.getTime() === initialFilterEnd.getTime() &&
+    searchText === "" &&
+    filters.minAmountPaise === null &&
+    filters.maxAmountPaise === null
+      ? budgets
+      : null;
+  // Whole-day totals come from the summary's day buckets (the list may
+  // have loaded only part of a day).
+  const dayTotals = useMemo(() => {
+    if (summary.bucketUnit !== "day") return null;
+    const m = new Map<string, number>();
+    for (const b of summary.buckets) m.set(new Date(b.start).toISOString().slice(0, 10), b.paise);
+    return m;
+  }, [summary]);
+
   return (
     <div className="flex flex-col gap-6 pb-20">
-      <div className="rise-in" style={{ animationDelay: "0ms" }}>
-        <PageHeader
-          title="Spending"
-          description="Everyday purchases. Use + to add one."
-          action={headerAction}
-        />
-      </div>
+      <PageHeader
+        title="Spending"
+        description="Your day-to-day purchases, newest first."
+        action={headerAction}
+      />
 
-      <div className="rise-in" style={{ animationDelay: "60ms" }}>
-        <VariableRangeSummary
-          totalPaise={summary.totalPaise}
-          count={summary.count}
-          rangeStart={summary.rangeStart}
-          rangeEnd={summary.rangeEnd}
-          previousPeriodTotalPaise={summary.previousPeriodTotalPaise}
-          currency={defaultCurrency}
-          locale={defaultLocale}
-          isFetching={isSummaryFetching}
-        />
-      </div>
+      <SpendingSummary
+        summary={summary}
+        categories={categories}
+        budgets={budgetsInView}
+        hasAnyBudget={Object.keys(budgets).length > 0}
+        selectedCategoryIds={filters.categoryIds}
+        onToggleCategory={(id) =>
+          updateFilters({
+            ...filters,
+            categoryIds: filters.categoryIds.includes(id)
+              ? filters.categoryIds.filter((c) => c !== id)
+              : [...filters.categoryIds, id],
+          })
+        }
+        currency={defaultCurrency}
+        locale={defaultLocale}
+        today={today}
+        isFetching={isSummaryFetching}
+      />
 
-      <div className="rise-in" style={{ animationDelay: "120ms" }}>
-        <VariableFilterPill
-          filters={filters}
-          onChange={updateFilters}
-          categories={categories}
-        />
-      </div>
+      <VariableFilterPill
+        filters={filters}
+        onChange={updateFilters}
+        categories={categories}
+        trailing={
+          <Link
+            href="/variable/import"
+            aria-label="Import from screenshots"
+            title="Import from screenshots"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-(--border) bg-(--surface) px-3 text-sm font-medium text-(--text) hover:bg-(--surface-2) sm:ml-0"
+          >
+            <ImageUp className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Import</span>
+          </Link>
+        }
+      />
 
-      <div
-        className="rise-in flex items-center justify-between text-xs text-(--muted)"
-        style={{ animationDelay: "180ms" }}
-      >
-        <span>
-          {listFailed
-            ? "Couldn't load"
-            : data.total === 0
-              ? "No matches"
-              : `${data.total} ${data.total === 1 ? "expense" : "expenses"} · page ${page} of ${totalPages}`}
-          {isFetching ? " · updating…" : null}
-        </span>
-        <Link
-          href="/variable/import"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-input px-2 font-medium text-(--text) hover:bg-(--surface-2)"
-        >
-          <ImageUp className="h-4 w-4" aria-hidden />
-          Import from screenshots
-        </Link>
-      </div>
-
-      <div className="rise-in" style={{ animationDelay: "200ms" }}>
+      <div className={cn("transition-opacity", isFetching && !isFetchingNextPage && "opacity-60")} aria-busy={isFetching}>
         {listFailed ? (
           <ErrorState
             title="Couldn't load your spending"
@@ -391,7 +436,8 @@ export function VariableListView({
           />
         ) : (
           <VariableList
-            items={data.items}
+            items={items}
+            dayTotals={dayTotals}
             categories={categories}
             locale={defaultLocale}
             onEdit={(e) => setEditing(e)}
@@ -410,7 +456,7 @@ export function VariableListView({
                   ? "Lowest first"
                   : undefined
             }
-            today={todayInTimeZone(timeZone)}
+            today={today}
             empty={
               // The month range is the default view, not a filter: only the
               // user's own narrowing counts (it used to say "Nothing matches
@@ -459,28 +505,16 @@ export function VariableListView({
         )}
       </div>
 
-      {totalPages > 1 ? (
-        <div className="flex items-center justify-center gap-2">
+      {hasNextPage ? (
+        <div ref={sentinel} className="flex justify-center">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page <= 1 || isFetching}
+            disabled={isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Prev
-          </Button>
-          <span className="text-xs text-(--muted)">
-            {page} / {totalPages}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page >= totalPages || isFetching}
-          >
-            Next <ChevronRight className="h-4 w-4" aria-hidden />
+            {isFetchingNextPage ? "Loading…" : `Show more (${total - items.length} left)`}
           </Button>
         </div>
       ) : null}
@@ -492,7 +526,7 @@ export function VariableListView({
         }}
         categories={categories}
         defaultCurrency={defaultCurrency}
-        recentForPrediction={data.items}
+        recentForPrediction={items}
         timeZone={timeZone}
         {...(editing ? { expense: editing } : {})}
       />

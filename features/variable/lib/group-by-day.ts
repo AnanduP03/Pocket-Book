@@ -3,7 +3,7 @@ import type { PlainVariable } from "@/db/repositories/variable";
 export type DayGroup = {
   /** ISO yyyy-mm-dd of the day in UTC — stable React key. */
   dateKey: string;
-  /** Display label: TODAY / YESTERDAY / weekday name / numeric date. */
+  /** Display label: Today / Yesterday / weekday name / numeric date. */
   label: string;
   items: PlainVariable[];
 };
@@ -17,8 +17,8 @@ function utcDayKey(d: Date): string {
  * groups themselves (callers pre-sort) and for the items inside each
  * group. Labels follow the rule:
  *
- *   - 0 days ago → "TODAY"
- *   - 1 day ago  → "YESTERDAY"
+ *   - 0 days ago → "Today"
+ *   - 1 day ago  → "Yesterday"
  *   - 2-6 days ago → named weekday in the user's locale
  *   - 7+ days ago → numeric date in the user's locale
  *
@@ -50,9 +50,9 @@ export function groupByDay(
     if (!group) {
       let label: string;
       if (key === todayKey) {
-        label = "TODAY";
+        label = "Today";
       } else if (key === yesterdayKey) {
-        label = "YESTERDAY";
+        label = "Yesterday";
       } else {
         const dayMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
         const daysAgo = Math.round((todayMs - dayMs) / 86_400_000);

@@ -25,6 +25,7 @@ import {
   type VariableCursor,
 } from "@/features/variable/lib/cursor";
 import { MAX_BULK_IDS } from "@/features/variable/schema";
+import { rangeProgress, type Comparison } from "@/features/variable/lib/comparison";
 
 
 /**
@@ -60,6 +61,8 @@ export type PlainVariable = {
   categoryId: string;
   note: string | null;
   tags: string[];
+  /** A "Lent" entry kept in step with an Owed-to-you item: change it there. */
+  linked: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -78,6 +81,7 @@ function toPlain(d: Lean): PlainVariable {
     categoryId: d.categoryId.toString(),
     note: d.note,
     tags: Array.isArray(d.tags) ? [...d.tags] : [],
+    linked: typeof d.clientId === "string" && d.clientId.startsWith("rcv:"),
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -363,7 +367,7 @@ export async function getVariableById(
 
 export type NewVariableInput = Omit<
   PlainVariable,
-  "id" | "createdAt" | "updatedAt"
+  "id" | "createdAt" | "updatedAt" | "linked"
 > & { clientId?: string | undefined };
 
 export type CreateVariableResult = {
@@ -527,7 +531,7 @@ export async function bulkSetCategory(
   if (oids.length === 0 || !cat) return 0;
   await connectDb();
   const res = await VariableExpense.updateMany(
-    { userId: userObjectId(userId), _id: { $in: oids } },
+    { userId: userObjectId(userId), _id: { $in: oids }, ...NOT_LINKED },
     { $set: { categoryId: cat } },
   ).exec();
   return res.modifiedCount ?? 0;
@@ -611,6 +615,12 @@ export type VariableRangeSummary = {
   previousPeriodTotalPaise: number | null;
   rangeStart: Date | null;
   rangeEnd: Date | null;
+  /** The earlier window previousPeriodTotalPaise covers (see comparison.ts). */
+  comparison: Comparison | null;
+  /** Days of the range gone by, for a per-day average (≥ 1). */
+  elapsedDays: number;
+  /** Spend per category in the range, largest first. */
+  byCategory: { categoryId: string; totalPaise: number; count: number }[];
 };
 
 /**
@@ -621,8 +631,9 @@ export type VariableRangeSummary = {
  *   - `start`/`end` unbounded ("All time") → first resolves the user's
  *     earliest expense date; if the user has no expenses at all,
  *     returns an empty summary; no prior-period total is meaningful.
- *   - When both bounds are set → prior period is the same-length window
- *     immediately before `start` (adjacent, non-overlapping).
+ *   - When both bounds are set → the prior window comes from
+ *     rangeProgress (features/variable/lib/comparison.ts): whole months
+ *     compare with the months before, only up to today while running.
  *   - `text` and `categoryIds` filters narrow both current and prior
  *     windows identically, so the delta compares like-for-like.
  *   - Bucket boundaries are computed in JS to guarantee gap-filled bars
@@ -631,6 +642,9 @@ export type VariableRangeSummary = {
 export async function variableRangeSummary(
   userId: string,
   opts: ListVariableOptions = {},
+  /** The user's day (todayInTimeZone): a running range compares only the
+   *  days so far. Defaults to the UTC day. */
+  today: Date = new Date(),
 ): Promise<VariableRangeSummary> {
   await connectDb();
 
@@ -654,6 +668,9 @@ export async function variableRangeSummary(
         previousPeriodTotalPaise: null,
         rangeStart: null,
         rangeEnd: null,
+        comparison: null,
+        elapsedDays: 1,
+        byCategory: [],
       };
     }
     if (effectiveStart === null) effectiveStart = row.min;
@@ -683,14 +700,10 @@ export async function variableRangeSummary(
   // Prior window is only meaningful when the user actually bounded the filter.
   // "All time" opts.start === null → no prior comparison.
   const includePrior = !isAllTime && opts.start != null && opts.end != null;
-  let priorStart: Date | null = null;
-  let priorEnd: Date | null = null;
-  if (includePrior) {
-    const DAY_MS = 86_400_000;
-    const spanMs = rangeEnd.getTime() - rangeStart.getTime();
-    priorEnd = new Date(rangeStart.getTime() - DAY_MS);
-    priorStart = new Date(priorEnd.getTime() - spanMs);
-  }
+  const progress = rangeProgress(rangeStart, rangeEnd, today);
+  const comparison = includePrior ? progress.comparison : null;
+  const priorStart: Date | null = comparison?.priorStart ?? null;
+  const priorEnd: Date | null = comparison?.priorEnd ?? null;
 
   const priorFilterPromise: Promise<{ total: number } | null> =
     includePrior && priorStart && priorEnd
@@ -729,6 +742,16 @@ export async function variableRangeSummary(
             },
           },
         ],
+        byCategory: [
+          {
+            $group: {
+              _id: "$categoryId",
+              total: { $sum: "$amountPaise" },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { total: -1 } },
+        ],
         buckets: [
           {
             $group: {
@@ -759,6 +782,7 @@ export async function variableRangeSummary(
   const facet = (currentRows[0] ?? {}) as unknown as {
     totals?: Array<{ total: number; count: number }>;
     buckets?: Array<{ _id: Date; paise: number; count: number }>;
+    byCategory?: Array<{ _id: { toString(): string }; total: number; count: number }>;
   };
   const totalPaise = facet.totals?.[0]?.total ?? 0;
   const count = facet.totals?.[0]?.count ?? 0;
@@ -784,6 +808,13 @@ export async function variableRangeSummary(
     previousPeriodTotalPaise: priorRow ? priorRow.total : null,
     rangeStart,
     rangeEnd,
+    comparison,
+    elapsedDays: progress.elapsedDays,
+    byCategory: (facet.byCategory ?? []).map((c) => ({
+      categoryId: c._id.toString(),
+      totalPaise: c.total,
+      count: c.count,
+    })),
   };
 }
 
