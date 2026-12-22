@@ -37,10 +37,11 @@ export function monthBounds(year: number, month: number): { start: Date; end: Da
 
 export function presetBounds(id: RangePreset, today: Date): { start: Date | null; end: Date | null } {
   switch (id) {
+    // Inclusive of today: "last 30 days" is today and the 29 before it.
     case "last-30":
-      return { start: new Date(today.getTime() - 30 * DAY_MS), end: today };
+      return { start: new Date(today.getTime() - 29 * DAY_MS), end: today };
     case "last-90":
-      return { start: new Date(today.getTime() - 90 * DAY_MS), end: today };
+      return { start: new Date(today.getTime() - 89 * DAY_MS), end: today };
     case "this-year":
       return { start: new Date(Date.UTC(today.getUTCFullYear(), 0, 1)), end: today };
     case "all":

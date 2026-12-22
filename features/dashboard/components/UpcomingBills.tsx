@@ -25,7 +25,7 @@ export function UpcomingBills({ bills, currency, locale }: Props) {
         </h2>
         <Link
           href="/fixed"
-          className="text-xs text-(--accent-text) underline-offset-2 hover:underline"
+          className="-my-3 -mr-2 inline-flex min-h-11 items-center px-2 text-xs text-(--accent-text) underline-offset-2 hover:underline"
         >
           All bills
         </Link>

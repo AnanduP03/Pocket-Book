@@ -36,6 +36,13 @@ describe("recurringCost", () => {
     );
     expect(c).toEqual({ yearlyPaise: 12_000_00, monthlyPaise: 1000_00, activeCount: 1 });
   });
+  it("a bill ending within the year counts only the payments left", () => {
+    // Monthly on the 31st (clamped), ending 31 Mar 2027: 31 Dec, 31 Jan, 28 Feb, 31 Mar.
+    const c = recurringCost([bill({ endDate: utc(2027, 3, 31) })], today);
+    expect(c.yearlyPaise).toBe(4 * 1000_00);
+    // Ending 1 Jan: only 31 Dec is left.
+    expect(recurringCost([bill({ endDate: utc(2027, 1, 1) })], today).yearlyPaise).toBe(1000_00);
+  });
   it("an end date later today still counts (inclusive)", () => {
     expect(recurringCost([bill({ endDate: today })], today).activeCount).toBe(1);
   });

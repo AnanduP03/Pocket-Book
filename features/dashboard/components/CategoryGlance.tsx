@@ -111,8 +111,11 @@ export function CategoryGlance({ currency, locale }: Props) {
       {above ? (
         <p className="text-sm text-(--muted)">
           {above.name} is already past a usual month.{" "}
-          <Link href="/dashboard/insights" className="text-(--accent-text) underline-offset-2 hover:underline">
-            Why
+          <Link
+            href="/dashboard/insights"
+            className="-my-3 inline-flex min-h-11 items-center px-1 text-(--accent-text) underline-offset-2 hover:underline"
+          >
+            See why
           </Link>
         </p>
       ) : null}

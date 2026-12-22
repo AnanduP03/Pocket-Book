@@ -1,10 +1,13 @@
 /**
  * Fixed spend for a calendar month, history-preserving:
  *
- *  - Paid cycles count their *actual* ExpensePayment amount, attributed to
+ *  - Paid cycles count their *actual* ExpensePayment amount in the month of
  *    the cycle they settle (`cycleStart`; legacy rows fall back to the paid
- *    date). Pausing, repricing or rescheduling an expense later never
- *    rewrites past months.
+ *    date), or, when paid in a later month, the month it was paid. A late
+ *    bill is carried by the current month as arrears until paid, so the
+ *    payment must land there too: otherwise paying it moved the money out
+ *    of this month and back into a closed one. Pausing, repricing or
+ *    rescheduling an expense later never rewrites past months.
  *  - Unpaid cycles are *projected* at the current price only for the
  *    current and future months, and only for active expenses.
  *  - Arrears: an active bill whose current cycle began in an earlier month
@@ -69,6 +72,13 @@ export function paymentCycleDate(
   return bounds ? bounds.start : utcStartOfDay(paid);
 }
 
+/** The day a payment's spend counts on: its cycle, or the paid day if later. */
+export function paymentSpendDate(p: PaymentLike, fixed: FixedLike | undefined): Date {
+  const cycle = paymentCycleDate(p, fixed);
+  const paid = utcStartOfDay(new Date(p.paidDate));
+  return paid.getTime() > cycle.getTime() ? paid : cycle;
+}
+
 /** Stable `fixedId:YYYY-MM-DD` key of the cycle a payment settles. */
 export function paymentCycleKey(
   p: PaymentLike,
@@ -105,7 +115,8 @@ export function fixedSpendForMonth(args: {
   /** UTC-midnight "today" in the user's zone. */
   today: Date;
   fixedItems: FixedLike[];
-  /** Payments covering at least this month (extra rows are ignored). */
+  /** Payments whose cycle falls in this month or that were paid in it
+   *  (`listPaymentsAttributedToRange`); extra rows are ignored. */
   payments: PaymentLike[];
   /** Optional precomputed `paidCycleKeys(payments, fixedById)`. */
   paidKeys?: Set<string>;
@@ -122,7 +133,7 @@ export function fixedSpendForMonth(args: {
   for (const p of payments) {
     const f = fixedById.get(p.fixedExpenseId);
     if (!f) continue;
-    const t = paymentCycleDate(p, f).getTime();
+    const t = paymentSpendDate(p, f).getTime();
     if (t < start || t >= end) continue;
     paidPaise += p.amountPaise;
     add(f.categoryId, p.amountPaise);

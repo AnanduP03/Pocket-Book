@@ -19,6 +19,8 @@ export type CashFlowModel = {
   lastMonthRate: number | null;
   /** Mean of the full months' rates (months with income only). */
   averageRate: number | null;
+  /** How many full months averageRate covers (for its label). */
+  averageMonths: number;
 };
 
 /**
@@ -63,6 +65,7 @@ export function cashFlowModel(
       fullRates.length > 0
         ? fullRates.reduce((s, r) => s + r, 0) / fullRates.length
         : null,
+    averageMonths: fullRates.length,
   };
 }
 

@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
   ImageUp,
+  ListChecks,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -420,6 +421,19 @@ export function VariableListView({
         locale={defaultLocale}
         resultCount={isFetching && !isFetchingNextPage ? null : total}
         trailing={
+          <>
+          {/* Long-press also starts selecting on touch; this is the way in
+              for a mouse or keyboard. */}
+          <button
+            type="button"
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            aria-pressed={selectMode}
+            title={selectMode ? "Stop selecting" : "Select several"}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-(--border) bg-(--surface) text-sm font-medium text-(--text) hover:bg-(--surface-2) aria-pressed:bg-(--accent)/30 sm:w-auto sm:px-3.5"
+          >
+            <ListChecks className="h-4 w-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">{selectMode ? "Done" : "Select"}</span>
+          </button>
           <Link
             href="/variable/import"
             aria-label="Import from screenshots"
@@ -429,6 +443,7 @@ export function VariableListView({
             <ImageUp className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Import</span>
           </Link>
+          </>
         }
       />
 

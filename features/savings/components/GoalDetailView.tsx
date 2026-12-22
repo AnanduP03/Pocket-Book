@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
+import { KIND_LABEL } from "./SavingsList";
 
 type Props = {
   goal: PlainNamedSavingsGoal;
@@ -247,7 +248,7 @@ export function GoalDetailView({
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-(--text)">
-                    {e.note ?? `${e.kind.replace(/_/g, " ")}`}
+                    {e.note ?? KIND_LABEL[e.kind]}
                   </p>
                   <p className="text-caption text-(--muted)">
                     {formatDate(new Date(e.effectiveDate), locale)}

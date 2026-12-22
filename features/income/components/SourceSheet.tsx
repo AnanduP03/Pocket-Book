@@ -122,7 +122,15 @@ function SourceSheetBody({
         receivedDate: status === "skipped" ? null : date,
         note: receipt?.note ?? null,
       }),
-    onSuccess: (res, st) => done(res, st === "skipped" ? "Marked as not coming" : "Marked received"),
+    onSuccess: (res, st) =>
+      done(
+        res,
+        st === "skipped"
+          ? "Marked as not coming"
+          : period === current
+            ? "Marked received"
+            : `Marked received. It counts toward ${monthLabel(period, locale, false)}.`,
+      ),
     onError: () => setError("Couldn't save that. Check your connection and try again."),
   });
 
@@ -185,7 +193,7 @@ function SourceSheetBody({
           </div>
           <p className="text-xs text-(--muted)">
             {status.kind === "received" || status.kind === "skipped"
-              ? pastPayLine(status, period, locale)
+              ? pastPayLine(status, period, locale, payday)
               : statusLine(status, locale, period, period)}
           </p>
 

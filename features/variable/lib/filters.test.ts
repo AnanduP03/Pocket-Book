@@ -23,7 +23,12 @@ describe("describeRange", () => {
   });
   it("recognises presets relative to today", () => {
     const b = presetBounds("last-30", today);
-    expect(b.start).toEqual(utc(2026, 11, 22));
+    // 30 days counting today: 23 Nov – 22 Dec.
+    expect(b.start).toEqual(utc(2026, 11, 23));
+    const days = (x: { start: Date | null; end: Date | null }) =>
+      Math.round((x.end!.getTime() - x.start!.getTime()) / 86_400_000) + 1;
+    expect(days(b)).toBe(30);
+    expect(days(presetBounds("last-90", today))).toBe(90);
     expect(describeRange(b.start, b.end, today)).toEqual({ kind: "preset", id: "last-30" });
     expect(describeRange(null, null, today)).toEqual({ kind: "preset", id: "all" });
     const y = presetBounds("this-year", today);

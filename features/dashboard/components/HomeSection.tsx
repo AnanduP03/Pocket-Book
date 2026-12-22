@@ -18,7 +18,7 @@ export function HomeSection({ title, link, children, className }: Props) {
         {link ? (
           <Link
             href={link.href}
-            className="text-xs text-(--accent-text) underline-offset-2 hover:underline"
+            className="-my-3 -mr-2 inline-flex min-h-11 items-center px-2 text-xs text-(--accent-text) underline-offset-2 hover:underline"
           >
             {link.label}
           </Link>

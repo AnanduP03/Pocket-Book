@@ -102,15 +102,51 @@ describe("fixedSpendForMonth", () => {
     expect(res.totalPaise).toBe(0);
   });
 
-  it("a late payment is attributed to the cycle it settles", () => {
+  it("a payment within its cycle's month counts in that month", () => {
     const res = fixedSpendForMonth({
       monthStart: utc(2026, 5, 1),
       nextMonthStart: utc(2026, 6, 1),
       today: utc(2026, 6, 10),
       fixedItems: [rent],
-      payments: [pay(20_000_00, utc(2026, 6, 2), utc(2026, 5, 5))],
+      payments: [pay(20_000_00, utc(2026, 5, 7), utc(2026, 5, 5))],
     });
     expect(res.totalPaise).toBe(20_000_00);
+  });
+
+  it("a payment made in a later month counts in the month it was paid", () => {
+    // May's rent paid on 2 June: the money left in June, where it was
+    // already carried as arrears from 1 June.
+    const may = { monthStart: utc(2026, 5, 1), nextMonthStart: utc(2026, 6, 1) };
+    const june = { monthStart: utc(2026, 6, 1), nextMonthStart: utc(2026, 7, 1) };
+    const payments = [pay(20_000_00, utc(2026, 6, 2), utc(2026, 5, 5))];
+    const paidRent = { ...rent, lastPaidDate: utc(2026, 6, 2) };
+    expect(fixedSpendForMonth({ ...may, today: utc(2026, 6, 10), fixedItems: [paidRent], payments }).totalPaise).toBe(0);
+    expect(fixedSpendForMonth({ ...june, today: utc(2026, 6, 3), fixedItems: [paidRent], payments }).paidPaise).toBe(20_000_00);
+  });
+
+  it("paying an overdue bill leaves this month's total unchanged", () => {
+    const ins: FixedLike = {
+      id: "ins",
+      categoryId: "insurance",
+      amountPaise: 8_000_00,
+      isActive: true,
+      startDate: utc(2026, 1, 15),
+      intervalValue: 3,
+      intervalUnit: "month",
+      endDate: null,
+      skippedCycles: [],
+      lastPaidDate: utc(2026, 7, 16),
+    };
+    const dec = { monthStart: utc(2026, 12, 1), nextMonthStart: utc(2027, 1, 1), today: utc(2026, 12, 22) };
+    const oct = { monthStart: utc(2026, 10, 1), nextMonthStart: utc(2026, 11, 1), today: utc(2026, 12, 22) };
+    const before = fixedSpendForMonth({ ...dec, fixedItems: [ins], payments: [] });
+    const payments = [pay(8_000_00, utc(2026, 12, 22), utc(2026, 10, 15), "ins")];
+    const paidIns = { ...ins, lastPaidDate: utc(2026, 12, 22) };
+    const after = fixedSpendForMonth({ ...dec, fixedItems: [paidIns], payments });
+    expect(after.totalPaise).toBe(before.totalPaise);
+    expect(fixedSpendForMonth({ ...oct, fixedItems: [paidIns], payments }).totalPaise).toBe(
+      fixedSpendForMonth({ ...oct, fixedItems: [ins], payments: [] }).totalPaise,
+    );
   });
 
   it("legacy payments without cycleStart derive the cycle from paidDate", () => {

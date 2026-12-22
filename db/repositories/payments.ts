@@ -73,11 +73,12 @@ export async function listPaymentsForRange(
 const DAY_MS = 86_400_000;
 
 /**
- * Payments whose spend belongs to [start, endExclusive): rows with a
- * stored `cycleStart` in the window, plus legacy rows (no cycleStart) paid
- * in the window or up to 31 days after it (a late payment for a cycle in
- * the window). Callers attribute legacy rows precisely with
- * `paymentCycleDate` from features/fixed/lib/fixed-spend.ts.
+ * Payments whose spend may belong to [start, endExclusive): rows with a
+ * stored `cycleStart` in the window, rows paid in the window (a late
+ * payment for an earlier cycle counts in the month it was paid), plus
+ * legacy rows (no cycleStart) paid up to 31 days after it. Callers
+ * attribute each row precisely with `paymentSpendDate` from
+ * features/fixed/lib/fixed-spend.ts.
  */
 export async function listPaymentsAttributedToRange(
   userId: string,
@@ -89,6 +90,7 @@ export async function listPaymentsAttributedToRange(
     userId,
     $or: [
       { cycleStart: { $gte: start, $lt: endExclusive } },
+      { paidDate: { $gte: start, $lt: endExclusive } },
       {
         cycleStart: null,
         paidDate: {

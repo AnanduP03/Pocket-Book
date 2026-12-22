@@ -69,7 +69,9 @@ export function CashFlowCard({
             ) : null}
             {model.averageRate !== null ? (
               <div>
-                <dt className="text-xs text-(--muted)">6-month avg</dt>
+                <dt className="text-xs text-(--muted)">
+                  {model.averageMonths === 1 ? "1-month" : `${model.averageMonths}-month`} average
+                </dt>
                 <dd className="pb-num font-medium text-(--text)">
                   {formatRate(model.averageRate, locale)}
                 </dd>

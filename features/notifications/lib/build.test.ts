@@ -18,7 +18,7 @@ const up = (id: string, daysAway: number, autoDebit = false) => ({
 describe("buildNotifications", () => {
   it("reminds about bills inside the lead time only", () => {
     const n = buildNotifications(base({ upcoming: [up("a", 1), up("b", 3), up("c", 4)] }));
-    expect(n.map((x) => x.title)).toEqual(["A tomorrow", "B in 3 days"]);
+    expect(n.map((x) => x.title)).toEqual(["A is due tomorrow", "B is due in 3 days"]);
     expect(n[0]!.id).toBe("bill-a@2026-12-23");
   });
 
@@ -36,7 +36,7 @@ describe("buildNotifications", () => {
         ],
       }),
     );
-    expect(n[0]).toMatchObject({ tone: "warning", title: "2 bills are due", detail: "₹16500 waiting to be marked paid." });
+    expect(n[0]).toMatchObject({ tone: "warning", title: "2 bills due now", detail: "₹16500 to pay. Mark them paid once you have." });
     expect(n).toHaveLength(2);
   });
 
