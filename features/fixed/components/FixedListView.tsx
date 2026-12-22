@@ -400,6 +400,7 @@ export function FixedListView({
           filters={filters}
           onChange={setFilters}
           categories={categories}
+          resultCount={Object.values(visibleGroups).reduce((n, g) => n + g.length, 0)}
         />
       </div>
 

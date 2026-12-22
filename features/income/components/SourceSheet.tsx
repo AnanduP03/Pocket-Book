@@ -30,7 +30,7 @@ import {
   type LedgerReceipt,
   type Period,
 } from "../lib/ledger";
-import { monthLabel, paydayRule, shortDate, statusLine } from "../lib/view-model";
+import { amountTimeline, monthLabel, pastPayLine, paydaySentence, shortDate, statusLine } from "../lib/view-model";
 import { MonthSelect } from "./MonthSelect";
 import type { PlainIncomeSource } from "@/db/repositories/income";
 
@@ -93,7 +93,8 @@ function SourceSheetBody({
   const [date, setDate] = useState<Date>(() =>
     receipt?.receivedDate ? new Date(receipt.receivedDate) : payday.getTime() <= today.getTime() ? payday : today,
   );
-  const [newAmount, setNewAmount] = useState(0);
+  const currentAmount = expectedAmount(source, current) || ([...source.amounts].sort((a, b) => (a.fromPeriod < b.fromPeriod ? 1 : -1))[0]?.amountPaise ?? 0);
+  const [newAmount, setNewAmount] = useState(currentAmount);
   const [fromPeriod, setFromPeriod] = useState<Period>(current);
   const [endPeriod, setEndPeriod] = useState<Period>(current);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -158,7 +159,6 @@ function SourceSheetBody({
   const busy =
     record.isPending || undoRecord.isPending || changeAmount.isPending || removeStep.isPending || stop.isPending || del.isPending;
 
-  const steps = [...source.amounts].sort((a, b) => (a.fromPeriod < b.fromPeriod ? 1 : -1));
   const canReceive = status.kind !== "inactive";
   const stopped = source.endPeriod !== null;
   const isFuture = payday.getTime() > today.getTime();
@@ -168,8 +168,8 @@ function SourceSheetBody({
         <SheetHeader>
           <SheetTitle>{source.name}</SheetTitle>
           <SheetDescription>
-            {paydayRule(source)}
-            {stopped ? ` · stops after ${monthLabel(source.endPeriod!, locale)}` : ""}
+            {paydaySentence(source)}
+            {stopped ? ` Ends after ${monthLabel(source.endPeriod!, locale)}.` : ""}
           </SheetDescription>
         </SheetHeader>
 
@@ -177,13 +177,17 @@ function SourceSheetBody({
         <section aria-labelledby="src-month" className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
           <div className="flex items-baseline justify-between gap-3">
             <h3 id="src-month" className="text-sm font-semibold text-(--text)">
-              {monthLabel(period, locale)}
+              Pay for {monthLabel(period, locale)}
             </h3>
             <p className="pb-num text-sm font-semibold text-(--text)">
               {status.kind === "received" ? money(status.amountPaise) : status.kind === "skipped" ? money(0) : money(expected)}
             </p>
           </div>
-          <p className="text-xs text-(--muted)">{statusLine(status, locale, period, period)}</p>
+          <p className="text-xs text-(--muted)">
+            {status.kind === "received" || status.kind === "skipped"
+              ? pastPayLine(status, period, locale)
+              : statusLine(status, locale, period, period)}
+          </p>
 
           {panel === "record" && canReceive ? (
             <div className="flex flex-col gap-4">
@@ -231,10 +235,10 @@ function SourceSheetBody({
           ) : receipt ? (
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPanel("record")}>
-                Change
+                Edit
               </Button>
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => undoRecord.mutate()}>
-                {receipt.status === "skipped" ? "It's coming after all" : "Not received yet"}
+                {receipt.status === "skipped" ? "It’s coming after all" : "Mark as not received"}
               </Button>
             </div>
           ) : null}
@@ -276,8 +280,12 @@ function SourceSheetBody({
                 </FormHint>
               </FormField>
               <div className="flex gap-2">
-                <Button type="button" disabled={busy || newAmount <= 0} onClick={() => changeAmount.mutate()}>
-                  {newAmount <= 0 ? "Enter an amount" : "Save"}
+                <Button
+                  type="button"
+                  disabled={busy || newAmount <= 0 || newAmount === currentAmount}
+                  onClick={() => changeAmount.mutate()}
+                >
+                  {newAmount <= 0 ? "Enter an amount" : newAmount === currentAmount ? "Same as now" : "Save new amount"}
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setPanel("none")} disabled={busy}>
                   Cancel
@@ -287,24 +295,28 @@ function SourceSheetBody({
           ) : null}
 
           <ul className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border)">
-            {steps.map((s, i) => (
-              <li key={s.fromPeriod} className="flex min-h-12 items-center gap-3 px-4 py-2">
+            {amountTimeline(source.amounts, source.endPeriod).map((s) => (
+              <li key={s.from} className="flex min-h-12 items-center gap-3 px-4 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="pb-num text-sm font-medium text-(--text)">{money(s.amountPaise)}</p>
                   <p className="text-xs text-(--muted)">
-                    {i === steps.length - 1 ? "Since" : "From"} {monthLabel(s.fromPeriod, locale)}
+                    {s.to === null
+                      ? `${monthLabel(s.from, locale)} onward`
+                      : s.to === s.from
+                        ? monthLabel(s.from, locale)
+                        : `${monthLabel(s.from, locale)} – ${monthLabel(s.to, locale)}`}
                   </p>
                 </div>
-                {panel === "amount" && steps.length > 1 ? (
+                {panel === "amount" && source.amounts.length > 1 ? (
                   <Button
                     type="button"
-                    variant={removing === s.fromPeriod ? "danger" : "ghost"}
+                    variant={removing === s.from ? "danger" : "ghost"}
                     size="sm"
                     disabled={busy}
-                    onClick={() => (removing === s.fromPeriod ? removeStep.mutate(s.fromPeriod) : setRemoving(s.fromPeriod))}
-                    aria-label={removing === s.fromPeriod ? undefined : `Remove the change from ${monthLabel(s.fromPeriod, locale)}`}
+                    onClick={() => (removing === s.from ? removeStep.mutate(s.from) : setRemoving(s.from))}
+                    aria-label={removing === s.from ? undefined : `Remove the change from ${monthLabel(s.from, locale)}`}
                   >
-                    {removing === s.fromPeriod ? "Remove: changes past months" : "Remove"}
+                    {removing === s.from ? "Remove: changes past months" : "Remove"}
                   </Button>
                 ) : null}
               </li>

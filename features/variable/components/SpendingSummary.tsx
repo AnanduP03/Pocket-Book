@@ -9,7 +9,7 @@ import { budgetState } from "@/features/budgets/lib/budget";
 import { formatCurrency } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
 import { comparisonPhrase } from "../lib/comparison";
-import { rangeLabel } from "../lib/range-label";
+import { describeRange, periodLabel } from "../lib/filters";
 import type { VariableRangeSummary } from "@/db/repositories/variable";
 import type { PlainCategory } from "@/db/repositories/categories";
 
@@ -51,7 +51,15 @@ export function SpendingSummary({
 }: Props) {
   const [showAll, setShowAll] = useState(false);
   const money = (p: number) => formatCurrency(p, currency, locale);
-  const label = rangeLabel(summary.rangeStart, summary.rangeEnd, today, locale);
+  const view = describeRange(summary.rangeStart, summary.rangeEnd, today);
+  const heading =
+    view.kind === "month"
+      ? view.year === today.getUTCFullYear() && view.month === today.getUTCMonth()
+        ? "Spent this month"
+        : `Spent in ${periodLabel(view, summary.rangeStart, summary.rangeEnd, today, locale)}`
+      : view.kind === "preset"
+        ? { "last-30": "Spent in the last 30 days", "last-90": "Spent in the last 90 days", "this-year": "Spent this year", all: "Spent in total" }[view.id]
+        : `Spent, ${periodLabel(view, summary.rangeStart, summary.rangeEnd, today, locale)}`;
   const perDay = summary.count > 0 ? Math.round(summary.totalPaise / Math.max(1, summary.elapsedDays)) : null;
 
   const prior = summary.previousPeriodTotalPaise;
@@ -72,7 +80,7 @@ export function SpendingSummary({
     >
       <div aria-live="polite" className="flex flex-col gap-1">
         <p className="text-sm text-(--muted)">
-          {label === "This month" ? "Spent this month" : label === "All time" ? "Spent in total" : `Spent, ${label}`}
+          {heading}
         </p>
         <p className="font-display pb-num text-5xl tracking-tight text-(--text)">{money(summary.totalPaise)}</p>
         {summary.count > 0 ? (

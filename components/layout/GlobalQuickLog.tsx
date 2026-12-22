@@ -94,12 +94,8 @@ export function GlobalQuickLog({
               : "Quick log expense"
           }
           onClick={openSheet}
-          className="fixed right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--on-accent) shadow-sheet transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8 lg:flex"
-          style={{
-            bottom:
-              "calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.75rem)",
-            viewTransitionName: "global-fab",
-          }}
+          className="fixed right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full border border-(--border) bg-(--accent) text-(--on-accent) shadow-sheet transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--bg) lg:right-8 lg:bottom-10 lg:flex"
+          style={{ viewTransitionName: "global-fab" }}
         >
           <Plus className="h-5 w-5" aria-hidden />
           {pending > 0 ? (

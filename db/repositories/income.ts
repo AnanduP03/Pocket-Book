@@ -8,6 +8,7 @@ import {
   type IncomeSourceDoc,
   type PaidFor,
   type PaydayKind,
+  type WeekendShift,
 } from "@/db/models/IncomeSource";
 import { IncomeReceipt, type IncomeReceiptDoc, type OneOffKind } from "@/db/models/IncomeReceipt";
 import { Settings } from "@/db/models/Settings";
@@ -30,6 +31,7 @@ export type PlainIncomeSource = {
   amounts: IncomeAmountStep[];
   paydayKind: PaydayKind;
   paydayDay: number | null;
+  weekendShift: WeekendShift;
   paidFor: PaidFor;
   endPeriod: Period | null;
   note: string | null;
@@ -59,7 +61,8 @@ function sourceToPlain(d: Lean<IncomeSourceDoc>): PlainIncomeSource {
       .map((a) => ({ fromPeriod: a.fromPeriod, amountPaise: a.amountPaise }))
       .sort((a, b) => (a.fromPeriod < b.fromPeriod ? -1 : 1)),
     paydayKind: d.paydayKind,
-    paydayDay: d.paydayKind === "day" ? (d.paydayDay ?? 1) : null,
+    paydayDay: d.paydayKind === "last_working_day" ? null : (d.paydayDay ?? 1),
+    weekendShift: d.paydayKind === "day" ? (d.weekendShift ?? "none") : "none",
     paidFor: d.paidFor,
     endPeriod: d.endPeriod ?? null,
     note: d.note ?? null,
@@ -173,6 +176,7 @@ export type NewIncomeSource = {
   fromPeriod: Period;
   paydayKind: PaydayKind;
   paydayDay: number | null;
+  weekendShift: WeekendShift;
   paidFor: PaidFor;
   note: string | null;
 };
@@ -185,7 +189,8 @@ export async function createIncomeSource(userId: string, input: NewIncomeSource)
     name: input.name,
     amounts: [{ fromPeriod: input.fromPeriod, amountPaise: input.amountPaise }],
     paydayKind: input.paydayKind,
-    paydayDay: input.paydayKind === "day" ? input.paydayDay : null,
+    paydayDay: input.paydayKind === "last_working_day" ? null : input.paydayDay,
+    weekendShift: input.paydayKind === "day" ? input.weekendShift : "none",
     paidFor: input.paidFor,
     endPeriod: null,
     note: input.note,
@@ -193,7 +198,7 @@ export async function createIncomeSource(userId: string, input: NewIncomeSource)
   return sourceToPlain(created.toObject() as unknown as Lean<IncomeSourceDoc>);
 }
 
-export type IncomeSourceDetails = Pick<NewIncomeSource, "name" | "paydayKind" | "paydayDay" | "paidFor" | "note">;
+export type IncomeSourceDetails = Pick<NewIncomeSource, "name" | "paydayKind" | "paydayDay" | "weekendShift" | "paidFor" | "note">;
 
 /** Name, payday and note. Amounts change only through setAmountFrom. */
 export async function updateIncomeSourceDetails(
@@ -209,7 +214,8 @@ export async function updateIncomeSourceDetails(
       $set: {
         name: input.name,
         paydayKind: input.paydayKind,
-        paydayDay: input.paydayKind === "day" ? input.paydayDay : null,
+        paydayDay: input.paydayKind === "last_working_day" ? null : input.paydayDay,
+        weekendShift: input.paydayKind === "day" ? input.weekendShift : "none",
         paidFor: input.paidFor,
         note: input.note,
       },

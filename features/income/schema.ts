@@ -8,10 +8,16 @@ const amount = z.number().int().positive("Enter an amount above zero");
 export const ONE_OFF_KIND_VALUES = ["bonus", "freelance", "interest", "gift", "refund", "other"] as const;
 
 const paydayFields = {
-  paydayKind: z.enum(["day", "last_working_day"]),
+  paydayKind: z.enum(["day", "working_day", "last_working_day"]),
   paydayDay: z.number().int().min(1).max(31).nullable(),
-  paidFor: z.enum(["same", "previous"]),
+  weekendShift: z.enum(["none", "before", "after"]).default("none"),
+  paidFor: z.enum(["same", "previous", "next"]),
 };
+
+type PaydayShape = { paydayKind: string; paydayDay: number | null };
+const needsDay = (v: PaydayShape) => v.paydayKind === "last_working_day" || v.paydayDay !== null;
+const workingDayInRange = (v: PaydayShape) =>
+  v.paydayKind !== "working_day" || (v.paydayDay !== null && v.paydayDay <= 23);
 
 /** A new regular income. */
 export const sourceInputSchema = z
@@ -22,10 +28,8 @@ export const sourceInputSchema = z
     ...paydayFields,
     note,
   })
-  .refine((v) => v.paydayKind !== "day" || v.paydayDay !== null, {
-    message: "Pick a payday",
-    path: ["paydayDay"],
-  });
+  .refine(needsDay, { message: "Pick a payday", path: ["paydayDay"] })
+  .refine(workingDayInRange, { message: "Pick a working day from 1 to 23", path: ["paydayDay"] });
 export type SourceInput = z.infer<typeof sourceInputSchema>;
 
 /** Name, payday and note of an existing source. */
@@ -35,10 +39,8 @@ export const sourceDetailsSchema = z
     ...paydayFields,
     note,
   })
-  .refine((v) => v.paydayKind !== "day" || v.paydayDay !== null, {
-    message: "Pick a payday",
-    path: ["paydayDay"],
-  });
+  .refine(needsDay, { message: "Pick a payday", path: ["paydayDay"] })
+  .refine(workingDayInRange, { message: "Pick a working day from 1 to 23", path: ["paydayDay"] });
 export type SourceDetailsInput = z.infer<typeof sourceDetailsSchema>;
 
 /** A new amount from a given month on. */
