@@ -10,7 +10,11 @@ import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { VariableExpense } from "@/db/models/VariableExpense";
 import { SavingsEntry, type SavingsEntryKind } from "@/db/models/SavingsEntry";
 import { User } from "@/db/models/User";
-import type { Types } from "mongoose";
+import { Receivable, type ReceivableType } from "@/db/models/Receivable";
+import { Recovery } from "@/db/models/Recovery";
+import { Budget } from "@/db/models/Budget";
+import { paydayFor, periodOf, shiftPeriod, type Period } from "@/features/income/lib/ledger";
+import { Types } from "mongoose";
 
 type Seed = { name: string; type: CategoryType; icon: string; color: string };
 
@@ -26,6 +30,9 @@ const DEFAULT_CATEGORIES: Seed[] = [
   { name: "Travel", type: "Variable", icon: "Car", color: "#C5DCEE" },
   { name: "Health", type: "Variable", icon: "HeartPulse", color: "#F9C8D9" },
   { name: "Other", type: "Variable", icon: "Sparkle", color: "#D4E4D8" },
+  { name: "Shopping", type: "Variable", icon: "ShoppingBag", color: "#D8C7E8" },
+  // Never used: tests empty-category states and filters with no matches.
+  { name: "Gifts", type: "Variable", icon: "Gift", color: "#E8D5C4" },
 ];
 
 const rs = (rupees: number): number => Math.round(rupees * 100);
@@ -175,35 +182,218 @@ async function wipeUserData(userId: string): Promise<void> {
   // so the seeded entries go through the same migration.
   await IncomeSource.deleteMany({ userId }).exec();
   await IncomeReceipt.deleteMany({ userId }).exec();
-  await Settings.updateOne({ userId }, { $set: { incomeMigrated: false } }).exec();
+  // Seeded straight into the new income model; skip the legacy copy.
+  await Settings.updateOne({ userId }, { $set: { incomeMigrated: true } }).exec();
   await FixedExpense.deleteMany({ userId }).exec();
   await ExpensePayment.deleteMany({ userId }).exec();
   await VariableExpense.deleteMany({ userId }).exec();
   await SavingsEntry.deleteMany({ userId }).exec();
+  await Receivable.deleteMany({ userId }).exec();
+  await Recovery.deleteMany({ userId }).exec();
+  await Budget.deleteMany({ userId }).exec();
 }
 
+/**
+ * Income in the current model: regular sources with a month-by-month
+ * ledger of payments, plus one-offs. Covers every source state the Income
+ * page shows: received, due (overdue), skipped, upcoming, paid in arrears,
+ * a raise mid-history, an ended source and one that hasn't started yet.
+ */
 async function seedIncome(userId: string): Promise<void> {
-  await IncomeEntry.create([
-    {
-      userId,
-      amountPaise: rs(40_000),
-      effectiveDate: utcDate(2024, 1, 1),
-      note: "Starting salary",
-    },
-    {
-      userId,
-      amountPaise: rs(50_000),
-      effectiveDate: utcDate(2025, 4, 1),
-      note: "Annual increment",
-    },
-    {
-      userId,
-      amountPaise: rs(65_000),
-      effectiveDate: utcDate(2026, 4, 1),
-      note: "Promotion",
-    },
+  const now = periodOf(todayUtc());
+  const today = todayUtc().getTime();
+
+  const salary = await IncomeSource.create({
+    userId,
+    name: "Salary",
+    amounts: [
+      { fromPeriod: shiftPeriod(now, -30), amountPaise: rs(40_000) },
+      { fromPeriod: shiftPeriod(now, -20), amountPaise: rs(50_000) },
+      { fromPeriod: shiftPeriod(now, -8), amountPaise: rs(65_000) },
+    ],
+    paydayKind: "last_working_day",
+    paydayDay: null,
+    paidFor: "next",
+    endPeriod: null,
+    note: "Next month's pay lands on the last working day",
+    legacy: false,
+  });
+  const retainer = await IncomeSource.create({
+    userId,
+    name: "Design retainer",
+    amounts: [
+      { fromPeriod: shiftPeriod(now, -10), amountPaise: rs(12_000) },
+      { fromPeriod: shiftPeriod(now, -3), amountPaise: rs(15_000) },
+    ],
+    paydayKind: "working_day",
+    paydayDay: 3,
+    paidFor: "previous",
+    endPeriod: null,
+    note: "Invoiced monthly, paid on the 3rd working day of the next month",
+    legacy: false,
+  });
+  const rent = await IncomeSource.create({
+    userId,
+    name: "Flat rent (Kakkanad)",
+    amounts: [{ fromPeriod: shiftPeriod(now, -14), amountPaise: rs(9_500) }],
+    paydayKind: "day",
+    paydayDay: 10,
+    weekendShift: "after",
+    paidFor: "same",
+    endPeriod: shiftPeriod(now, -4),
+    note: "Tenant moved out",
+    legacy: false,
+  });
+  await IncomeSource.create({
+    userId,
+    name: "Weekend tutoring",
+    amounts: [{ fromPeriod: shiftPeriod(now, 1), amountPaise: rs(6_000) }],
+    paydayKind: "day",
+    paydayDay: 15,
+    paidFor: "same",
+    endPeriod: null,
+    note: "Starts next month",
+    legacy: false,
+  });
+
+  type R = { sourceId: Types.ObjectId | null; kind: string | null; period: Period; status: "received" | "skipped"; amountPaise: number; receivedDate: Date | null; note: string | null; requestId: string | null };
+  const receipts: R[] = [];
+  const amountAt = (steps: { fromPeriod: string; amountPaise: number }[], p: Period) =>
+    [...steps].reverse().find((s) => s.fromPeriod <= p)?.amountPaise ?? 0;
+
+  // Salary (paid in advance): only months whose payday has passed, so
+  // next month's, due on this month's last working day, is still upcoming.
+  for (let i = 12; i >= 0; i--) {
+    const p = shiftPeriod(now, -i);
+    const day = paydayFor(salary, p);
+    if (day.getTime() > today) continue; // this month's is still upcoming
+    receipts.push({ sourceId: salary._id, kind: null, period: p, status: "received", amountPaise: amountAt(salary.amounts, p), receivedDate: day, note: null, requestId: null });
+  }
+  // Retainer: paid in arrears. One month skipped, last month's payment is
+  // overdue (its payday, the 5th of this month, has passed unrecorded).
+  for (let i = 10; i >= 2; i--) {
+    const p = shiftPeriod(now, -i);
+    if (i === 6) {
+      receipts.push({ sourceId: retainer._id, kind: null, period: p, status: "skipped", amountPaise: 0, receivedDate: null, note: "No work that month", requestId: null });
+      continue;
+    }
+    receipts.push({ sourceId: retainer._id, kind: null, period: p, status: "received", amountPaise: amountAt(retainer.amounts, p), receivedDate: paydayFor(retainer, p), note: null, requestId: null });
+  }
+  // Rent: paid until it ended, one month paid late and short.
+  for (let i = 14; i >= 4; i--) {
+    const p = shiftPeriod(now, -i);
+    const late = i === 7;
+    receipts.push({ sourceId: rent._id, kind: null, period: p, status: "received", amountPaise: late ? rs(8_000) : rs(9_500), receivedDate: new Date(paydayFor(rent, p).getTime() + (late ? 9 : 0) * 86_400_000), note: late ? "Paid late, ₹1,500 short" : null, requestId: null });
+  }
+  // One-offs across kinds.
+  const oneOff = (monthsBack: number, day: number, kind: string, amount: number, note: string) => {
+    const p = shiftPeriod(now, -monthsBack);
+    const [y, m] = p.split("-").map(Number) as [number, number];
+    const d = new Date(Date.UTC(y, m - 1, day));
+    if (d.getTime() > today) return;
+    receipts.push({ sourceId: null, kind, period: p, status: "received", amountPaise: rs(amount), receivedDate: d, note, requestId: `seed:${kind}:${p}:${day}` });
+  };
+  oneOff(2, 20, "bonus", 25_000, "Diwali bonus");
+  oneOff(0, 4, "freelance", 7_500, "Logo for a café");
+  oneOff(1, 14, "freelance", 4_000, "Website fixes");
+  oneOff(0, 12, "gift", 2_001, "Birthday money from Ammachi");
+  oneOff(3, 31, "interest", 1_240, "FD interest");
+  oneOff(0, 18, "refund", 899, "Amazon return");
+  oneOff(5, 8, "other", 3_000, "Sold old cycle");
+
+  await IncomeReceipt.insertMany(receipts.map((r) => ({ userId, ...r })));
+  console.log(`Income: 4 sources, ${receipts.length} payments`);
+}
+
+/**
+ * Owed to you in every state, with the linked Lent / Money back records
+ * the app writes for items that count in free cash (mirrors
+ * syncReceivableFreeCash, which is server-only).
+ */
+async function seedReceivables(userId: string): Promise<void> {
+  type Rec = { daysAgo: number; amount: number; toSavings?: boolean; note?: string };
+  type Item = {
+    type: ReceivableType; counterparty: string; purpose: string | null; principal: number;
+    daysOut: number; expectedInDays: number | null; writtenOff?: boolean; counts: boolean;
+    note?: string; recoveries: Rec[];
+  };
+  const items: Item[] = [
+    { type: "loan", counterparty: "Arjun", purpose: "Bike repair", principal: 20_000, daysOut: 130, expectedInDays: -30, counts: false, note: "Overdue, partly paid", recoveries: [{ daysAgo: 60, amount: 5_000 }] },
+    { type: "loan", counterparty: "Meera", purpose: "Concert tickets", principal: 3_000, daysOut: 10, expectedInDays: 20, counts: true, recoveries: [{ daysAgo: 3, amount: 1_000, note: "First part" }] },
+    { type: "deposit", counterparty: "Landlord", purpose: "Security deposit", principal: 45_000, daysOut: 700, expectedInDays: null, counts: false, recoveries: [] },
+    { type: "reimbursement", counterparty: "Office", purpose: "Client visit travel", principal: 6_400, daysOut: 20, expectedInDays: 10, counts: true, recoveries: [] },
+    { type: "advance", counterparty: "Contractor", purpose: "Kitchen work", principal: 8_000, daysOut: 210, expectedInDays: -150, writtenOff: true, counts: false, note: "Never showed up", recoveries: [] },
+    { type: "loan", counterparty: "Rahul", purpose: "Rent shortfall", principal: 2_500, daysOut: 95, expectedInDays: -65, counts: true, note: "Settled", recoveries: [{ daysAgo: 70, amount: 1_500 }, { daysAgo: 40, amount: 1_000, toSavings: true, note: "Straight to savings" }] },
+    { type: "other", counterparty: "Kerala Gas", purpose: "Cylinder deposit", principal: 1_450, daysOut: 400, expectedInDays: null, counts: false, recoveries: [] },
+  ];
+
+  let lentCat = await Category.findOne({ userId, type: "Variable", name: "Lent" }).exec();
+  if (!lentCat) lentCat = await Category.create({ userId, name: "Lent", type: "Variable", icon: "HandCoins", color: "#C8E6D0" });
+
+  let recCount = 0;
+  for (const it of items) {
+    const dateOut = daysAgoUtc(it.daysOut);
+    const r = await Receivable.create({
+      userId, type: it.type, counterparty: it.counterparty, purpose: it.purpose,
+      principalPaise: rs(it.principal), currency: "INR", dateOut,
+      expectedReturnDate: it.expectedInDays === null ? null : daysFromNowUtc(it.expectedInDays),
+      writtenOff: it.writtenOff ?? false, countsInFreeCash: it.counts, note: it.note ?? null,
+    });
+    const rid = r._id.toString();
+    if (it.counts) {
+      await VariableExpense.create({ userId, clientId: `rcv:${rid}`, categoryId: lentCat._id, date: dateOut, amountPaise: rs(it.principal), currency: "INR", note: `Lent to ${it.counterparty}`, tags: [] });
+    }
+    for (const rec of it.recoveries) {
+      let savingsEntryId: string | null = null;
+      if (rec.toSavings) {
+        const se = await SavingsEntry.create({ userId, amountPaise: rs(rec.amount), kind: "manual_deposit", effectiveDate: daysAgoUtc(rec.daysAgo), note: `Back from ${it.counterparty}`, goalId: "goal-emergency" });
+        savingsEntryId = se._id.toString();
+      }
+      const recovery = await Recovery.create({ userId, receivableId: r._id, amountPaise: rs(rec.amount), recoveredDate: daysAgoUtc(rec.daysAgo), toSavings: rec.toSavings ?? false, savingsEntryId, note: rec.note ?? null, requestId: null });
+      recCount++;
+      if (it.counts && !rec.toSavings) {
+        await IncomeReceipt.create({ userId, sourceId: null, kind: "repayment", period: periodOf(daysAgoUtc(rec.daysAgo)), status: "received", amountPaise: rs(rec.amount), receivedDate: daysAgoUtc(rec.daysAgo), note: `Back from ${it.counterparty}`, requestId: `rec:${rid}:${recovery._id.toString()}` });
+      }
+    }
+  }
+  console.log(`Owed to you: ${items.length} items, ${recCount} repayments`);
+}
+
+/**
+ * Budgets sized against this month's actual spend so every state shows:
+ * over, nearly there, comfortably under, untouched, a yearly budget, a
+ * rollover one, and an older amount that was later changed.
+ */
+async function seedBudgets(userId: string, catByName: Map<string, Types.ObjectId>): Promise<void> {
+  const monthStart = monthStartUtc(0);
+  const spent = await VariableExpense.aggregate<{ _id: Types.ObjectId; total: number }>([
+    { $match: { userId: new Types.ObjectId(userId), date: { $gte: monthStart } } },
+    { $group: { _id: "$categoryId", total: { $sum: "$amountPaise" } } },
   ]);
-  console.log("Income entries: 3 inserted");
+  const spentBy = new Map(spent.map((s) => [s._id.toString(), s.total]));
+  const round100 = (p: number) => Math.max(rs(100), Math.round(p / rs(100)) * rs(100));
+  const plan: { cat: string; factor: number; period?: "month" | "year"; rollover?: boolean; history?: number }[] = [
+    { cat: "Food", factor: 0.85 },                   // over
+    { cat: "Travel", factor: 1.08 },                 // nearly there
+    { cat: "Utilities", factor: 2.2, rollover: true }, // well under, rolls over
+    { cat: "Shopping", factor: 1.5, history: 0.6 },  // changed this month from a lower amount
+    { cat: "Gifts", factor: 0 },                     // untouched (₹2,000, nothing spent)
+    { cat: "Health", factor: 0, period: "year" },    // yearly
+  ];
+  let n = 0;
+  for (const b of plan) {
+    const id = catByName.get(b.cat);
+    if (!id) continue;
+    const s = spentBy.get(id.toString()) ?? 0;
+    const amount = b.period === "year" ? rs(18_000) : b.factor === 0 ? rs(2_000) : round100(s * b.factor);
+    if (b.history) {
+      await Budget.create({ userId, categoryId: id, effectiveFrom: monthStartUtc(4), amountPaise: round100(s * b.history), period: "month", rollover: false });
+      n++;
+    }
+    await Budget.create({ userId, categoryId: id, effectiveFrom: b.history ? monthStart : monthStartUtc(6), amountPaise: amount, period: b.period ?? "month", rollover: b.rollover ?? false });
+    n++;
+  }
+  console.log(`Budgets: ${n} rows`);
 }
 
 type FixedSeed = {
@@ -219,6 +409,9 @@ type FixedSeed = {
   lastPaidDate: Date | null;
   paymentHistory: { daysAgo: number; amountPaise: number }[];
   note: string | null;
+  /** Mark the cycle containing today as skipped / held (un-paid auto-debit). */
+  skipCurrentCycle?: boolean;
+  holdCurrentCycle?: boolean;
 };
 
 async function seedFixed(
@@ -458,6 +651,108 @@ async function seedFixed(
       ],
       note: "Prepaid plan — every 28 days",
     },
+    // ---- Extra states ----
+    {
+      name: "Newspaper",
+      category: "Subscriptions",
+      amountPaise: rs(450),
+      intervalValue: 1,
+      intervalUnit: "month",
+      startDate: utcDate(2025, 2, 1),
+      endDate: null,
+      isActive: true,
+      isAutoDebit: false,
+      lastPaidDate: daysAgoUtc(40),
+      paymentHistory: [
+        { daysAgo: 40, amountPaise: rs(450) },
+        { daysAgo: 70, amountPaise: rs(450) },
+      ],
+      note: "Skipped this month (travelling)",
+      skipCurrentCycle: true,
+    },
+    {
+      name: "Electricity autopay",
+      category: "Subscriptions",
+      amountPaise: rs(1_850),
+      intervalValue: 1,
+      intervalUnit: "month",
+      startDate: utcDate(2025, 1, 3),
+      endDate: null,
+      isActive: true,
+      isAutoDebit: true,
+      lastPaidDate: daysAgoUtc(50),
+      paymentHistory: [
+        { daysAgo: 50, amountPaise: rs(1_790) },
+        { daysAgo: 80, amountPaise: rs(2_010) },
+      ],
+      note: "Auto-debit un-paid this month (held) — stays due",
+      holdCurrentCycle: true,
+    },
+    {
+      name: "Music streaming",
+      category: "Subscriptions",
+      amountPaise: rs(119),
+      intervalValue: 1,
+      intervalUnit: "month",
+      startDate: utcDate(2025, 5, 1),
+      endDate: null,
+      isActive: true,
+      isAutoDebit: true,
+      // Due and unpaid: the dashboard's auto-settle should record it.
+      lastPaidDate: daysAgoUtc(35),
+      paymentHistory: [{ daysAgo: 35, amountPaise: rs(119) }],
+      note: "Auto-debit due — auto-settle should mark it paid",
+    },
+    {
+      name: "Phone EMI",
+      category: "EMI",
+      amountPaise: rs(2_750),
+      intervalValue: 1,
+      intervalUnit: "month",
+      startDate: utcDate(2026, 1, 28),
+      // Final instalment this month.
+      endDate: new Date(Date.UTC(todayUtc().getUTCFullYear(), todayUtc().getUTCMonth() + 1, 0)),
+      isActive: true,
+      isAutoDebit: false,
+      lastPaidDate: daysAgoUtc(25),
+      paymentHistory: [
+        { daysAgo: 25, amountPaise: rs(2_750) },
+        { daysAgo: 55, amountPaise: rs(2_750) },
+        { daysAgo: 85, amountPaise: rs(2_750) },
+      ],
+      note: "Last instalment this month",
+    },
+    {
+      name: "Milk delivery",
+      category: "Subscriptions",
+      amountPaise: rs(60),
+      intervalValue: 1,
+      intervalUnit: "day",
+      startDate: daysAgoUtc(20),
+      endDate: null,
+      isActive: true,
+      isAutoDebit: false,
+      lastPaidDate: daysAgoUtc(1),
+      paymentHistory: [
+        { daysAgo: 1, amountPaise: rs(60) },
+        { daysAgo: 2, amountPaise: rs(60) },
+      ],
+      note: "Daily bill: unpaid today",
+    },
+    {
+      name: "Car insurance",
+      category: "Insurance",
+      amountPaise: rs(14_200),
+      intervalValue: 1,
+      intervalUnit: "year",
+      startDate: utcDate(2024, 1, 9),
+      endDate: null,
+      isActive: true,
+      isAutoDebit: false,
+      lastPaidDate: daysAgoUtc(340),
+      paymentHistory: [{ daysAgo: 340, amountPaise: rs(13_600) }],
+      note: "Yearly renewal coming up in January",
+    },
   ];
 
   for (const f of fixes) {
@@ -479,6 +774,8 @@ async function seedFixed(
       isAutoDebit: f.isAutoDebit,
       lastPaidDate: f.lastPaidDate,
       note: f.note,
+      skippedCycles: f.skipCurrentCycle ? [monthStartUtc(0)] : [],
+      heldCycles: f.holdCurrentCycle ? [cycleStartThisMonth(f.startDate)] : [],
     });
     for (const p of f.paymentHistory) {
       await ExpensePayment.create({
@@ -491,6 +788,13 @@ async function seedFixed(
     }
   }
   console.log(`Fixed expenses: ${fixes.length} inserted with payment history`);
+}
+
+/** This month's cycle start for a monthly bill (its start day, clamped). */
+function cycleStartThisMonth(startDate: Date): Date {
+  const t = todayUtc();
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(startDate.getUTCDate(), last)));
 }
 
 type VarSample = {
@@ -576,6 +880,13 @@ const VARIABLE_SAMPLES: VarSample[] = [
     ],
     tags: ["gift", "tax-deductible", "needed"],
   },
+  {
+    category: "Shopping",
+    base: rs(2_200),
+    jitterPaise: rs(1_800),
+    notes: ["Shoes", "Headphones", "Kitchen stuff", "Clothes", "Online order", null],
+    tags: ["needed", "treat"],
+  },
 ];
 
 /**
@@ -607,7 +918,8 @@ async function seedVariable(
   const docs: VarDoc[] = [];
 
   // 6 months of realistic variable spend, with weekend bias for Food/Travel.
-  for (let monthOffset = 0; monthOffset < 6; monthOffset++) {
+  // 13 months, so "last year", year-over-year and long ranges have data.
+  for (let monthOffset = 0; monthOffset < 13; monthOffset++) {
     const monthStart = monthStartUtc(monthOffset);
     const daysInMonth = new Date(
       Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0),
@@ -616,7 +928,9 @@ async function seedVariable(
     // Vary the count per month so the trajectory cone has shape.
     const baseCount = 22 + Math.floor(Math.random() * 12);
     const isLight = monthOffset === 4; // 4 months ago = a quiet month
-    const count = isLight ? Math.floor(baseCount * 0.6) : baseCount;
+    // The current month is busy enough to need several pages (endless scroll).
+    const count =
+      monthOffset === 0 ? 48 : isLight ? Math.floor(baseCount * 0.6) : baseCount;
 
     for (let i = 0; i < count; i++) {
       const sample = pick(VARIABLE_SAMPLES);
@@ -774,6 +1088,19 @@ async function seedVariable(
     });
   }
 
+  // ---- Edge amounts and search targets (amount filter, search, sorting).
+  const shopping = catByName.get("Shopping");
+  if (shopping) {
+    docs.push({ userId, date: daysAgoUtc(3), amountPaise: rs(32_999), currency: "INR", categoryId: shopping, note: "New laptop", tags: ["needed"] });
+  }
+  if (food) {
+    docs.push({ userId, date: daysAgoUtc(1), amountPaise: rs(10), currency: "INR", categoryId: food, note: "Tea", tags: [] });
+    docs.push({ userId, date: daysAgoUtc(1), amountPaise: rs(1_249.5), currency: "INR", categoryId: food, note: "Anniversary dinner at Paragon", tags: ["treat"] });
+  }
+  if (travel) {
+    docs.push({ userId, date: daysAgoUtc(9), amountPaise: rs(6_480), currency: "INR", categoryId: travel, note: "Train tickets to Kochi", tags: ["weekend"] });
+  }
+
   if (docs.length > 0) await VariableExpense.insertMany(docs);
   console.log(
     `Variable expenses: ${docs.length} inserted (incl. rituals, today, tax-tagged)`,
@@ -894,7 +1221,7 @@ async function run(): Promise<void> {
   const catByName = await ensureCategories(userId);
   await ensureSettings(userId, catByName);
 
-  console.log("Wiping income, fixed, payments, variable, savings…");
+  console.log("Wiping income, bills, payments, spending, savings, owed to you, budgets…");
   await wipeUserData(userId);
 
   console.log("Planting demo data…");
@@ -902,6 +1229,8 @@ async function run(): Promise<void> {
   await seedFixed(userId, catByName);
   await seedVariable(userId, catByName);
   await seedSavings(userId);
+  await seedReceivables(userId);
+  await seedBudgets(userId, catByName);
 
   await disconnectDb();
   console.log("Done. Test data ready.");
