@@ -35,6 +35,14 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       {
+        // Screenshot-import OCR engine and model (scripts/copy-ocr-assets.mjs).
+        // The folder is versioned, so a file never changes under its URL.
+        source: "/ocr/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
         // The browser must always revalidate the worker so updates ship promptly.
         source: "/sw.js",
         headers: [

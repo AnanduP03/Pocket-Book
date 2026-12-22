@@ -48,3 +48,6 @@ graphify-out/
 # Playwright
 /test-results/
 /playwright-report/
+
+# screenshot-import OCR assets (copied from node_modules by scripts/copy-ocr-assets.mjs)
+/public/ocr/
