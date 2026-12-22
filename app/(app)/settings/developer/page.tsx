@@ -19,8 +19,8 @@ export default async function DeveloperSettingsPage() {
 
   return (
     <SettingsScreen
-      title="Developer"
-      description="Personal access tokens for the external REST API."
+      title="API tokens"
+      description="Let other apps, like an iPhone Shortcut, read your spending or log new expenses for you."
     >
       <ApiTokensPanel initial={tokens} baseUrl={baseUrl} />
     </SettingsScreen>

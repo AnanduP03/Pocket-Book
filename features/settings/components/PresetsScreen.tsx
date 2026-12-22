@@ -88,7 +88,7 @@ export function PresetsScreen({ initial, categories }: Props) {
   return (
     <SettingsScreen
       title="Quick log presets"
-      description="Choose a preset in the quick-log sheet to log it instantly. Drag to reorder. Up to 6."
+      description="One tap in the quick-log sheet logs a preset. Drag the handle to change the order."
     >
       {variableCategories.length === 0 ? (
         <Card padding="none" className="px-4 py-6 text-sm text-(--muted)">
@@ -175,7 +175,7 @@ export function PresetsScreen({ initial, categories }: Props) {
         </ul>
       )}
 
-      <div>
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           variant="outline"
@@ -183,8 +183,11 @@ export function PresetsScreen({ initial, categories }: Props) {
           onClick={() => setEditing("new")}
         >
           <Plus className="h-4 w-4" aria-hidden />
-          Add preset · {presets.length}/{MAX_PRESETS}
+          Add preset
         </Button>
+        <span className="text-xs text-(--muted)">
+          {canAdd ? `${presets.length} of ${MAX_PRESETS} used` : `All ${MAX_PRESETS} used. Remove one to add another.`}
+        </span>
       </div>
 
       <QuickPresetEditSheet

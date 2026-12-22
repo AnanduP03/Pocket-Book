@@ -10,10 +10,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Download, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/features/shared/components/DatePicker";
-import { SectionLabel } from "@/components/layout/SectionLabel";
+import { SettingsGroupTitle } from "./SettingsSection";
 import { SettingsScreen } from "./SettingsScreen";
 import { OptionList, type Option } from "./OptionList";
 import {
@@ -34,29 +35,29 @@ import { cn } from "@/lib/utils";
 
 const DOMAINS: { key: ExportDomain; label: string }[] = [
   { key: "income", label: "Income" },
-  { key: "fixed", label: "Fixed expenses" },
-  { key: "variable", label: "Variable expenses" },
+  { key: "fixed", label: "Bills" },
+  { key: "variable", label: "Spending" },
   { key: "payments", label: "Bill payments" },
-  { key: "savings", label: "Savings entries" },
+  { key: "savings", label: "Savings" },
   { key: "categories", label: "Categories" },
 ];
 
 const TYPE_OPTIONS: Option<string>[] = [
   {
     value: "full",
-    label: "Full backup",
-    description: "Everything, as one JSON archive",
+    label: "Everything",
+    description: "A full backup in one file"
   },
   {
     value: "selected",
-    label: "Selected data",
-    description: "Choose data types, range, and format",
+    label: "Choose what to export",
+    description: "Pick the data, the dates and the file type"
   },
 ];
 
 const FORMAT_OPTIONS: Option<string>[] = [
-  { value: "json", label: "JSON", description: "One archive file" },
-  { value: "csv", label: "CSV", description: "One file per data type" },
+  { value: "csv", label: "Spreadsheet (CSV)", description: "One file for each kind of data, amounts in rupees and paise" },
+  { value: "json", label: "JSON", description: "One file, for backups and other apps" },
 ];
 
 type Range = { start: Date | null; end: Date | null };
@@ -86,7 +87,7 @@ const PRESETS: Preset[] = [
   },
   {
     id: "last-90",
-    label: "Last 90 days",
+    label: "90 days",
     range: () => ({ start: daysAgoUtc(90), end: todayUtc() }),
   },
   { id: "all", label: "All time", range: () => ({ start: null, end: null }) },
@@ -111,7 +112,7 @@ export function ExportScreen() {
   const [selected, setSelected] = useState<Set<ExportDomain>>(
     new Set(DOMAINS.map((d) => d.key)),
   );
-  const [format, setFormat] = useState<string>("json");
+  const [format, setFormat] = useState<string>("csv");
   const [range, setRange] = useState<Range>({ start: null, end: null });
   const [busy, setBusy] = useState(false);
 
@@ -147,7 +148,7 @@ export function ExportScreen() {
       await deliverExportFiles([
         { filename: res.data.filename, text: res.data.json, mime: "application/json" },
       ]);
-      toast.success("Exported full backup");
+      toast.success("Backup downloaded");
       return;
     }
 
@@ -166,7 +167,7 @@ export function ExportScreen() {
       await deliverExportFiles([
         { filename: res.data.filename, text: res.data.json, mime: "application/json" },
       ]);
-      toast.success("Exported selected data");
+      toast.success("File downloaded");
       return;
     }
 
@@ -188,7 +189,7 @@ export function ExportScreen() {
     if (files.length > 0) {
       await deliverExportFiles(files);
       toast.success(
-        `Exported ${files.length} file${files.length === 1 ? "" : "s"}`,
+        `Downloaded ${files.length} ${files.length === 1 ? "file" : "files"}`,
       );
     }
   }
@@ -203,14 +204,21 @@ export function ExportScreen() {
   }
 
   const exportDisabled = busy || (isSelected && chosenDomains.length === 0);
+  const exportLabel = !isSelected
+    ? "Download backup"
+    : chosenDomains.length === 0
+      ? "Pick something to export"
+      : format === "csv"
+        ? `Download ${chosenDomains.length} ${chosenDomains.length === 1 ? "file" : "files"}`
+        : "Download file";
 
   return (
     <SettingsScreen
       title="Export data"
-      description="Back up everything, or export a slice for spreadsheets. CSV files include both paise (exact) and rupees columns."
+      description="Download a copy of your data to keep or open in a spreadsheet."
     >
       <div className="flex flex-col gap-2">
-        <SectionLabel>Export type</SectionLabel>
+        <SettingsGroupTitle>What to export</SettingsGroupTitle>
         <OptionList
           options={TYPE_OPTIONS}
           value={type}
@@ -222,7 +230,7 @@ export function ExportScreen() {
       {isSelected ? (
         <>
           <div className="flex flex-col gap-2">
-            <SectionLabel>Data</SectionLabel>
+            <SettingsGroupTitle>Data</SettingsGroupTitle>
             <div className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
               {DOMAINS.map((d) => {
                 const on = selected.has(d.key);
@@ -256,26 +264,24 @@ export function ExportScreen() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <SectionLabel>Date range</SectionLabel>
+            <SettingsGroupTitle>Dates</SettingsGroupTitle>
             <Card padding="md" className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {PRESETS.map((p) => {
                   const active = activePreset?.id === p.id;
                   return (
-                    <Button
+                    <Chip
                       key={p.id}
-                      type="button"
-                      variant={active ? "secondary" : "ghost"}
-                      size="sm"
+                      selected={active}
                       aria-pressed={active}
                       onClick={() => setRange(p.range())}
                     >
                       {p.label}
-                    </Button>
+                    </Chip>
                   );
                 })}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="export-start">From</Label>
                   <DatePicker
@@ -298,15 +304,14 @@ export function ExportScreen() {
               <p className="text-xs text-(--muted)">
                 Exporting{" "}
                 <span className="font-medium text-(--text)">{rangeLabel}</span>.
-                The range filters income, variable expenses, bill payments, and
-                savings; categories and fixed-expense definitions always export
-                in full.
+                Dates apply to income, spending, bill payments and savings.
+                Your bills and categories always export in full.
               </p>
             </Card>
           </div>
 
           <div className="flex flex-col gap-2">
-            <SectionLabel>Format</SectionLabel>
+            <SettingsGroupTitle>File type</SettingsGroupTitle>
             <OptionList
               options={FORMAT_OPTIONS}
               value={format}
@@ -317,10 +322,10 @@ export function ExportScreen() {
         </>
       ) : null}
 
-      <div>
-        <Button type="button" onClick={onExport} disabled={exportDisabled}>
-          <Download className="h-3.5 w-3.5" aria-hidden />
-          {busy ? "Preparing…" : "Export"}
+      <div className="flex flex-col gap-2 pb-20 sm:flex-row sm:items-center">
+        <Button type="button" size="lg" className="w-full sm:w-auto" onClick={onExport} disabled={exportDisabled}>
+          <Download className="h-4 w-4" aria-hidden />
+          {busy ? "Preparing…" : exportLabel}
         </Button>
       </div>
     </SettingsScreen>

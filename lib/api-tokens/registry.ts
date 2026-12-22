@@ -103,7 +103,7 @@ export type ApiResourceKey = "variable" | "categories";
 export const API_RESOURCES: { [K in ApiResourceKey]: ApiResource<K> } = {
   variable: {
     key: "variable",
-    label: "Variable expenses",
+    label: "Spending",
     path: "/api/v1/variable",
     methods: { read: "GET", write: "POST" },
     query: variableQuery,
