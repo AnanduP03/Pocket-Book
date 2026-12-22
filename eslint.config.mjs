@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Tesseract.js engine copied in by scripts/copy-ocr-assets.mjs.
+    "public/ocr/**",
   ]),
 ]);
 

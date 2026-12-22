@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -22,6 +24,7 @@ import {
   Tag,
   Trash2,
   X,
+  ImageUp,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -370,6 +373,13 @@ export function VariableListView({
               : `${data.total} ${data.total === 1 ? "expense" : "expenses"} · page ${page} of ${totalPages}`}
           {isFetching ? " · updating…" : null}
         </span>
+        <Link
+          href="/variable/import"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-input px-2 font-medium text-(--text) hover:bg-(--surface-2)"
+        >
+          <ImageUp className="h-4 w-4" aria-hidden />
+          Import from screenshots
+        </Link>
       </div>
 
       <div className="rise-in" style={{ animationDelay: "200ms" }}>

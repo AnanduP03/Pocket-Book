@@ -6,6 +6,7 @@ import {
   type VariableExpenseDoc,
 } from "@/db/models/VariableExpense";
 import { connectDb } from "@/db/client";
+import { runInTransaction } from "@/db/transaction";
 import {
   DEFAULT_TIME_ZONE,
   addUtcDays,
@@ -787,4 +788,113 @@ export async function countLikelyDuplicates(
     amountPaise: e.amountPaise,
     categoryId: category,
   }).exec();
+}
+
+// ---------------------------------------------------------------- imports
+
+/** What a screenshot import compares against: just the matching fields. */
+export type ImportComparable = {
+  id: string;
+  date: Date;
+  amountPaise: number;
+  note: string | null;
+  categoryId: string;
+  clientId: string | null;
+};
+
+/**
+ * Expenses in an inclusive date range, for duplicate checks; also the
+ * recent notes that teach category suggestions. Capped: a screenshot
+ * covers weeks, not years.
+ */
+export async function listVariableForImport(
+  userId: string,
+  start: Date,
+  end: Date,
+): Promise<ImportComparable[]> {
+  await connectDb();
+  const docs = await VariableExpense.find({
+    userId: userObjectId(userId),
+    date: { $gte: start, $lt: new Date(end.getTime() + 86_400_000) },
+  })
+    .sort({ date: -1, _id: -1 })
+    .limit(3000)
+    .select({ date: 1, amountPaise: 1, note: 1, categoryId: 1, clientId: 1 })
+    .lean<
+      {
+        _id: { toString(): string };
+        date: Date;
+        amountPaise: number;
+        note: string | null;
+        categoryId: { toString(): string };
+        clientId?: string;
+      }[]
+    >()
+    .exec();
+  return docs.map((d) => ({
+    id: d._id.toString(),
+    date: d.date,
+    amountPaise: d.amountPaise,
+    note: d.note ?? null,
+    categoryId: d.categoryId.toString(),
+    clientId: d.clientId ?? null,
+  }));
+}
+
+/** Recent notes with their categories, newest first. */
+export async function recentVariableNotes(
+  userId: string,
+  limit = 600,
+): Promise<{ note: string; categoryId: string }[]> {
+  await connectDb();
+  const docs = await VariableExpense.find({
+    userId: userObjectId(userId),
+    note: { $type: "string", $ne: "" },
+  })
+    .sort({ date: -1, _id: -1 })
+    .limit(limit)
+    .select({ note: 1, categoryId: 1 })
+    .lean<{ note: string; categoryId: { toString(): string } }[]>()
+    .exec();
+  return docs.map((d) => ({ note: d.note, categoryId: d.categoryId.toString() }));
+}
+
+export type ImportRow = {
+  clientId: string;
+  date: Date;
+  amountPaise: number;
+  currency: string;
+  categoryId: string;
+  note: string | null;
+};
+
+/**
+ * Insert imported rows in one transaction. Rows whose clientId already
+ * exists (an earlier import of the same screenshot) are skipped, so a
+ * retried or repeated import never doubles anything.
+ */
+export async function insertImportedVariables(
+  userId: string,
+  rows: readonly ImportRow[],
+): Promise<{ added: number; skipped: number }> {
+  const uid = userObjectId(userId);
+  return runInTransaction(async (session) => {
+    const existing = await VariableExpense.find({
+      userId: uid,
+      clientId: { $in: rows.map((r) => r.clientId) },
+    })
+      .select({ clientId: 1 })
+      .session(session)
+      .lean<{ clientId: string }[]>()
+      .exec();
+    const have = new Set(existing.map((d) => d.clientId));
+    const fresh = rows.filter((r) => !have.has(r.clientId));
+    if (fresh.length > 0) {
+      await VariableExpense.insertMany(
+        fresh.map((r) => ({ ...pickFields(r), clientId: r.clientId, tags: [], userId: uid })),
+        { session, ordered: true },
+      );
+    }
+    return { added: fresh.length, skipped: rows.length - fresh.length };
+  });
 }
