@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   SheetContent,
@@ -7,9 +8,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { useMediaQuery } from "@/lib/hooks/use-local-storage";
-import { VariableQuickAdd } from "./VariableQuickAdd";
-import { NumpadQuickLog } from "./NumpadQuickLog";
+import { useLocalStorageRaw } from "@/lib/hooks/use-local-storage";
+import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
+import { ExpenseEditor, type ExpenseDraft } from "./ExpenseEditor";
+import { useLogExpense } from "../hooks/use-log-expense";
+import { useRecentCategories } from "../lib/use-recent-categories";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
 
@@ -22,84 +25,84 @@ export type QuickLogSheetContentProps = {
   onLogged: () => void;
 };
 
+const LAST_CATEGORY_KEY = "pocketbook:last-variable-category";
+
+/** Shared with the edit sheet so both are the same size and scroll the same way. */
+export const EXPENSE_SHEET_CLASS = "max-h-[92dvh] gap-3 overflow-hidden";
+
 /**
  * Body of the global quick-log sheet, split into its own chunk (loaded by
- * GlobalQuickLog on first open / idle). It only ever renders on the client
- * after hydration, so the phone/desktop choice is made from the real
- * viewport — no SSR guess, no flash from one variant to the other.
+ * GlobalQuickLog on first open / idle). The fields are the shared
+ * ExpenseEditor, the same one used to edit an expense.
  */
 export default function QuickLogSheetContent({
   categories,
   defaultCurrency,
   defaultLocale,
   presets,
-  timeZone,
+  timeZone = DEFAULT_TIME_ZONE,
   onLogged,
 }: QuickLogSheetContentProps) {
-  // Numpad on phone (thumb-reach optimized), keyboard form on desktop.
-  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const logExpense = useLogExpense(timeZone);
+  const { recent, recordUse } = useRecentCategories();
+  const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
+  const [dirty, setDirty] = useState(false);
 
-  if (isDesktop) {
-    return (
-      <SheetContent
-        aria-describedby="quick-log-desc"
-      >
-        <SheetHeader>
-          <SheetTitle>Quick log</SheetTitle>
-          <SheetDescription id="quick-log-desc">
-            Log something you spent today. Press{" "}
-            <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
-              N
-            </kbd>{" "}
-            to open this from anywhere.
-          </SheetDescription>
-          <Link
-            href="/income?add=oneoff"
-            onClick={() => onLogged?.()}
-            className="self-start text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            Money came in? Log income
-          </Link>
-        </SheetHeader>
-        <VariableQuickAdd
-          categories={categories}
-          defaultCurrency={defaultCurrency}
-          defaultLocale={defaultLocale}
-          timeZone={timeZone}
-          compact
-        />
-      </SheetContent>
-    );
+  // Optimistic: record the log and close at once. The hook's toast reports
+  // saved (with Undo) / queued offline / failed (with Retry).
+  function log(d: ExpenseDraft) {
+    logExpense({
+      amountPaise: d.amountPaise,
+      categoryId: d.categoryId,
+      categoryName: categories.find((c) => c.id === d.categoryId)?.name,
+      currency: defaultCurrency,
+      note: d.note,
+      date: d.date,
+      tags: d.tags,
+    });
+    try {
+      window.localStorage.setItem(LAST_CATEGORY_KEY, d.categoryId);
+    } catch {
+      /* ignore */
+    }
+    recordUse(d.categoryId);
+    setDirty(false);
+    onLogged();
   }
 
   return (
-    <SheetContent
-      side="bottom"
-      // The numpad needs the extra height; it doesn't scroll.
-      className="max-h-[92dvh] gap-3 overflow-hidden"
-      aria-describedby="quick-log-desc"
-    >
+    <SheetContent dirty={dirty} className={EXPENSE_SHEET_CLASS} aria-describedby="quick-log-desc">
       <SheetHeader>
         <SheetTitle>Quick log</SheetTitle>
         <SheetDescription id="quick-log-desc">
-          Log something you spent today.
+          Log something you spent. Press{" "}
+          <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">N</kbd> to
+          open this from anywhere.
         </SheetDescription>
         <Link
           href="/income?add=oneoff"
-          onClick={() => onLogged?.()}
+          onClick={() => onLogged()}
           className="self-start text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
         >
           Money came in? Log income
         </Link>
       </SheetHeader>
-      <NumpadQuickLog
+      <ExpenseEditor
         categories={categories}
-        defaultCurrency={defaultCurrency}
-        defaultLocale={defaultLocale}
+        currency={defaultCurrency}
+        locale={defaultLocale}
         timeZone={timeZone}
-        {...(presets ? { presets } : {})}
-        onLogged={onLogged}
+        defaultCategoryIds={[savedCategory, ...recent]}
+        presets={presets}
+        onPreset={(p) =>
+          log({ amountPaise: p.amountPaise, categoryId: p.categoryId, note: null, tags: [], date: todayInTimeZone(timeZone) })
+        }
+        submitLabel="Log expense"
+        onSubmit={log}
+        onDirtyChange={setDirty}
+        onNavigateAway={onLogged}
       />
     </SheetContent>
   );
 }
+

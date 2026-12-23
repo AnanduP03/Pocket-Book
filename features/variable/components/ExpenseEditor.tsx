@@ -1,0 +1,415 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Check, Delete, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { FormError } from "@/components/ui/form-field";
+import { MoneyInput } from "@/features/shared/components/MoneyInput";
+import { DatePicker } from "@/features/shared/components/DatePicker";
+import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
+import { useMediaQuery } from "@/lib/hooks/use-local-storage";
+import { addUtcDays, todayInTimeZone } from "@/lib/format/date";
+import { currencySymbol, formatCurrency, fractionDigitsFor } from "@/lib/format/money";
+import { cn } from "@/lib/utils";
+import { TagInput } from "./TagInput";
+import { StarterCategoriesEmpty } from "./StarterCategoriesEmpty";
+import { entryToPaise, formatEntry, paiseToEntry, pressEntryKey, type EntryKey } from "../lib/amount-entry";
+import { rankByRecent, useRecentCategories } from "../lib/use-recent-categories";
+import { normalizeNote } from "../lib/normalize-note";
+import type { PlainCategory } from "@/db/repositories/categories";
+import type { PlainQuickPreset } from "@/db/repositories/settings";
+
+export type ExpenseDraft = {
+  amountPaise: number;
+  /** Calendar date, UTC midnight. */
+  date: Date;
+  categoryId: string;
+  note: string | null;
+  tags: string[];
+};
+
+type Props = {
+  categories: PlainCategory[];
+  currency: string;
+  locale: string;
+  timeZone: string;
+  /** The expense being edited. Omitted when logging a new one. */
+  initial?: ExpenseDraft | undefined;
+  /** Categories to start a new log on, best first (last used, then
+   *  recent); the first that still exists wins. Ignored when editing. */
+  defaultCategoryIds?: Array<string | null | undefined> | undefined;
+  /** One-tap amounts, offered only when logging. */
+  presets?: PlainQuickPreset[] | undefined;
+  onPreset?: ((p: PlainQuickPreset) => void) | undefined;
+  tagSuggestions?: string[] | undefined;
+  submitLabel: string;
+  pending?: boolean | undefined;
+  error?: string | undefined;
+  onSubmit: (draft: ExpenseDraft) => void;
+  onDirtyChange?: ((dirty: boolean) => void) | undefined;
+  /** Shown when there are no spending categories yet. */
+  onNavigateAway?: (() => void) | undefined;
+};
+
+const ROW_KEYS: Array<Exclude<EntryKey, ".">> = [1, 2, 3, 4, 5, 6, 7, 8, 9, "00", 0, "back"];
+const TOP_CATEGORIES = 3;
+
+const pill = (active: boolean) =>
+  cn(
+    "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
+    active
+      ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+      : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+  );
+
+/**
+ * The one way to enter an expense, used by Quick log and by editing an
+ * expense on Spending, so both look and behave the same: amount (numpad on
+ * phones, typed on wider screens), date, label, category and tags. The
+ * numpad and the button stay pinned; everything above them scrolls.
+ */
+export function ExpenseEditor({
+  categories,
+  currency,
+  locale,
+  timeZone,
+  initial,
+  defaultCategoryIds = [],
+  presets,
+  onPreset,
+  tagSuggestions = [],
+  submitLabel,
+  pending = false,
+  error,
+  onSubmit,
+  onDirtyChange,
+  onNavigateAway,
+}: Props) {
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const editing = initial !== undefined;
+  const today = todayInTimeZone(timeZone);
+  const yesterday = addUtcDays(today, -1);
+
+  const variableCats = useMemo(() => categories.filter((c) => c.type === "Variable"), [categories]);
+  const { recent } = useRecentCategories();
+  const rankedCats = useMemo(() => rankByRecent(variableCats, recent), [variableCats, recent]);
+
+  const [entry, setEntry] = useState(() => paiseToEntry(initial?.amountPaise ?? 0));
+  const [date, setDate] = useState<Date>(() => initial?.date ?? today);
+  const [pickingDate, setPickingDate] = useState(false);
+  const [label, setLabel] = useState(initial?.note ?? "");
+  const [picked, setPicked] = useState(initial?.categoryId ?? "");
+  const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
+  const [showTags, setShowTags] = useState((initial?.tags.length ?? 0) > 0);
+  const [showAll, setShowAll] = useState(false);
+
+  // An explicit pick wins, then the category this log starts on. With no
+  // history nothing is picked: guessing files expenses in the wrong place.
+  const categoryId =
+    [picked, ...(editing ? [] : defaultCategoryIds)].find((id) => id && variableCats.some((c) => c.id === id)) ?? "";
+  const amountPaise = entryToPaise(entry);
+
+  const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags };
+  const [start] = useState(() => JSON.stringify({ ...draft }));
+  const dirty = JSON.stringify(draft) !== start && !pending;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  const validPresets = useMemo(() => {
+    if (editing || !presets) return [];
+    const ids = new Set(variableCats.map((c) => c.id));
+    return presets.filter((p) => p.amountPaise > 0 && p.label.length > 0 && ids.has(p.categoryId));
+  }, [editing, presets, variableCats]);
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c] as const)), [categories]);
+
+  // The chosen category always shows in the short row, even if it isn't a
+  // recent one (an old expense being edited).
+  const top = rankedCats.slice(0, TOP_CATEGORIES);
+  const chosen = rankedCats.find((c) => c.id === categoryId);
+  const shortRow =
+    chosen && !top.some((c) => c.id === chosen.id) ? [chosen, ...top.slice(0, TOP_CATEGORIES - 1)] : top;
+
+  const allowDecimal = fractionDigitsFor(currency) > 0;
+  const symbol = currencySymbol(currency, locale);
+  const intFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+
+  function submit() {
+    if (amountPaise <= 0 || !categoryId || pending) return;
+    onSubmit(draft);
+  }
+
+  function onEnter(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (isDesktop) submit();
+      else (e.target as HTMLElement).blur();
+    }
+  }
+
+  if (variableCats.length === 0) {
+    return <StarterCategoriesEmpty hasAnyCategory={categories.length > 0} {...(onNavigateAway ? { onNavigate: onNavigateAway } : {})} />;
+  }
+
+  const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
+  const dateKind = pickingDate ? "other" : sameDay(date, today) ? "today" : sameDay(date, yesterday) ? "yesterday" : "other";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0">
+        {isDesktop ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="expense-amount">Amount</Label>
+            <MoneyInput
+              id="expense-amount"
+              valueMinor={amountPaise}
+              onChangeMinor={(n) => setEntry(paiseToEntry(n))}
+              currency={currency}
+              locale={locale}
+              autoFocus={!editing}
+              onKeyDown={onEnter}
+            />
+          </div>
+        ) : (
+          <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
+            <span className="font-display text-3xl text-(--muted)" aria-hidden>
+              {symbol}
+            </span>
+            <span
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              aria-label={`Amount: ${amountPaise > 0 ? formatCurrency(amountPaise, currency, locale) : "No amount entered"}`}
+              className="font-display text-5xl pb-num tracking-tight"
+            >
+              {formatEntry(entry, intFormat.format)}
+            </span>
+            {allowDecimal ? (
+              <button
+                type="button"
+                onClick={() => setEntry((s) => pressEntryKey(s, "."))}
+                aria-label="Decimal point"
+                className="ml-1 flex h-11 w-11 items-center justify-center self-center rounded-full bg-(--surface-2)/60 font-display text-xl text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+              >
+                .
+              </button>
+            ) : null}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <div role="radiogroup" aria-label="Date" className={cn("flex gap-1.5", !isDesktop && "justify-center")}>
+            {(
+              [
+                ["today", "Today", today],
+                ["yesterday", "Yesterday", yesterday],
+                ["other", "Other date", null],
+              ] as const
+            ).map(([kind, text, d]) => (
+              <button
+                key={kind}
+                type="button"
+                role="radio"
+                aria-checked={dateKind === kind}
+                onClick={() => {
+                  if (d) {
+                    setDate(d);
+                    setPickingDate(false);
+                  } else {
+                    setPickingDate(true);
+                  }
+                }}
+                className={pill(dateKind === kind)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {dateKind === "other" ? (
+            <DatePicker id="expense-date" value={date} onChange={(d) => setDate(d ?? today)} max={today} />
+          ) : null}
+        </div>
+
+        <Input
+          id="expense-label"
+          type="text"
+          autoComplete="off"
+          maxLength={280}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={onEnter}
+          placeholder="Label, like Lunch or Petrol (optional)"
+          aria-label="Label"
+        />
+
+        {!showAll ? (
+          <div
+            role="radiogroup"
+            aria-label="Category"
+            className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+          >
+            {shortRow.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={categoryId === c.id}
+                onClick={() => setPicked(c.id)}
+                className={pill(categoryId === c.id)}
+              >
+                <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                {c.name}
+              </button>
+            ))}
+            {variableCats.length > shortRow.length ? (
+              <button
+                type="button"
+                onClick={() => setShowAll(true)}
+                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border border-dashed border-(--control-border) px-3 text-sm text-(--muted) transition-colors active:scale-[0.97]"
+              >
+                All categories
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-(--muted)">Category</span>
+              <button
+                type="button"
+                onClick={() => setShowAll(false)}
+                className="min-h-11 px-1 text-sm text-(--muted) underline-offset-2 hover:underline"
+              >
+                Show fewer
+              </button>
+            </div>
+            <div role="radiogroup" aria-label="Category" className="grid max-h-[180px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+              {rankedCats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={categoryId === c.id}
+                  onClick={() => {
+                    setPicked(c.id);
+                    setShowAll(false);
+                  }}
+                  className={cn(
+                    "flex min-h-11 items-center gap-1.5 rounded-input border px-2 text-sm font-medium transition-colors active:scale-[0.97]",
+                    categoryId === c.id
+                      ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                      : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+                  )}
+                >
+                  <CategoryIcon name={c.icon} color={c.color} size="sm" />
+                  <span className="truncate">{c.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {showTags ? (
+          <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowTags(true)}
+            className="min-h-11 self-start px-1 text-sm text-(--muted) underline-offset-2 hover:text-(--text) hover:underline"
+          >
+            Add tags
+          </button>
+        )}
+
+        {validPresets.length > 0 && onPreset ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-(--muted)">
+              <Zap className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden /> Presets
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {validPresets.map((p) => {
+                const cat = categoryById.get(p.categoryId);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onPreset(p)}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97]"
+                  >
+                    {cat ? <CategoryIcon name={cat.icon} color={cat.color} size="sm" /> : null}
+                    <span>{p.label}</span>
+                    <span className="pb-num text-(--muted)">{formatCurrency(p.amountPaise, currency, locale)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <FormError message={error} />
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-2">
+        {isDesktop ? null : (
+          <div className="grid grid-cols-3 gap-2" aria-label="Numpad">
+            {ROW_KEYS.map((k) =>
+              k === "back" ? (
+                <button
+                  key="back"
+                  type="button"
+                  onClick={() => setEntry((s) => pressEntryKey(s, "back"))}
+                  aria-label="Delete last digit"
+                  className="flex h-11 items-center justify-center rounded-input bg-(--surface-2)/60 text-(--muted) transition-colors active:scale-[0.97] active:bg-(--surface-2)"
+                >
+                  <Delete className="h-5 w-5" aria-hidden />
+                </button>
+              ) : (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setEntry((s) => pressEntryKey(s, k))}
+                  className={cn(
+                    "h-11 rounded-input bg-(--surface-2)/60 font-display text-(--text) pb-num transition-colors active:scale-[0.97] active:bg-(--surface-2)",
+                    k === "00" ? "text-xl" : "text-2xl",
+                  )}
+                >
+                  {k}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+
+        <Button
+          type="button"
+          onClick={submit}
+          disabled={pending || amountPaise <= 0 || !categoryId}
+          className="h-12 w-full text-base"
+        >
+          {pending ? (
+            "Saving…"
+          ) : amountPaise <= 0 ? (
+            "Enter an amount"
+          ) : !categoryId ? (
+            "Pick a category"
+          ) : (
+            <>
+              <Check className="h-4 w-4" aria-hidden />
+              {submitLabel}
+            </>
+          )}
+        </Button>
+        {isDesktop ? (
+          <p className="text-xs text-(--muted)">
+            Press{" "}
+            <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">Enter</kbd>{" "}
+            to {editing ? "save" : "log"}.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}

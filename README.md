@@ -61,8 +61,8 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
     - Calm mode switch (blurs currency amounts app-wide via .calm-amounts .pb-amount { filter: blur() })
     - Density radio (Cozy / Compact — tightens .pb-card and .pb-list-row padding)
     - User card (name + email) + sign-out button
-  - GlobalQuickLog FAB (fixed bottom-right, z-30): 48×48 accent-filled circle with a + icon. Bottom position = calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.75rem). Tap opens a sheet — NumpadQuickLog on
-  phone (thumb-optimized), VariableQuickAdd compact form on desktop. Hidden during bulk-select. Also opens when N is pressed or the pocketbook:open-quick-log event fires.
+  - GlobalQuickLog FAB (fixed bottom-right, z-30): 48×48 accent-filled circle with a + icon. Bottom position = calc(var(--mobile-tabbar-h) + var(--safe-bottom) + 0.75rem). Tap opens the Quick log sheet (ExpenseEditor:
+  numpad on phone, typed amount on desktop). Hidden during bulk-select. Also opens when N is pressed or the pocketbook:open-quick-log event fires.
   - IosInstallHint: dismissible banner "Install Pocketbook: tap Share, then Add to Home Screen" — shows only on iOS Safari (excludes FB/IG/Line webviews), hides once installed or dismissed; dismissal persisted to
   localStorage.
 
@@ -217,14 +217,12 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
 
   VariableAnchorBar — left: "This month · all" total (unfiltered reference, aria-live). Right: "Today · ₹X, N logs". Subtitle clarifies the filtered list below may show fewer rows.
 
-  5.2 Quick add — VariableQuickAdd
+  5.2 Expense entry — ExpenseEditor (Quick log and Edit expense)
 
-  Compact and full variants. Amount input + chip row of Variable categories (ranked by recent usage via useRecentCategories) + Log button. Enter submits, last category persisted to
-  pocketbook:last-variable-category. On mobile, this is the top of the page; the FAB opens NumpadQuickLog for bigger thumb tapping.
-
-  5.3 Numpad — NumpadQuickLog (in the FAB sheet on mobile)
-
-  Large ₹-prefixed amount display, top 3 category chips + "More" expander, 4×3 numpad (1–9, 0, 00, backspace), Log button. Recent category restored. Quick-preset one-tap buttons (up to 6, configured in Settings).
+  One editor for logging and editing, so both work the same way. Amount (₹ display + 4×3 numpad on phone, typed amount on desktop), Today /
+  Yesterday / Other date, a label, category chips (top 3 by recent use plus the chosen one, "All categories" expands a grid) and optional tags.
+  Numpad and button stay pinned. Quick log adds one-tap presets (Settings) and starts on the last-used category
+  (pocketbook:last-variable-category); logs go through the offline queue. Edit expense saves with updateVariableAction.
 
   5.4 Filters — VariableFilterPill and VariableFilters
 

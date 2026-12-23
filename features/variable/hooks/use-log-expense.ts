@@ -16,6 +16,9 @@ export type LogArgs = {
   note: string | null;
   /** Calendar days before today in `timeZone` (0 = today, 1 = yesterday). */
   daysAgo?: number | undefined;
+  /** An explicit calendar date (UTC midnight); wins over `daysAgo`. */
+  date?: Date | undefined;
+  tags?: string[] | undefined;
 };
 
 function reconcile(queryClient: QueryClient): Promise<void> {
@@ -95,11 +98,12 @@ export function useLogExpense(timeZone: string = DEFAULT_TIME_ZONE) {
         queryClient,
         args,
         makeLogPayload({
-          date: addUtcDays(todayInTimeZone(timeZone), -(args.daysAgo ?? 0)),
+          date: args.date ?? addUtcDays(todayInTimeZone(timeZone), -(args.daysAgo ?? 0)),
           amountPaise: args.amountPaise,
           currency: args.currency,
           categoryId: args.categoryId,
           note: args.note,
+          ...(args.tags && args.tags.length > 0 ? { tags: args.tags } : {}),
         }),
       );
     },

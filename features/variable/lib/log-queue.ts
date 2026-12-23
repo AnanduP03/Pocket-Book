@@ -110,6 +110,7 @@ function post(p: LogPayload) {
     currency: p.currency,
     categoryId: p.categoryId,
     note: p.note,
+    tags: p.tags ?? [],
     clientId: p.clientId,
   });
 }

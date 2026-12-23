@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
-import { Sparkles } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -14,117 +11,49 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { FormError, FormField } from "@/components/ui/form-field";
-import { MoneyInput } from "@/features/shared/components/MoneyInput";
-import { DatePicker } from "@/features/shared/components/DatePicker";
-import { CategorySelect } from "@/features/shared/components/CategorySelect";
-import { TagInput } from "./TagInput";
-import { variableInputSchema, type VariableInput } from "../schema";
-import { buildCategoryIndex, predictCategory } from "../lib/predict-category";
-import { normalizeNote } from "../lib/normalize-note";
-import {
-  createVariableAction,
-  deleteVariableAction,
-  updateVariableAction,
-  type ActionResult,
-} from "../actions";
+import { updateVariableAction, type ActionResult } from "../actions";
+import { ExpenseEditor, type ExpenseDraft } from "./ExpenseEditor";
+import { EXPENSE_SHEET_CLASS } from "./QuickLogSheetContent";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainVariable } from "@/db/repositories/variable";
-import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
-import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
+import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: PlainCategory[];
   defaultCurrency: string;
-  expense?: PlainVariable;
-  /** Past variable expenses used to predict a category from a typed note. */
+  defaultLocale: string;
+  /** The expense to edit. New expenses are logged from Quick log. */
+  expense: PlainVariable | undefined;
+  /** Recent expenses, for tag suggestions. */
   recentForPrediction?: PlainVariable[];
-  /** Pre-fill values when creating (ignored when editing). Used by ritual
-   *  chips and other "log this again" entry points. */
-  initialDefaults?: Partial<VariableInput>;
-  /** Settings time zone: the default/max date is the user's "today". */
+  /** Settings time zone: "today" is the user's date. */
   timeZone?: string | undefined;
 };
 
-function defaultsFor(
-  categories: PlainCategory[],
-  defaultCurrency: string,
-  expense: PlainVariable | undefined,
-  initialDefaults: Partial<VariableInput> | undefined,
-  timeZone: string,
-): VariableInput {
-  if (expense) {
-    return {
-      date: new Date(expense.date),
-      amountPaise: expense.amountPaise,
-      currency: expense.currency,
-      categoryId: expense.categoryId,
-      note: expense.note,
-      tags: [...expense.tags],
-    };
-  }
-  const firstCategoryId =
-    categories.find((c) => c.type === "Variable")?.id ?? "";
-  const base: VariableInput = {
-    date: todayInTimeZone(timeZone),
-    amountPaise: 0,
-    currency: defaultCurrency,
-    categoryId: firstCategoryId,
-    note: null,
-    tags: [],
-  };
-  return { ...base, ...(initialDefaults ?? {}) };
-}
-
+/**
+ * Edit an expense. The fields are the same ExpenseEditor Quick log uses,
+ * so changing an expense works exactly like logging one.
+ */
 export function VariableForm({
   open,
   onOpenChange,
   categories,
   defaultCurrency,
+  defaultLocale,
   expense,
   recentForPrediction,
-  initialDefaults,
   timeZone = DEFAULT_TIME_ZONE,
 }: Props) {
-  const editing = Boolean(expense);
   const queryClient = useQueryClient();
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  // Keep showing the expense while the sheet animates closed.
+  const [shown, setShown] = useState(expense);
+  if (expense && expense !== shown) setShown(expense);
 
-  const form = useForm<VariableInput>({
-    resolver: zodResolver(variableInputSchema),
-    defaultValues: defaultsFor(
-      categories,
-      defaultCurrency,
-      expense,
-      initialDefaults,
-      timeZone,
-    ),
-    values: defaultsFor(
-      categories,
-      defaultCurrency,
-      expense,
-      initialDefaults,
-      timeZone,
-    ),
-  });
-
-  // Smart category pre-fill: build a token → category index from history,
-  // watch the note field, predict + auto-set the category if the user
-  // hasn't manually picked one yet.
-  const variableCategoryIds = useMemo(
-    () =>
-      new Set(categories.filter((c) => c.type === "Variable").map((c) => c.id)),
-    [categories],
-  );
-  const predictionIndex = useMemo(
-    () => buildCategoryIndex(recentForPrediction ?? []),
-    [recentForPrediction],
-  );
-  // Top tags from history, ordered by frequency. Drives the suggestion row
-  // in the tag input so users can re-use rituals like "guilt", "gift", "work".
+  // Tags people actually use, most frequent first.
   const tagSuggestions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const v of recentForPrediction ?? []) {
@@ -135,209 +64,68 @@ export function VariableForm({
       .slice(0, 8)
       .map(([t]) => t);
   }, [recentForPrediction]);
-  const [userTouchedCategory, setUserTouchedCategory] = useState(false);
-  const noteValue = useWatch({ control: form.control, name: "note" });
-  const currencyValue = useWatch({ control: form.control, name: "currency" });
 
-  // Only predict on create; never override an existing expense's category
-  // or one the user picked by hand.
-  const predictionApplied =
-    editing || userTouchedCategory
-      ? null
-      : predictCategory(noteValue, predictionIndex, variableCategoryIds);
-
-  useEffect(() => {
-    if (predictionApplied && predictionApplied !== form.getValues("categoryId")) {
-      form.setValue("categoryId", predictionApplied, {
-        shouldDirty: true,
-        shouldTouch: false,
-        shouldValidate: false,
-      });
-    }
-  }, [predictionApplied, form]);
-
-  // Reset interaction tracking each time the sheet reopens for a fresh log.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open && !editing) setUserTouchedCategory(false);
-  }
-
-  const predictedCategoryName =
-    predictionApplied != null
-      ? (categories.find((c) => c.id === predictionApplied)?.name ?? null)
-      : null;
-
-  const mutation = useMutation<
-    ActionResult<PlainVariable>,
-    Error,
-    VariableInput
-  >({
-    mutationFn: (values) =>
-      editing && expense
-        ? updateVariableAction(expense.id, values)
-        : createVariableAction(values),
+  const mutation = useMutation<ActionResult<PlainVariable>, Error, ExpenseDraft>({
+    mutationFn: (d) =>
+      updateVariableAction(shown!.id, {
+        date: d.date,
+        amountPaise: d.amountPaise,
+        currency: shown!.currency,
+        categoryId: d.categoryId,
+        note: d.note,
+        tags: d.tags,
+      }),
     onSuccess: async (res) => {
       if (!res.ok) {
-        if (res.error.field) {
-          form.setError(res.error.field as keyof VariableInput, {
-            message: res.error.message,
-          });
-        } else {
-          form.setError("root", { message: res.error.message });
-        }
+        setError(res.error.message);
         return;
       }
       await invalidateFor(queryClient, "variable");
-      const dupes =
-        !editing && "likelyDuplicates" in res.data
-          ? Number(res.data.likelyDuplicates) || 0
-          : 0;
-      if (dupes > 0) {
-        const created = res.data;
-        toast.warning("Expense logged. Looks like a repeat", {
-          description: `You already have ${dupes === 1 ? "an entry" : `${dupes} entries`} for this amount and category on that day.`,
-          duration: 10_000,
-          action: {
-            label: "Undo",
-            onClick: async () => {
-              const del = await deleteVariableAction(created.id).catch(() => null);
-              if (del?.ok) toast.success("Removed");
-              else toast.error(del ? del.error.message : "Couldn't undo: you're offline. Delete it from Spending later.");
-              await invalidateFor(queryClient, "variable");
-            },
-          },
-        });
-      } else {
-        toast.success(editing ? "Expense updated" : "Expense logged");
-      }
+      toast.success("Expense updated");
+      setDirty(false);
       onOpenChange(false);
-      form.reset();
     },
-    onError: (err) => form.setError("root", { message: err.message }),
+    onError: () => setError("Couldn't save that. Check your connection and try again."),
   });
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent dirty={form.formState.isDirty && !mutation.isPending}>
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) setError(undefined);
+        onOpenChange(o);
+      }}
+    >
+      <SheetContent dirty={dirty} className={EXPENSE_SHEET_CLASS}>
         <SheetHeader>
-          <SheetTitle>{editing ? "Edit expense" : "Log an expense"}</SheetTitle>
-          <SheetDescription>
-            {editing ? "Change what you spent, when, or where it goes." : "Something you spent, with the date and a category."}
-          </SheetDescription>
+          <SheetTitle>Edit expense</SheetTitle>
+          <SheetDescription>Change what you spent, when, or where it goes.</SheetDescription>
         </SheetHeader>
-
-        <form
-          onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-          className="flex flex-1 flex-col gap-5"
-          noValidate
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <FormField>
-              <Label htmlFor="variable-date">Date</Label>
-              <Controller
-                name="date"
-                control={form.control}
-                render={({ field }) => (
-                  <DatePicker
-                    id="variable-date"
-                    value={field.value ?? null}
-                    onChange={(d) => field.onChange(d ?? todayInTimeZone(timeZone))}
-                    ariaInvalid={Boolean(form.formState.errors.date)}
-                    max={todayInTimeZone(timeZone)}
-                  />
-                )}
-              />
-              <FormError message={form.formState.errors.date?.message} />
-            </FormField>
-
-            <FormField>
-              <Label htmlFor="variable-amount">Amount</Label>
-              <Controller
-                name="amountPaise"
-                control={form.control}
-                render={({ field }) => (
-                  <MoneyInput
-                    id="variable-amount"
-                    valueMinor={field.value}
-                    onChangeMinor={field.onChange}
-                    currency={currencyValue}
-                    aria-invalid={Boolean(form.formState.errors.amountPaise)}
-                  />
-                )}
-              />
-              <FormError message={form.formState.errors.amountPaise?.message} />
-            </FormField>
-          </div>
-
-          <FormField>
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="variable-category">Category</Label>
-              {predictedCategoryName ? (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1 rounded-full bg-(--accent)/20 px-2 py-0.5 text-caption text-(--text)"
-                >
-                  <Sparkles className="h-3 w-3 text-(--accent-text)" aria-hidden />
-                  Auto-set: {predictedCategoryName}
-                </span>
-              ) : null}
-            </div>
-            <Controller
-              name="categoryId"
-              control={form.control}
-              render={({ field }) => (
-                <CategorySelect
-                  id="variable-category"
-                  categories={categories.filter((c) => c.type === "Variable")}
-                  value={field.value}
-                  onChange={(next) => {
-                    setUserTouchedCategory(true);
-                    field.onChange(next);
-                  }}
-                  ariaInvalid={Boolean(form.formState.errors.categoryId)}
-                />
-              )}
-            />
-            <FormError message={form.formState.errors.categoryId?.message} />
-          </FormField>
-
-          <FormField>
-            <Label htmlFor="variable-note">Note</Label>
-            <Input
-              id="variable-note"
-              placeholder="What was this for?"
-              {...form.register("note", { setValueAs: normalizeNote })}
-              aria-invalid={Boolean(form.formState.errors.note)}
-            />
-            <FormError message={form.formState.errors.note?.message} />
-          </FormField>
-
-          <FormField>
-            <Label htmlFor="variable-tags">Tags</Label>
-            <Controller
-              name="tags"
-              control={form.control}
-              render={({ field }) => (
-                <TagInput
-                  id="variable-tags"
-                  value={field.value ?? []}
-                  onChange={field.onChange}
-                  suggestions={tagSuggestions}
-                />
-              )}
-            />
-            <FormError message={form.formState.errors.tags?.message} />
-          </FormField>
-
-          <FormError message={form.formState.errors.root?.message} />
-
-          <SheetFormFooter
-            submitLabel={editing ? "Save changes" : "Log expense"}
+        {shown ? (
+          <ExpenseEditor
+            key={shown.id}
+            categories={categories}
+            currency={shown.currency || defaultCurrency}
+            locale={defaultLocale}
+            timeZone={timeZone}
+            initial={{
+              amountPaise: shown.amountPaise,
+              date: new Date(shown.date),
+              categoryId: shown.categoryId,
+              note: shown.note,
+              tags: [...(shown.tags ?? [])],
+            }}
+            tagSuggestions={tagSuggestions}
+            submitLabel="Save changes"
             pending={mutation.isPending}
-            onCancel={() => onOpenChange(false)}
+            error={error}
+            onSubmit={(d) => {
+              setError(undefined);
+              mutation.mutate(d);
+            }}
+            onDirtyChange={setDirty}
           />
-        </form>
+        ) : null}
       </SheetContent>
     </Sheet>
   );

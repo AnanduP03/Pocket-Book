@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryToPaise, formatEntry, pressEntryKey } from "./amount-entry";
+import { entryToPaise, formatEntry, paiseToEntry, pressEntryKey } from "./amount-entry";
 
 const press = (keys: Parameters<typeof pressEntryKey>[1][]) =>
   keys.reduce((s, k) => pressEntryKey(s, k), "");
@@ -53,5 +53,20 @@ describe("formatEntry", () => {
     expect(formatEntry("123456", fmt)).toBe("1,23,456");
     expect(formatEntry("12.", fmt)).toBe("12.");
     expect(formatEntry("12.5", fmt)).toBe("12.5");
+  });
+});
+
+describe("paiseToEntry", () => {
+  it("round-trips with entryToPaise", () => {
+    for (const p of [0, 100, 12000, 12050, 12005, 99, 123456789]) {
+      expect(entryToPaise(paiseToEntry(p))).toBe(p);
+    }
+  });
+
+  it("writes whole rupees without a decimal and trims a trailing zero", () => {
+    expect(paiseToEntry(12000)).toBe("120");
+    expect(paiseToEntry(12050)).toBe("120.5");
+    expect(paiseToEntry(12005)).toBe("120.05");
+    expect(paiseToEntry(0)).toBe("");
   });
 });
