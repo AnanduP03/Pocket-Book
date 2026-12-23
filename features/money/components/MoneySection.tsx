@@ -23,7 +23,8 @@ export function MoneySection({
   total,
   caption,
   items,
-  more,
+  rows,
+  wideRows,
   empty,
 }: {
   href: string;
@@ -31,17 +32,21 @@ export function MoneySection({
   icon: LucideIcon;
   total: string | null;
   caption: string;
-  items: SectionItem[];
-  /** How many items aren't shown. */
-  more: number;
+  items: readonly SectionItem[];
+  /** Rows shown on phones. */
+  rows: number;
+  /** Rows shown on wide screens (at least `rows`, when there are that many). */
+  wideRows: number;
   /** Shown instead of the list when there's nothing yet. */
   empty: { text: string; action: string };
 }) {
   const id = `money-${href.slice(1)}`;
+  const more = Math.max(0, items.length - rows);
+  const wideMore = Math.max(0, items.length - wideRows);
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col overflow-hidden rounded-card border border-(--border) bg-(--surface)"
+      className="flex flex-col overflow-hidden rounded-card lg:grow border border-(--border) bg-(--surface)"
     >
       <Link
         href={href}
@@ -69,7 +74,7 @@ export function MoneySection({
       </Link>
 
       {items.length === 0 ? (
-        <div className="flex flex-1 flex-col items-start gap-2 border-t border-(--border) px-4 py-4">
+        <div className="flex flex-1 flex-col items-start justify-center gap-2 border-t border-(--border) px-4 py-4">
           <p className="text-sm text-(--muted)">{empty.text}</p>
           <Link
             href={href}
@@ -79,9 +84,13 @@ export function MoneySection({
           </Link>
         </div>
       ) : (
-        <ul className="flex-1 divide-y divide-(--border) border-t border-(--border)">
-          {items.map((it) => (
-            <li key={it.key} className="flex flex-col gap-1.5 px-4 py-3">
+        <ul className="flex flex-1 flex-col divide-y divide-(--border) border-t border-(--border)">
+          {items.slice(0, Math.max(rows, wideRows)).map((it, i) => (
+            // Rows share any height left when the columns are levelled.
+            <li
+              key={it.key}
+              className={cn("flex-1 flex-col justify-center gap-1.5 px-4 py-3", i < rows ? "flex" : "hidden lg:flex")}
+            >
               <div className="flex items-baseline gap-3">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-(--text)">{it.title}</span>
@@ -119,9 +128,13 @@ export function MoneySection({
       {more > 0 ? (
         <Link
           href={href}
-          className="border-t border-(--border) px-4 py-2.5 text-sm text-(--muted) transition-colors hover:text-(--text)"
+          className={cn(
+            "border-t border-(--border) px-4 py-2.5 text-sm text-(--muted) transition-colors hover:text-(--text)",
+            wideMore === 0 && "lg:hidden",
+          )}
         >
-          {more} more
+          <span className="lg:hidden">{more} more</span>
+          <span className="hidden lg:inline">{wideMore} more</span>
         </Link>
       ) : null}
     </section>

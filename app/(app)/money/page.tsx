@@ -10,6 +10,7 @@ import { SearchButton } from "@/features/search/components/SearchButton";
 import { loadIncomeLedger } from "@/db/repositories/income";
 import { buildIncomeView, groupRows, payLine, shortDate } from "@/features/income/lib/view-model";
 import { MoneySection, type SectionItem } from "@/features/money/components/MoneySection";
+import { layoutMoney, PREVIEW_ROWS } from "@/features/money/lib/layout";
 import { deriveStatus, isOverdue, outstandingPaise } from "@/features/receivables/lib/status";
 import { TYPE_LABELS } from "@/features/receivables/lib/labels";
 import {
@@ -23,8 +24,6 @@ import { formatCurrency } from "@/lib/format/money";
 import { requireUser } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
-
-const PREVIEW = 3;
 
 export default async function MoneyPage() {
   const user = await requireUser();
@@ -155,6 +154,24 @@ export default async function MoneyPage() {
       empty: { text: "Add your salary or anything else that comes in every month.", action: "Add income" },
     },
     {
+      href: "/budgets",
+      title: "Budgets",
+      icon: Target,
+      total: budgets.monthly.plannedPaise > 0 ? money(Math.abs(left)) : null,
+      caption: left < 0 ? "over this month" : "left this month",
+      items: budgetItems,
+      empty: { text: "Set a limit for a category and see how much is left as you spend.", action: "Set a budget" },
+    },
+    {
+      href: "/cards",
+      title: "Cards",
+      icon: CreditCard,
+      total: cards.cards.length > 0 ? money(cards.unpaidPaise) : null,
+      caption: "to pay now",
+      items: cardItems,
+      empty: { text: "Add your credit cards to see what's on each bill and when it's due.", action: "Add a card" },
+    },
+    {
       href: "/savings",
       title: "Savings",
       icon: PiggyBank,
@@ -175,25 +192,14 @@ export default async function MoneyPage() {
       items: owedItems,
       empty: { text: "Nobody owes you anything. Lent money or paid a deposit?", action: "Keep track of it" },
     },
-    {
-      href: "/budgets",
-      title: "Budgets",
-      icon: Target,
-      total: budgets.monthly.plannedPaise > 0 ? money(Math.abs(left)) : null,
-      caption: left < 0 ? "over this month" : "left this month",
-      items: budgetItems,
-      empty: { text: "Set a limit for a category and see how much is left as you spend.", action: "Set a budget" },
-    },
-    {
-      href: "/cards",
-      title: "Cards",
-      icon: CreditCard,
-      total: cards.cards.length > 0 ? money(cards.unpaidPaise) : null,
-      caption: "to pay now",
-      items: cardItems,
-      empty: { text: "Add your credit cards to see what's on each bill and when it's due.", action: "Add a card" },
-    },
   ] as const;
+  const layout = layoutMoney(
+    sections.map((s) => ({
+      items: s.items.length,
+      hasBars: s.items.some((it) => it.progress !== undefined),
+      hasTotal: s.total !== null,
+    })),
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -208,19 +214,26 @@ export default async function MoneyPage() {
         }
       />
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        {sections.map((s) => (
-          <MoneySection
-            key={s.href}
-            href={s.href}
-            title={s.title}
-            icon={s.icon}
-            total={s.total}
-            caption={s.caption}
-            items={s.items.slice(0, PREVIEW)}
-            more={Math.max(0, s.items.length - PREVIEW)}
-            empty={s.empty}
-          />
+      {/* Phones: one column in this order. Wide: the same order in two
+          columns that end level (features/money/lib/layout.ts). */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2">
+        {[sections.slice(0, layout.splitAt), sections.slice(layout.splitAt)].map((column, c) => (
+          <div key={c} className="flex min-w-0 flex-col gap-4">
+            {column.map((s, i) => (
+              <MoneySection
+                key={s.href}
+                href={s.href}
+                title={s.title}
+                icon={s.icon}
+                total={s.total}
+                caption={s.caption}
+                items={s.items}
+                rows={PREVIEW_ROWS}
+                wideRows={layout.rows[c === 0 ? i : layout.splitAt + i]!}
+                empty={s.empty}
+              />
+            ))}
+          </div>
         ))}
       </div>
 
