@@ -132,7 +132,7 @@ export function useUndoableDelete<T extends Identified>(
           const res = await del().catch(() => null);
           if (!res || !res.ok) {
             rollback(snapshot);
-            toast.error(res?.error.message ?? "Couldn't delete — try again");
+            toast.error(res?.error.message ?? "Couldn't delete. Try again.");
             await settle();
             return;
           }
@@ -149,7 +149,7 @@ export function useUndoableDelete<T extends Identified>(
                 if (failed > 0) {
                   toast.error(
                     failed === items.length
-                      ? "Couldn't restore — it stays deleted"
+                      ? "Couldn't restore it, so it stays deleted"
                       : `Restored ${items.length - failed} of ${items.length}`,
                   );
                 } else {
@@ -176,7 +176,7 @@ export function useUndoableDelete<T extends Identified>(
           const res = await del().catch(() => null);
           if (!res || !res.ok) {
             rollback(snapshot);
-            toast.error(res?.error.message ?? "Couldn't delete — try again");
+            toast.error(res?.error.message ?? "Couldn't delete. Try again.");
           }
           await settle();
         })();

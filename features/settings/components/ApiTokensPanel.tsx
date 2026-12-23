@@ -208,7 +208,7 @@ export function ApiTokensPanel({
       await navigator.clipboard.writeText(secret);
       toast.success("Copied to clipboard");
     } catch {
-      toast.error("Copy failed — select and copy manually");
+      toast.error("Couldn't copy. Select the token and copy it yourself.");
     }
   }
 
@@ -418,7 +418,7 @@ export function ApiTokensPanel({
           <DialogTitle>Copy your token now</DialogTitle>
           <DialogDescription>
             This is the only time “{revealed?.name}” will be shown. Store it
-            somewhere safe — you can’t view it again.
+            somewhere safe. You can’t view it again.
           </DialogDescription>
           <div className="flex items-center gap-2">
             <code className="flex-1 overflow-x-auto rounded-input border border-(--border) bg-(--bg) px-3 py-2 font-mono text-xs text-(--text)">

@@ -19,7 +19,7 @@ export function sweepErrorReaction(error: {
   switch (error.code) {
     case "STALE":
       return {
-        message: "The numbers changed since this loaded. Refreshed — take another look.",
+        message: "The numbers changed since this loaded. They're refreshed, so take another look.",
         tone: "info",
         refresh: true,
         dismiss: false,

@@ -40,7 +40,7 @@ export function UpcomingBills({ bills, currency, locale }: Props) {
                   aria-hidden
                   className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-tile bg-(--surface-2) leading-none"
                 >
-                  <span className="text-caption uppercase text-(--muted)">
+                  <span className="text-caption text-(--muted)">
                     {fmt.format(due)}
                   </span>
                   <span className="pb-num text-sm font-medium text-(--text)">

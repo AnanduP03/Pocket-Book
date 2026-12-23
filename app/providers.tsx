@@ -24,7 +24,7 @@ function makeQueryClient(): QueryClient {
         const offline = typeof navigator !== "undefined" && !navigator.onLine;
         toast.error(
           offline
-            ? "You're offline — that change wasn't saved."
+            ? "You're offline, so that change wasn't saved."
             : "Something went wrong. Please try again.",
         );
         if (process.env.NODE_ENV !== "production") {

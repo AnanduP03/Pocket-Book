@@ -108,8 +108,8 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
         <SheetHeader>
           <SheetTitle>Needs attention</SheetTitle>
           <SheetDescription>
-            These offline expenses were refused by the server — often because
-            their category was deleted. Retry or discard each one.
+            The server refused these offline expenses, often because their
+            category was deleted. Retry or discard each one.
           </SheetDescription>
         </SheetHeader>
         <ul className="flex flex-col divide-y divide-(--border)">

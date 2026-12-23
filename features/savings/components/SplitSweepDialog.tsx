@@ -352,7 +352,7 @@ export function SplitSweepDialog({
                 <span className="text-(--muted)">
                   {sweepToUnallocated ? (
                     <span className="text-(--success-text)">
-                      All goals reached — surplus will land in Unallocated.
+                      All goals reached. The surplus will land in Unallocated.
                     </span>
                   ) : (
                     <>

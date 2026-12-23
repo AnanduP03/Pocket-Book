@@ -28,7 +28,7 @@ const GRACE_DAYS = 5;
 
 const TONE_COPY: Record<WrapupTone, { hint: string; bg: string }> = {
   tight: {
-    hint: "Lean — let's see where the rupees went.",
+    hint: "A lean month. Here's where the money went.",
     bg: "bg-(--warning)/15",
   },
   brisk: {
@@ -256,7 +256,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
         </>
       ) : (
         <p className="text-sm text-(--muted)">
-          No single day stood out — pretty even spread.
+          No single day stood out. Spending was spread evenly.
         </p>
       )}
     </div>,
@@ -306,7 +306,7 @@ function buildScreens(d: MonthEndWrapup): React.ReactNode[] {
         </div>
       ) : null}
       <p className="text-xs text-(--muted)">
-        New month — fresh slate. Onward.
+        New month, fresh start.
       </p>
     </div>,
   ];

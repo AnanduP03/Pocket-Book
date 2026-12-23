@@ -233,7 +233,7 @@ export function FixedListView({
       busyId: (id: string) => id,
       patch: (_id, f) => ({ ...f, lastPaidDate: todayInTimeZone(timeZone) }),
       successMessage: "Marked paid",
-      errorMessage: "Couldn't mark paid — try again",
+      errorMessage: "Couldn't mark it paid. Try again.",
       undo: (id: string) => unmarkPaidAction(id),
     },
     setBusyId,
