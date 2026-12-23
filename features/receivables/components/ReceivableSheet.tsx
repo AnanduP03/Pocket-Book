@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Send } from "lucide-react";
@@ -32,6 +32,7 @@ import { dueLine, reminderText } from "../lib/view";
 import type { PlainReceivable } from "@/db/repositories/receivables";
 import type { PlainRecovery } from "@/db/repositories/recoveries";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
+import { SheetMoreMenu } from "@/features/shared/components/SheetMoreMenu";
 
 const UNALLOCATED = "__none__";
 const DAY = 86_400_000;
@@ -75,6 +76,12 @@ function Body({ onOpenChange, receivable: r, currency, locale, savingsGoals, onE
   const open = status === "outstanding" || status === "partial";
 
   const [panel, setPanel] = useState<Panel>("none");
+  // Panels opened from the More menu sit below the history; bring them in.
+  useEffect(() => {
+    if (panel === "writeoff" || panel === "delete") {
+      document.getElementById(`rcv-panel-${panel}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [panel]);
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState<Date>(today);
   const [note, setNote] = useState("");
@@ -170,13 +177,28 @@ function Body({ onOpenChange, receivable: r, currency, locale, savingsGoals, onE
 
   return (
     <>
-      <SheetHeader>
-        <SheetTitle>{r.counterparty}</SheetTitle>
-        <SheetDescription>
-          {TYPE_LABELS[r.type]}
-          {r.purpose ? ` · ${r.purpose}` : ""}
-        </SheetDescription>
-      </SheetHeader>
+      <div className="flex items-start gap-2 pr-10">
+        <SheetHeader className="min-w-0 flex-1">
+          <SheetTitle>{r.counterparty}</SheetTitle>
+          <SheetDescription>
+            {TYPE_LABELS[r.type]}
+            {r.purpose ? ` · ${r.purpose}` : ""}
+          </SheetDescription>
+        </SheetHeader>
+        <SheetMoreMenu
+          label={`More for ${r.counterparty}`}
+          disabled={busy}
+          items={[
+            { label: "Edit details", onSelect: () => onEdit(r) },
+            ...(r.writtenOff
+              ? [{ label: "Expect it back again", onSelect: () => writeOff.mutate() }]
+              : open
+                ? [{ label: "Write off", onSelect: () => setPanel("writeoff") }]
+                : []),
+            { label: "Delete", danger: true, onSelect: () => setPanel("delete") },
+          ]}
+        />
+      </div>
 
       <section aria-label="Summary" className="flex flex-col gap-3">
         <div>
@@ -321,7 +343,7 @@ function Body({ onOpenChange, receivable: r, currency, locale, savingsGoals, onE
       <FormError message={error ?? undefined} />
 
       {panel === "writeoff" ? (
-        <div className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
+        <div id="rcv-panel-writeoff" className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
           <p className="text-sm text-(--text)">
             Stop expecting the {money(outstanding)} still owed? It moves to Settled and stops showing as overdue. You can
             undo this later.
@@ -336,7 +358,7 @@ function Body({ onOpenChange, receivable: r, currency, locale, savingsGoals, onE
           </div>
         </div>
       ) : panel === "delete" ? (
-        <div className="flex flex-col gap-3 rounded-card border border-(--danger)/50 p-4">
+        <div id="rcv-panel-delete" className="flex flex-col gap-3 rounded-card border border-(--danger)/50 p-4">
           <p className="text-sm text-(--text)">
             Delete this and its repayments?
             {r.countsInFreeCash ? " Its Lent spending and Money back income go too." : ""} This can&rsquo;t be undone.
@@ -350,32 +372,7 @@ function Body({ onOpenChange, receivable: r, currency, locale, savingsGoals, onE
             </Button>
           </div>
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-2 border-t border-(--border) pt-4">
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onEdit(r)}>
-            Edit
-          </Button>
-          {r.writtenOff ? (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => writeOff.mutate()}>
-              Expect it back again
-            </Button>
-          ) : open ? (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setPanel("writeoff")}>
-              Write off
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => setPanel("delete")}
-            className="text-(--danger-text)"
-          >
-            Delete
-          </Button>
-        </div>
-      )}
+      ) : null}
     </>
   );
 }

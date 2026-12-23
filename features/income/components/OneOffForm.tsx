@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
@@ -22,6 +21,7 @@ import {
 import { ONE_OFF_LABELS, ONE_OFF_ORDER } from "../lib/labels";
 import type { OneOffKind } from "@/db/models/IncomeReceipt";
 import type { PlainIncomeReceipt } from "@/db/repositories/income";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -44,22 +44,29 @@ function initial(r: PlainIncomeReceipt | undefined): Values {
 }
 
 export function OneOffForm(props: Props) {
+  const [dirty, setDirty] = useState(false);
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="bottom">
+      <SheetContent dirty={dirty}>
         {/* Content unmounts on close, so each open starts from fresh state. */}
-        <OneOffFormBody {...props} />
+        <OneOffFormBody {...props} onDirtyChange={setDirty} />
       </SheetContent>
     </Sheet>
   );
 }
 
-function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
+function OneOffFormBody({
+  onOpenChange,
+  currency,
+  locale,
+  receipt,
+  onDirtyChange,
+}: Props & { onDirtyChange: (dirty: boolean) => void }) {
   const editing = Boolean(receipt);
   const queryClient = useQueryClient();
-  const [v, setV] = useState<Values>(() => initial(receipt));
+  const [start] = useState<Values>(() => initial(receipt));
+  const [v, setV] = useState<Values>(start);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [confirmDelete, setConfirmDelete] = useState(false);
   // One key per opening: a retried submit can't log the money twice.
   const [requestId] = useState(() => crypto.randomUUID());
 
@@ -81,7 +88,7 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
         return;
       }
       await invalidateFor(queryClient, "income");
-      toast.success(editing ? "Saved" : `${ONE_OFF_LABELS[res.data.kind ?? "other"]} added`);
+      toast.success(editing ? "Extra money updated" : `${ONE_OFF_LABELS[res.data.kind ?? "other"]} added`);
       onOpenChange(false);
     },
     onError: () => setErrors({ root: "Couldn't save that. Check your connection and try again." }),
@@ -116,12 +123,17 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
   });
 
   const busy = save.isPending || remove.isPending;
+  const dirty = JSON.stringify(v) !== JSON.stringify(start) && !busy;
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   return (
     <>
         <SheetHeader>
-          <SheetTitle>{editing ? "Extra money" : "Add extra money"}</SheetTitle>
-          {editing ? null : <SheetDescription>Money that doesn&rsquo;t come every month.</SheetDescription>}
+          <SheetTitle>{editing ? "Edit extra money" : "Add extra money"}</SheetTitle>
+          <SheetDescription>Money that doesn&rsquo;t come every month, like a bonus or a refund.</SheetDescription>
         </SheetHeader>
 
         <form
@@ -184,26 +196,23 @@ function OneOffFormBody({ onOpenChange, currency, locale, receipt }: Props) {
 
           <FormError message={errors.root} />
 
-          <SheetFooter>
-            {editing ? (
-              <Button
-                type="button"
-                variant={confirmDelete ? "danger" : "ghost"}
-                disabled={busy}
-                onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
-                className="sm:mr-auto"
-              >
-                {confirmDelete ? "Delete it" : "Delete"}
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
-                Cancel
-              </Button>
-            )}
-            <Button type="submit" disabled={busy || v.amountPaise <= 0}>
-              {save.isPending ? "Saving…" : v.amountPaise <= 0 ? "Enter an amount" : editing ? "Save changes" : "Add it"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={v.amountPaise <= 0 ? "Enter an amount" : editing ? "Save changes" : "Add extra money"}
+            pending={save.isPending}
+            submitDisabled={busy || v.amountPaise <= 0}
+            onCancel={() => onOpenChange(false)}
+            destructive={
+              editing
+                ? {
+                    label: "Delete",
+                    disabled: busy,
+                    confirmTitle: "Delete this money?",
+                    confirmDescription: "It comes off that month's income. You can undo right after.",
+                    onConfirm: () => remove.mutate(),
+                  }
+                : null
+            }
+          />
         </form>
     </>
   );

@@ -39,7 +39,7 @@ export function ProfileSheet({ open, onOpenChange, user }: Props) {
       <SheetContent side="bottom">
         <SheetHeader>
           <SheetTitle>
-            <span className="font-display text-2xl tracking-tight">Profile</span>
+            Profile
           </SheetTitle>
         </SheetHeader>
 

@@ -5,17 +5,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
-  SheetFooter,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { ColorPicker } from "./ColorPicker";
 import { IconPicker } from "./IconPicker";
@@ -26,6 +24,7 @@ import { createCategoryAction, updateCategoryAction, type ActionResult } from ".
 import { describeUse, isInUse, type CategoryStat } from "../lib/overview";
 import { suggestIcon } from "../lib/suggest-icon";
 import type { PlainCategory } from "@/db/repositories/categories";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -108,9 +107,14 @@ export function CategoryForm({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent dirty={form.formState.isDirty && !mutation.isPending}>
         <SheetHeader>
           <SheetTitle>{editing ? "Edit category" : "New category"}</SheetTitle>
+          <SheetDescription>
+            {editing
+              ? "Renaming or recolouring updates everything already in it."
+              : "A group for your spending or your bills, with its own icon and colour."}
+          </SheetDescription>
         </SheetHeader>
 
         <form
@@ -173,30 +177,16 @@ export function CategoryForm({
 
           <FormError message={form.formState.errors.root?.message} />
 
-          <SheetFooter className="pt-2">
-            {editing && category && onDelete ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-(--danger-text) sm:mr-auto"
-                onClick={() => onDelete(category)}
-                disabled={mutation.isPending}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden /> Delete category
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Saving…" : editing ? "Save changes" : "Add category"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={editing ? "Save changes" : "Add category"}
+            pending={mutation.isPending}
+            onCancel={() => onOpenChange(false)}
+            destructive={
+              editing && category && onDelete
+                ? { label: "Delete category", onClick: () => onDelete(category) }
+                : null
+            }
+          />
         </form>
       </SheetContent>
     </Sheet>

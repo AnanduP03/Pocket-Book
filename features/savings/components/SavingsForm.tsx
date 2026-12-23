@@ -9,13 +9,12 @@ import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
-  SheetFooter,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -36,6 +35,7 @@ import { formatCurrency } from "@/lib/format/money";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
 import { todayUtc } from "@/lib/format/date";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Mode = "deposit" | "withdrawal";
 
@@ -153,23 +153,21 @@ export function SavingsForm({
     onError: (err) => form.setError("root", { message: err.message }),
   });
 
-  const title = mode === "deposit" ? "Add deposit" : "Withdraw";
-  const submitLabel =
-    mode === "deposit"
-      ? mutation.isPending
-        ? "Saving…"
-        : "Add deposit"
-      : mutation.isPending
-        ? "Saving…"
-        : "Withdraw";
+  const title = mode === "deposit" ? "Add to savings" : "Take out of savings";
+  const submitLabel = mode === "deposit" ? "Add deposit" : "Withdraw";
 
   const hasGoals = goals.length > 0;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent dirty={form.formState.isDirty && !mutation.isPending}>
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
+          <SheetDescription>
+            {mode === "deposit"
+              ? "Money you've moved into savings yourself."
+              : "Money you've taken out of savings to spend or cover something."}
+          </SheetDescription>
         </SheetHeader>
 
         <form
@@ -298,23 +296,11 @@ export function SavingsForm({
 
           <FormError message={form.formState.errors.root?.message} />
 
-          <SheetFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant={mode === "withdrawal" ? "danger" : "primary"}
-              disabled={mutation.isPending}
-            >
-              {submitLabel}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={submitLabel}
+            pending={mutation.isPending}
+            onCancel={() => onOpenChange(false)}
+          />
         </form>
       </SheetContent>
     </Sheet>

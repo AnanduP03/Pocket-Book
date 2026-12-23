@@ -10,13 +10,12 @@ import { Sparkles } from "lucide-react";
 import {
   Sheet,
   SheetContent,
-  SheetFooter,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
@@ -34,6 +33,7 @@ import {
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainVariable } from "@/db/repositories/variable";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -219,9 +219,12 @@ export function VariableForm({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent dirty={form.formState.isDirty && !mutation.isPending}>
         <SheetHeader>
           <SheetTitle>{editing ? "Edit expense" : "Log an expense"}</SheetTitle>
+          <SheetDescription>
+            {editing ? "Change what you spent, when, or where it goes." : "Something you spent, with the date and a category."}
+          </SheetDescription>
         </SheetHeader>
 
         <form
@@ -329,23 +332,11 @@ export function VariableForm({
 
           <FormError message={form.formState.errors.root?.message} />
 
-          <SheetFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending
-                ? "Saving…"
-                : editing
-                  ? "Save changes"
-                  : "Log expense"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={editing ? "Save changes" : "Log expense"}
+            pending={mutation.isPending}
+            onCancel={() => onOpenChange(false)}
+          />
         </form>
       </SheetContent>
     </Sheet>

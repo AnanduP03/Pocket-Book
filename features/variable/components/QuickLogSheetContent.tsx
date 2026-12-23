@@ -42,13 +42,10 @@ export default function QuickLogSheetContent({
   if (isDesktop) {
     return (
       <SheetContent
-        className="max-w-lg gap-4 overflow-y-auto"
         aria-describedby="quick-log-desc"
       >
         <SheetHeader>
-          <SheetTitle>
-            <span className="font-display text-2xl tracking-tight">Quick log</span>
-          </SheetTitle>
+          <SheetTitle>Quick log</SheetTitle>
           <SheetDescription id="quick-log-desc">
             Log something you spent today. Press{" "}
             <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">
@@ -78,13 +75,12 @@ export default function QuickLogSheetContent({
   return (
     <SheetContent
       side="bottom"
-      className="max-h-[92dvh] gap-3 overflow-hidden rounded-t-card"
+      // The numpad needs the extra height; it doesn't scroll.
+      className="max-h-[92dvh] gap-3 overflow-hidden"
       aria-describedby="quick-log-desc"
     >
       <SheetHeader>
-        <SheetTitle>
-          <span className="font-display text-2xl tracking-tight">Quick log</span>
-        </SheetTitle>
+        <SheetTitle>Quick log</SheetTitle>
         <SheetDescription id="quick-log-desc">
           Log something you spent today.
         </SheetDescription>

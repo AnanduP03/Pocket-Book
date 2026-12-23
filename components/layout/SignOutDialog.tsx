@@ -48,7 +48,7 @@ export function SignOutDialog({ children, onBeforeSignOut }: Props) {
         overlayClassName="z-[60] backdrop-blur-[6px] bg-black/40"
       >
         <div className="flex flex-col gap-2 pr-8">
-          <DialogTitle className="font-display text-2xl tracking-tight">
+          <DialogTitle>
             Sign out?
           </DialogTitle>
           <DialogDescription>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -33,6 +33,7 @@ import {
 import { amountTimeline, monthLabel, pastPayLine, paydaySentence, shortDate, statusLine } from "../lib/view-model";
 import { MonthSelect } from "./MonthSelect";
 import type { PlainIncomeSource } from "@/db/repositories/income";
+import { SheetMoreMenu } from "@/features/shared/components/SheetMoreMenu";
 
 type Props = {
   open: boolean;
@@ -87,6 +88,12 @@ function SourceSheetBody({
     status.kind === "due_today" || status.kind === "late" ? "record" : "none",
   );
   const [error, setError] = useState<string | null>(null);
+  // Panels opened from the More menu can sit below the fold; bring them in.
+  useEffect(() => {
+    if (panel === "amount" || panel === "stop" || panel === "delete") {
+      document.getElementById(`src-panel-${panel}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [panel]);
   const [amount, setAmount] = useState(() =>
     receipt && receipt.status === "received" ? receipt.amountPaise : expected,
   );
@@ -173,13 +180,27 @@ function SourceSheetBody({
 
   return (
     <>
-        <SheetHeader>
-          <SheetTitle>{source.name}</SheetTitle>
-          <SheetDescription>
-            {paydaySentence(source)}
-            {stopped ? ` Ends after ${monthLabel(source.endPeriod!, locale)}.` : ""}
-          </SheetDescription>
-        </SheetHeader>
+        <div className="flex items-start gap-2 pr-10">
+          <SheetHeader className="min-w-0 flex-1">
+            <SheetTitle>{source.name}</SheetTitle>
+            <SheetDescription>
+              {paydaySentence(source)}
+              {stopped ? ` Ends after ${monthLabel(source.endPeriod!, locale)}.` : ""}
+            </SheetDescription>
+          </SheetHeader>
+          <SheetMoreMenu
+            label={`More for ${source.name}`}
+            disabled={busy}
+            items={[
+              { label: "Edit name and payday", onSelect: () => onEditDetails(source) },
+              { label: "Change amount", onSelect: () => setPanel("amount") },
+              stopped
+                ? { label: "Resume", onSelect: () => stop.mutate(null) }
+                : { label: "Stop this income", onSelect: () => setPanel("stop") },
+              { label: "Delete", danger: true, onSelect: () => setPanel("delete") },
+            ]}
+          />
+        </div>
 
         {/* The month's payment */}
         <section aria-labelledby="src-month" className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
@@ -258,15 +279,10 @@ function SourceSheetBody({
             <h3 id="src-amounts" className="text-sm font-semibold text-(--muted)">
               Amount
             </h3>
-            {panel !== "amount" ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setPanel("amount")} disabled={busy}>
-                Change amount
-              </Button>
-            ) : null}
           </div>
 
           {panel === "amount" ? (
-            <div className="flex flex-col gap-4 rounded-card border border-(--border) p-4">
+            <div id="src-panel-amount" className="flex flex-col gap-4 rounded-card border border-(--border) p-4">
               <FormField>
                 <Label htmlFor="new-amount">New take-home amount</Label>
                 <MoneyInput id="new-amount" valueMinor={newAmount} onChangeMinor={setNewAmount} currency={currency} locale={locale} />
@@ -334,9 +350,9 @@ function SourceSheetBody({
 
         <FormError message={error ?? undefined} />
 
-        {/* Less common actions */}
+        {/* Less common actions, opened from the More menu */}
         {panel === "stop" ? (
-          <div className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
+          <div id="src-panel-stop" className="flex flex-col gap-3 rounded-card border border-(--border) p-4">
             <FormField>
               <Label htmlFor="stop-month">Last month it pays for</Label>
               <MonthSelect id="stop-month" value={endPeriod} onChange={setEndPeriod} current={current} locale={locale} />
@@ -352,7 +368,7 @@ function SourceSheetBody({
             </div>
           </div>
         ) : panel === "delete" ? (
-          <div className="flex flex-col gap-3 rounded-card border border-(--danger)/50 p-4">
+          <div id="src-panel-delete" className="flex flex-col gap-3 rounded-card border border-(--danger)/50 p-4">
             <p className="text-sm text-(--text)">
               Delete {source.name} and every payment recorded for it? Free cash for past months will no longer include it.
               To end it from now on and keep the past, stop it instead.
@@ -369,25 +385,7 @@ function SourceSheetBody({
               </Button>
             </div>
           </div>
-        ) : (
-          <div className="flex flex-wrap gap-2 border-t border-(--border) pt-4">
-            <Button type="button" variant="ghost" size="sm" onClick={() => onEditDetails(source)} disabled={busy}>
-              Edit name and payday
-            </Button>
-            {stopped ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => stop.mutate(null)} disabled={busy}>
-                Resume
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setPanel("stop")} disabled={busy}>
-                Stop this income
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="sm" onClick={() => setPanel("delete")} disabled={busy} className="text-(--danger-text)">
-              Delete
-            </Button>
-          </div>
-        )}
+        ) : null}
     </>
   );
 }
