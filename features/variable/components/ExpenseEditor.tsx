@@ -159,7 +159,7 @@ export function ExpenseEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain [&>*]:shrink-0">
         {isDesktop ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="expense-amount">Amount</Label>
@@ -174,7 +174,7 @@ export function ExpenseEditor({
             />
           </div>
         ) : (
-          <div className="flex items-baseline justify-center gap-2 py-2 text-(--text)">
+          <div className="flex items-baseline justify-center gap-2 text-(--text)">
             <span className="font-display text-3xl text-(--muted)" aria-hidden>
               {symbol}
             </span>
@@ -233,17 +233,6 @@ export function ExpenseEditor({
           ) : null}
         </div>
 
-        <Input
-          id="expense-label"
-          type="text"
-          autoComplete="off"
-          maxLength={280}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={onEnter}
-          placeholder="Label, like Lunch or Petrol (optional)"
-          aria-label="Label"
-        />
 
         {!showAll ? (
           <div
@@ -312,24 +301,25 @@ export function ExpenseEditor({
           </div>
         )}
 
-        {showTags ? (
-          <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setShowTags(true)}
-            className="min-h-11 self-start px-1 text-sm text-(--muted) underline-offset-2 hover:text-(--text) hover:underline"
-          >
-            Add tags
-          </button>
-        )}
+
+        <Input
+          id="expense-label"
+          type="text"
+          autoComplete="off"
+          maxLength={280}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onKeyDown={onEnter}
+          placeholder="Label, like Lunch or Petrol (optional)"
+          aria-label="Label"
+        />
 
         {validPresets.length > 0 && onPreset ? (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5 text-sm font-medium text-(--muted)">
               <Zap className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden /> Presets
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
               {validPresets.map((p) => {
                 const cat = categoryById.get(p.categoryId);
                 return (
@@ -348,6 +338,19 @@ export function ExpenseEditor({
             </div>
           </div>
         ) : null}
+
+        {showTags ? (
+          <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowTags(true)}
+            className="min-h-11 self-start px-1 text-sm text-(--muted) underline-offset-2 hover:text-(--text) hover:underline"
+          >
+            Add tags
+          </button>
+        )}
+
 
         <FormError message={error} />
       </div>

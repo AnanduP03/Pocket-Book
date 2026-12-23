@@ -75,9 +75,13 @@ export default function QuickLogSheetContent({
       <SheetHeader>
         <SheetTitle>Quick log</SheetTitle>
         <SheetDescription id="quick-log-desc">
-          Log something you spent. Press{" "}
-          <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">N</kbd> to
-          open this from anywhere.
+          Log something you spent.
+          {/* A keyboard shortcut means nothing on a phone. */}
+          <span className="hidden lg:inline">
+            {" "}Press{" "}
+            <kbd className="rounded-xs border border-(--border) bg-(--surface-2) px-1 font-mono text-caption">N</kbd> to
+            open this from anywhere.
+          </span>
         </SheetDescription>
         <Link
           href="/income?add=oneoff"
