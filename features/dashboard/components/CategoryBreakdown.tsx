@@ -236,7 +236,7 @@ export function CategoryBreakdown({ currency, locale }: Props) {
         <div className="rounded-input border border-dashed border-(--border) bg-(--surface-2)/30 p-6 text-center text-sm text-(--muted)">
           {tab === "Variable"
             ? `No variable spending logged for ${monthLabel}.`
-            : `No fixed renewals fell in ${monthLabel} — quarterly or yearly bills only show up on their renewal months.`}
+            : `No fixed renewals fell in ${monthLabel}. Quarterly or yearly bills only show up on their renewal months.`}
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-[1fr_2fr] md:items-center">

@@ -37,6 +37,8 @@ export const metadata: Metadata = {
   description:
     "A calm personal finance tracker built around free cash and recurring commitments.",
   applicationName: "Pocketbook",
+  // Private app: keep every page, sign-in included, out of search results.
+  robots: { index: false, follow: false },
   twitter: { card: "summary_large_image" },
   appleWebApp: {
     capable: true,

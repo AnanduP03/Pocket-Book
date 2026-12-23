@@ -106,8 +106,8 @@ export function PresetsScreen({ initial, categories }: Props) {
             <Zap className="h-4 w-4 text-(--text)" />
           </span>
           <p className="max-w-xs text-sm text-(--muted)">
-            No presets yet. Add one — say <em>Coffee · ₹250</em> — and it appears
-            at the top of the quick-log sheet.
+            No presets yet. Add one (say <em>Coffee · ₹250</em>) and it appears
+            at the top of the Quick log sheet.
           </p>
         </Card>
       ) : (

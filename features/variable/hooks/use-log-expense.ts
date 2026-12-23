@@ -59,12 +59,12 @@ async function runLog(
     });
     await reconcile(queryClient);
   } else if (outcome.status === "signed-out") {
-    toast(`Saved on this device${where} — sign in again to sync it`, {
+    toast(`Saved on this device${where}. Sign in again to sync it.`, {
       id,
       duration: 6000,
     });
   } else if (outcome.status === "queued") {
-    toast(`Saved offline${where} — will sync when you're back online`, {
+    toast(`Saved offline${where}. It'll sync when you're back online.`, {
       id,
       duration: 5000,
     });

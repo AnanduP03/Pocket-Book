@@ -27,7 +27,7 @@ export function StarterCategoriesEmpty({
     startSeeding(async () => {
       const res = await seedStarterCategoriesAction().catch(() => null);
       if (!res || !res.ok) {
-        toast.error(res?.error.message ?? "Couldn't add categories — try again");
+        toast.error(res?.error.message ?? "Couldn't add categories. Try again.");
         return;
       }
       toast.success(
@@ -43,7 +43,7 @@ export function StarterCategoriesEmpty({
       <p>
         {hasAnyCategory
           ? "Add a Variable category to start quick-logging expenses."
-          : "Pick a few categories to start logging — Food, Travel, Health and more."}
+          : "Pick a few categories to start logging, like Food, Travel and Health."}
       </p>
       {hasAnyCategory ? null : (
         <Button
