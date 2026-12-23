@@ -78,7 +78,7 @@ export function PayStatementSheet({ open, onOpenChange, cardId, cardName, statem
           <FormField>
             <Label htmlFor="pay-amount">Amount paid</Label>
             <MoneyInput id="pay-amount" valueMinor={amount} onChangeMinor={setAmount} currency={currency} locale={locale} />
-            <FormHint>Pre-filled with what Pocketbook has on this statement. Change it to what you actually paid.</FormHint>
+            <FormHint>Filled in from this bill. Change it if you paid a different amount.</FormHint>
           </FormField>
           <FormField>
             <Label htmlFor="pay-date">Paid on</Label>

@@ -23,8 +23,11 @@ export type PlainCardPayment = {
   id: string;
   cardId: string;
   closesOn: Date;
-  amountPaise: number;
-  paidOn: Date;
+  /** The bank's bill amount, when entered. */
+  billedPaise: number | null;
+  /** Null, with paidOn, while the bill isn't paid. */
+  amountPaise: number | null;
+  paidOn: Date | null;
 };
 
 /** One amount on a card: an expense, or a bill charged to it. */
@@ -51,8 +54,9 @@ const toPayment = (d: LeanPayment): PlainCardPayment => ({
   id: d._id.toString(),
   cardId: d.cardId.toString(),
   closesOn: d.closesOn,
-  amountPaise: d.amountPaise,
-  paidOn: d.paidOn,
+  billedPaise: d.billedPaise ?? null,
+  amountPaise: d.amountPaise ?? null,
+  paidOn: d.paidOn ?? null,
 });
 
 /** The user's cards, oldest first. Archived ones only when asked. */
@@ -90,7 +94,7 @@ export async function createCard(userId: string, input: CardInput): Promise<Plai
 }
 
 /**
- * Change a card. When its statement day moves, the "paid" marks move with
+ * Change a card. When its statement day moves, the bill amounts and "paid" marks move with
  * it in the same transaction, so a bill already paid doesn't come back.
  */
 export async function updateCard(
@@ -124,7 +128,7 @@ export async function updateCard(
   });
 }
 
-/** Statement-paid marks for the user's cards, closing on or after `since`. */
+/** Bill amounts and paid marks for the user's cards, closing on or after `since`. */
 export async function listCardPayments(userId: string, since: Date): Promise<PlainCardPayment[]> {
   await connectDb();
   const docs = await CardPayment.find({ userId: oid(userId), closesOn: { $gte: since } })
@@ -158,8 +162,32 @@ export async function unmarkStatementPaid(
 ): Promise<boolean> {
   if (!isObjectId(cardId)) return false;
   await connectDb();
-  const res = await CardPayment.deleteOne({ userId: oid(userId), cardId: oid(cardId), closesOn }).exec();
+  const key = { userId: oid(userId), cardId: oid(cardId), closesOn, paidOn: { $ne: null } };
+  // Keep the row when it also holds the bill amount.
+  const kept = await CardPayment.updateOne(
+    { ...key, billedPaise: { $ne: null } },
+    { $set: { amountPaise: null, paidOn: null } },
+  ).exec();
+  if (kept.matchedCount === 1) return true;
+  const res = await CardPayment.deleteOne({ ...key, billedPaise: null }).exec();
   return res.deletedCount === 1;
+}
+
+/** Set the bank's bill amount for a statement; null clears it. Payment is untouched. */
+export async function setBillAmount(
+  userId: string,
+  cardId: string,
+  closesOn: Date,
+  billedPaise: number | null,
+): Promise<void> {
+  await connectDb();
+  const key = { userId: oid(userId), cardId: oid(cardId), closesOn };
+  if (billedPaise === null) {
+    await CardPayment.updateOne(key, { $set: { billedPaise: null } }).exec();
+    await CardPayment.deleteOne({ ...key, billedPaise: null, paidOn: null }).exec();
+    return;
+  }
+  await CardPayment.updateOne(key, { $set: { billedPaise } }, { upsert: true, runValidators: true }).exec();
 }
 
 /**

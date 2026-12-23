@@ -27,7 +27,7 @@ describe("buildCardsOverview", () => {
     const o = buildCardsOverview(
       cards,
       charges,
-      [{ cardId: "a", closesOn: d(2026, 12, 2), amountPaise: 4000, paidOn: d(2026, 12, 5) }],
+      [{ cardId: "a", closesOn: d(2026, 12, 2), billedPaise: null, amountPaise: 4000, paidOn: d(2026, 12, 5) }],
       d(2026, 12, 24),
     );
     expect(o.unpaidPaise).toBe(2500);
@@ -41,7 +41,7 @@ describe("removed cards and Home's line", () => {
   it("keeps a removed card until what's on it is paid", () => {
     const charges = [{ cardId: "a", date: d(2026, 12, 10), amountPaise: 900 }];
     expect(buildCardsOverview([card], charges, [], today).unpaidPaise).toBe(900);
-    const paid = [{ cardId: "a", closesOn: d(2026, 12, 15), amountPaise: 900, paidOn: d(2026, 12, 20) }];
+    const paid = [{ cardId: "a", closesOn: d(2026, 12, 15), billedPaise: null, amountPaise: 900, paidOn: d(2026, 12, 20) }];
     expect(buildCardsOverview([card], charges, paid, today).cards).toHaveLength(0);
   });
 
@@ -58,5 +58,18 @@ describe("removed cards and Home's line", () => {
     );
     expect(cardsGlance(o)).toMatchObject({ totalPaise: 1450, next: { name: "Axis", amountPaise: 900, daysToDue: 11 } });
     expect(cardsGlance(buildCardsOverview([card], [], [], today))).toBeNull();
+  });
+});
+
+describe("bills with no amount yet", () => {
+  it("are counted separately, and not for removed cards", () => {
+    const card = { id: "a", name: "Axis", statementDay: 13, dueDays: 20 };
+    const today = d(2026, 12, 24);
+    const o = buildCardsOverview([card, { ...card, id: "b", archived: true }], [], [], today);
+    expect([o.awaitingAmount, o.unpaidPaise]).toEqual([1, 0]);
+    const billed = [{ cardId: "a", closesOn: d(2026, 12, 13), billedPaise: 700, amountPaise: null, paidOn: null }];
+    const after = buildCardsOverview([card], [], billed, today);
+    expect([after.awaitingAmount, after.unpaidPaise]).toEqual([0, 700]);
+    expect(cardsGlance(after)!.next).toMatchObject({ amountPaise: 700, daysToDue: 9 });
   });
 });

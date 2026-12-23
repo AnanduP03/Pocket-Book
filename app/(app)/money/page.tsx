@@ -1,6 +1,7 @@
 import { todayInTimeZone } from "@/lib/format/date";
 import Link from "next/link";
 import { ChartColumn, CreditCard, HandCoins, PiggyBank, ArrowDownToLine, Settings, Tags, Target, FileText } from "lucide-react";
+import { awaitingAmount } from "@/features/cards/lib/statement";
 import { fetchCards } from "@/features/cards/queries";
 import { fetchBudgets } from "@/features/budgets/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -120,9 +121,10 @@ export default async function MoneyPage() {
     .map((v) => {
       const owed = v.statements.filter((s) => s.status === "due" || s.status === "overdue");
       const next = owed.at(-1);
+      const waiting = next || v.card.archived ? null : awaitingAmount(v.statements);
       const overdue = owed.some((s) => s.status === "overdue");
       return {
-        sort: next ? next.dueOn.getTime() : Infinity,
+        sort: (next ?? waiting)?.dueOn.getTime() ?? Infinity,
         item: {
           key: v.card.id,
           title: v.card.name,
@@ -130,8 +132,10 @@ export default async function MoneyPage() {
             ? overdue
               ? `was due ${shortDay(next.dueOn)}`
               : `due ${shortDay(next.dueOn)}`
-            : `${money(v.openPaise)} so far, closes ${shortDay(v.statements[0]!.closesOn)}`,
-          amount: next ? money(v.unpaidPaise) : "Nothing due",
+            : waiting
+              ? `bill due ${shortDay(waiting.dueOn)}, amount not entered`
+              : `${money(v.openPaise)} so far, closes ${shortDay(v.statements[0]!.closesOn)}`,
+          amount: next ? money(v.unpaidPaise) : waiting ? "Enter amount" : "Nothing due",
           tone: overdue ? "danger" : next && next.daysToDue <= 3 ? "warn" : undefined,
         } satisfies SectionItem,
       };

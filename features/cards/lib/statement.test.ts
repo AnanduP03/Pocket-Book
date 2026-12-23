@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  awaitingAmount,
   bestCardToday,
   cardStatements,
   closingDate,
   daysToPay,
   movedClosingDate,
   statementFor,
+  statementsToShow,
   unpaidTotal,
 } from "./statement";
 
@@ -76,13 +78,13 @@ describe("cardStatements", () => {
     expect(unpaidTotal(s)).toBe(1500);
   });
 
-  it("knows paid, paid late, overdue and empty statements", () => {
-    const pay = (paidOn: Date) => [{ closesOn: d(2026, 12, 15), amountPaise: 1500, paidOn }];
+  it("knows paid, paid late, overdue and unknown statements", () => {
+    const pay = (paidOn: Date) => [{ closesOn: d(2026, 12, 15), billedPaise: null, amountPaise: 1500, paidOn }];
     const at = d(2027, 1, 10);
     expect(cardStatements(rule, spends, pay(d(2026, 12, 20)), at, 1)[1]!.status).toBe("paid");
     expect(cardStatements(rule, spends, pay(d(2027, 1, 8)), at, 1)[1]!.status).toBe("paid_late");
     expect(cardStatements(rule, spends, [], at, 1)[1]!.status).toBe("overdue");
-    expect(cardStatements(rule, [], [], at, 1)[1]!.status).toBe("empty");
+    expect(cardStatements(rule, [], [], at, 1)[1]!.status).toBe("unknown");
     expect(unpaidTotal(cardStatements(rule, spends, pay(d(2026, 12, 20)), at, 1))).toBe(0);
   });
 });
@@ -111,5 +113,41 @@ describe("movedClosingDate", () => {
         expect(new Set(moved).size).toBe(14);
       }
     }
+  });
+});
+
+describe("the bank's bill amount", () => {
+  const rule = { statementDay: 15, dueDays: 20 };
+  const today = d(2026, 12, 24);
+  const spends = [{ date: d(2026, 12, 10), amountPaise: 500 }];
+  const rec = (billedPaise: number | null, paid = false) => [
+    { closesOn: d(2026, 12, 15), billedPaise, amountPaise: paid ? 900 : null, paidOn: paid ? d(2026, 12, 20) : null },
+  ];
+
+  it("replaces the logged total and is what's owed", () => {
+    const s = cardStatements(rule, spends, rec(900), today, 1);
+    expect(s[1]).toMatchObject({ totalPaise: 900, loggedPaise: 500, billedPaise: 900, status: "due", payment: null });
+    expect(unpaidTotal(s)).toBe(900);
+    expect(cardStatements(rule, spends, rec(900, true), today, 1)[1]!.status).toBe("paid");
+  });
+
+  it("zero means nothing to pay, even with spends logged", () => {
+    const s = cardStatements(rule, spends, rec(0), today, 1);
+    expect(s[1]!.status).toBe("empty");
+    expect(awaitingAmount(s)).toBeNull();
+  });
+
+  it("a generated bill with nothing on it waits for its amount until it's past due", () => {
+    expect(awaitingAmount(cardStatements(rule, [], [], today))!.daysToDue).toBe(11);
+    expect(awaitingAmount(cardStatements(rule, [], [], d(2027, 1, 8)))).toBeNull();
+  });
+
+  it("lists the open and latest bills, and older ones only with something on them", () => {
+    expect(statementsToShow(cardStatements(rule, [], [], today)).map((x) => iso(x.closesOn))).toEqual([
+      "2027-01-15",
+      "2026-12-15",
+    ]);
+    const old = [{ date: d(2026, 10, 10), amountPaise: 100 }];
+    expect(statementsToShow(cardStatements(rule, old, [], today))).toHaveLength(3);
   });
 });

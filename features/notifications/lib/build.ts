@@ -44,7 +44,8 @@ export type NotificationInput = {
     name: string;
     /** ISO date the statement closed. */
     closesOn: string;
-    amountPaise: number;
+    /** Null: the bill is out but its amount hasn't been entered. */
+    amountPaise: number | null;
     /** Days to the due date; negative once past. */
     daysToDue: number;
   }[];
@@ -91,6 +92,8 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     for (const c of input.cardStatements ?? []) {
       const key = `card-${c.cardId}@${c.closesOn.slice(0, 10)}`;
       if (c.daysToDue < 0) {
+        // Can't call a bill overdue without knowing there was one.
+        if (c.amountPaise === null) continue;
         out.push({
           id: `${key}-overdue`,
           tone: "warning",
@@ -103,7 +106,10 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
           id: `${key}-soon`,
           tone: "warning",
           title: `${c.name} bill is due ${c.daysToDue === 0 ? "today" : c.daysToDue === 1 ? "tomorrow" : `in ${c.daysToDue} days`}`,
-          detail: `${format(c.amountPaise)} to pay.`,
+          detail:
+            c.amountPaise === null
+              ? "Enter the bill amount, or 0 if there's nothing to pay."
+              : `${format(c.amountPaise)} to pay.`,
           href: "/cards",
         });
       } else {
@@ -111,7 +117,10 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
           id: `${key}-out`,
           tone: "info",
           title: `${c.name} bill is out`,
-          detail: `${format(c.amountPaise)}, due in ${c.daysToDue} days.`,
+          detail:
+            c.amountPaise === null
+              ? `Due in ${c.daysToDue} days. Enter the amount to keep track of it.`
+              : `${format(c.amountPaise)}, due in ${c.daysToDue} days.`,
           href: "/cards",
         });
       }
