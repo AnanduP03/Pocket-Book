@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, Loader2, Trash2 } from "lucide-react";
@@ -104,6 +104,7 @@ function GoalEditorForm({
   locale,
 }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   const isNew = goal === null;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -182,6 +183,8 @@ function GoalEditorForm({
         }
         toast.success("Goal deleted");
         onOpenChange(false);
+        // The goal's own page no longer exists; land on Savings.
+        if (pathname.startsWith("/savings/goals/")) router.replace("/savings");
         router.refresh();
       },
     });
