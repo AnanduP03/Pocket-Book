@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { FormError, FormField } from "@/components/ui/form-field";
@@ -17,6 +16,7 @@ import { todayUtc } from "@/lib/format/date";
 import { createReceivableAction, updateReceivableAction, type ActionResult } from "../actions";
 import { TYPE_LABELS, TYPE_OPTIONS, type RType } from "../lib/labels";
 import type { PlainReceivable } from "@/db/repositories/receivables";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -41,17 +41,24 @@ function addMonth(d: Date): Date {
 }
 
 export function ReceivableForm(props: Props) {
+  const [dirty, setDirty] = useState(false);
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="bottom">
+      <SheetContent dirty={dirty}>
         {/* Content unmounts on close, so each open starts from fresh state. */}
-        <FormBody {...props} />
+        <FormBody {...props} onDirtyChange={setDirty} />
       </SheetContent>
     </Sheet>
   );
 }
 
-function FormBody({ onOpenChange, defaultCurrency, defaultLocale, receivable }: Props) {
+function FormBody({
+  onOpenChange,
+  defaultCurrency,
+  defaultLocale,
+  receivable,
+  onDirtyChange,
+}: Props & { onDirtyChange: (dirty: boolean) => void }) {
   const editing = Boolean(receivable);
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState(receivable?.principalPaise ?? 0);
@@ -92,21 +99,27 @@ function FormBody({ onOpenChange, defaultCurrency, defaultLocale, receivable }: 
         return;
       }
       await invalidateFor(queryClient, "receivables");
-      toast.success(editing ? "Saved" : `Added ${res.data.counterparty}`);
+      toast.success(editing ? "Changes saved" : `Added ${res.data.counterparty}`);
       onOpenChange(false);
     },
     onError: () => setErrors({ root: "Couldn't save that. Check your connection and try again." }),
   });
+
+  const snapshot = JSON.stringify([amount, who, type, purpose, dateOut, due, dueDate, counts]);
+  const [start] = useState(snapshot);
+  const dirty = snapshot !== start && !mutation.isPending;
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   const missing = amount <= 0 ? "Enter an amount" : who.trim() === "" ? "Add who has it" : due === "date" && !dueDate ? "Pick a date" : null;
 
   return (
     <>
       <SheetHeader>
-        <SheetTitle>{editing ? "Edit" : "Money owed to you"}</SheetTitle>
-        {editing ? null : (
-          <SheetDescription>A loan, a deposit or anything you paid that should come back.</SheetDescription>
-        )}
+        <SheetTitle>{editing ? "Edit money owed" : "Add money owed to you"}</SheetTitle>
+        <SheetDescription>A loan, a deposit or anything you paid that should come back.</SheetDescription>
       </SheetHeader>
 
       <form
@@ -204,14 +217,12 @@ function FormBody({ onOpenChange, defaultCurrency, defaultLocale, receivable }: 
 
         <FormError message={errors.root} />
 
-        <SheetFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending || missing !== null}>
-            {mutation.isPending ? "Saving…" : (missing ?? (editing ? "Save changes" : "Add"))}
-          </Button>
-        </SheetFooter>
+        <SheetFormFooter
+          submitLabel={missing ?? (editing ? "Save changes" : "Add money owed")}
+          pending={mutation.isPending}
+          submitDisabled={missing !== null}
+          onCancel={() => onOpenChange(false)}
+        />
       </form>
     </>
   );

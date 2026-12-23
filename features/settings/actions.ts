@@ -112,7 +112,6 @@ export async function updateSavingsGoalsAction(
     });
     revalidatePath("/dashboard");
     revalidatePath("/savings");
-    revalidatePath("/savings/goals");
     revalidatePath("/settings");
     return ok(updated);
   } catch (err) {

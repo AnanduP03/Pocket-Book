@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
@@ -41,6 +40,20 @@ const KIND_ICON = {
   month_surplus: CalendarCheck,
   month_cover: HandCoins,
 };
+
+const SWEEP_PREFIX = "Month-end sweep — ";
+
+/** Sweep notes are written by the app ("Month-end sweep — June 2026 ·
+ *  Goal"); the row already says it's a sweep and names the goal, so show
+ *  just the month. Notes people typed are shown as they are. */
+function displayNote(e: PlainSavingsEntry): string | null {
+  if (!e.note) return null;
+  if (e.kind === "month_surplus" && e.note.startsWith(SWEEP_PREFIX)) {
+    const month = e.note.slice(SWEEP_PREFIX.length).split(" · ")[0]?.trim();
+    return month ? `for ${month}` : null;
+  }
+  return e.note;
+}
 
 export function SavingsList({
   entries,
@@ -98,15 +111,12 @@ export function SavingsList({
                 <p className="truncate text-sm font-medium text-(--text)">
                   {KIND_LABEL[e.kind]}
                 </p>
-                {e.kind === "month_surplus" || e.kind === "month_cover" ? (
-                  <Badge tone="muted">Auto</Badge>
-                ) : null}
               </div>
               <p className="text-xs text-(--muted)">
                 {[
                   formatDate(new Date(e.effectiveDate), locale),
                   e.goalId && goalNames[e.goalId] ? `${credit ? "to" : "from"} ${goalNames[e.goalId]}` : null,
-                  e.note,
+                  displayNote(e),
                 ]
                   .filter(Boolean)
                   .join(", ")}

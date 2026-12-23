@@ -77,7 +77,7 @@ export function NotificationsMenu({ items }: { items: AppNotification[] }) {
       </button>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="max-h-[80dvh] overflow-y-auto">
+        <SheetContent>
           <SheetHeader>
             <SheetTitle>Notifications</SheetTitle>
             <SheetDescription>

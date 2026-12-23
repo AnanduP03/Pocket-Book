@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { FormError, FormField, FormHint } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,6 +16,7 @@ import { MonthSelect } from "./MonthSelect";
 import type { PlainIncomeSource } from "@/db/repositories/income";
 import { paydayFor, shiftPeriod, type PaidFor, type PaydayKind, type Period, type WeekendShift } from "../lib/ledger";
 import { monthLabel, shortDate } from "../lib/view-model";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -59,20 +59,29 @@ function initial(source: PlainIncomeSource | undefined, current: Period): Values
 }
 
 export function SourceForm(props: Props) {
+  const [dirty, setDirty] = useState(false);
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="bottom">
+      <SheetContent dirty={dirty}>
         {/* Content unmounts on close, so each open starts from fresh state. */}
-        <SourceFormBody {...props} />
+        <SourceFormBody {...props} onDirtyChange={setDirty} />
       </SheetContent>
     </Sheet>
   );
 }
 
-function SourceFormBody({ onOpenChange, currency, locale, current, source }: Props) {
+function SourceFormBody({
+  onOpenChange,
+  currency,
+  locale,
+  current,
+  source,
+  onDirtyChange,
+}: Props & { onDirtyChange: (dirty: boolean) => void }) {
   const editing = Boolean(source);
   const queryClient = useQueryClient();
-  const [v, setV] = useState<Values>(() => initial(source, current));
+  const [start] = useState<Values>(() => initial(source, current));
+  const [v, setV] = useState<Values>(start);
   const [errors, setErrors] = useState<Partial<Record<keyof Values | "root", string>>>({});
 
   const set = <K extends keyof Values>(k: K, val: Values[K]) => setV((p) => ({ ...p, [k]: val }));
@@ -108,16 +117,24 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
     onError: () => setErrors({ root: "Couldn't save that. Check your connection and try again." }),
   });
 
+  const dirty = JSON.stringify(v) !== JSON.stringify(start) && !mutation.isPending;
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
   const nameMissing = v.name.trim() === "";
   const amountMissing = !editing && v.amountPaise <= 0;
 
   return (
     <>
         <SheetHeader>
-          <SheetTitle>{editing ? "Edit income" : "Add regular income"}</SheetTitle>
-          {editing ? null : (
-            <SheetDescription>Money that arrives every month, like a salary or rent.</SheetDescription>
-          )}
+          <SheetTitle>{editing ? "Edit regular income" : "Add regular income"}</SheetTitle>
+          <SheetDescription>
+            {editing
+              ? "The name and payday. To change the amount, use Change amount on its page."
+              : "Money that arrives every month, like a salary or rent."}
+          </SheetDescription>
         </SheetHeader>
 
         <form
@@ -250,14 +267,12 @@ function SourceFormBody({ onOpenChange, currency, locale, current, source }: Pro
 
           <FormError message={errors.root} />
 
-          <SheetFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending || nameMissing || amountMissing}>
-              {mutation.isPending ? "Saving…" : editing ? "Save changes" : amountMissing ? "Enter an amount" : "Add income"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={editing ? "Save changes" : amountMissing ? "Enter an amount" : "Add income"}
+            pending={mutation.isPending}
+            submitDisabled={nameMissing || amountMissing}
+            onCancel={() => onOpenChange(false)}
+          />
         </form>
     </>
   );

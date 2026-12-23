@@ -7,6 +7,7 @@ import { Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -59,9 +60,10 @@ export function FixedHistorySheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent>
         <SheetHeader>
-          <SheetTitle>{fixed ? `${fixed.name} — payments` : "History"}</SheetTitle>
+          <SheetTitle>{fixed ? `${fixed.name} payments` : "Payments"}</SheetTitle>
+          <SheetDescription>Every payment you&apos;ve recorded for this bill, newest first.</SheetDescription>
         </SheetHeader>
 
         {isLoading ? (

@@ -91,12 +91,12 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
       if (!item) return;
       const outcome = await retryRejected(item);
       if (outcome.status === "saved") {
-        toast.success("Saved");
+        toast.success("Expense saved");
         await invalidateFor(queryClient, "variable");
       } else if (outcome.status === "failed") {
         toast.error(outcome.message);
       } else {
-        toast("Still offline — it'll sync when you're back");
+        toast("Still offline. It'll sync when you're back.");
       }
     },
     [rejected, queryClient],
@@ -104,7 +104,7 @@ export function LogQueueSync({ userId }: { userId?: string | undefined }) {
 
   return (
     <Sheet open={reviewOpen && rejected.length > 0} onOpenChange={setReviewOpen}>
-      <SheetContent side="bottom" className="gap-4 overflow-y-auto rounded-t-card">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Needs attention</SheetTitle>
           <SheetDescription>

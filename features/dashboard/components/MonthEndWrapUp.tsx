@@ -104,9 +104,7 @@ function WrapUpSheet({ open, onOpenChange, data }: SheetProps) {
       <SheetContent side="bottom">
         <SheetHeader>
           <SheetTitle>
-            <span className="font-display text-xl tracking-tight">
-              {data.monthLabel} {data.year}
-            </span>
+            {data.monthLabel} {data.year}
           </SheetTitle>
         </SheetHeader>
 

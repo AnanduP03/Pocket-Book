@@ -1,23 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Loader2, Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormField } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
-import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 import {
   updateSavingsGoalsAction,
   type ActionResult,
@@ -76,20 +75,18 @@ function snapshot(goals: PlainNamedSavingsGoal[]): string {
 }
 
 /**
- * Bottom-sheet goal editor for both creating and editing a goal. Auto-saves
- * (debounced) — no Save button. Editing the sweep share rebalances the other
- * goals to keep the total at 100%. Deleting is available when editing.
+ * Goal editor for creating and editing a goal. Nothing is saved until Save,
+ * like every other form. Editing the sweep share rebalances the other goals
+ * to keep the total at 100%. Deleting is available when editing.
  */
 export function GoalEditor(props: Props) {
   const { open, onOpenChange, goal } = props;
+  const [dirty, setDirty] = useState(false);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="gap-4"
-      >
+      <SheetContent dirty={dirty}>
         {open ? (
-          <GoalEditorForm key={goal ? goal.id : "new"} {...props} />
+          <GoalEditorForm key={goal ? goal.id : "new"} {...props} onDirtyChange={setDirty} />
         ) : null}
       </SheetContent>
     </Sheet>
@@ -102,10 +99,11 @@ function GoalEditorForm({
   allGoals,
   currency,
   locale,
-}: Props) {
+  onDirtyChange,
+}: Props & { onDirtyChange: (dirty: boolean) => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const isNew = goal === null;
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [seed] = useState(() => {
     if (goal) {
@@ -148,14 +146,27 @@ function GoalEditorForm({
     target && target.name.trim() && target.amountPaise > 0,
   );
 
-  // Debounced auto-save: fire only once the target goal is valid and something
-  // actually changed. `mutate` is referentially stable, so it can be a dep.
+  const changed = snapshot(goals) !== initial;
+  const dirty = changed && !mutation.isPending;
   useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  function handleSave() {
     if (!targetValid || !sharesBalanced(goals)) return;
-    if (snapshot(goals) === initial) return; // nothing changed yet
-    const timer = setTimeout(() => mutate(goals), 700);
-    return () => clearTimeout(timer);
-  }, [goals, initial, targetValid, mutate]);
+    if (!changed) {
+      onOpenChange(false);
+      return;
+    }
+    mutate(goals, {
+      onSuccess: (res) => {
+        if (!res.ok) return;
+        toast.success(isNew ? `${target?.name.trim() ?? "Goal"} added` : "Goal saved");
+        onOpenChange(false);
+      },
+    });
+  }
 
   function patchTarget(partial: Partial<PlainNamedSavingsGoal>) {
     setGoals((prev) =>
@@ -182,6 +193,8 @@ function GoalEditorForm({
         }
         toast.success("Goal deleted");
         onOpenChange(false);
+        // The goal's own page no longer exists; land on Savings.
+        if (pathname.startsWith("/savings/goals/")) router.replace("/savings");
         router.refresh();
       },
     });
@@ -189,32 +202,15 @@ function GoalEditorForm({
 
   if (!target) return null;
 
-  const saveState = mutation.isPending
-    ? "saving"
-    : mutation.isSuccess
-      ? "saved"
-      : "idle";
 
   return (
     <>
       <SheetHeader>
-        <div className="flex items-center justify-between gap-3">
-          <SheetTitle>{isNew ? "New goal" : "Edit goal"}</SheetTitle>
-          <span
-            className="flex items-center gap-1 text-xs text-(--muted)"
-            aria-live="polite"
-          >
-            {saveState === "saving" ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Saving…
-              </>
-            ) : saveState === "saved" ? (
-              <>
-                <Check className="h-3 w-3 text-(--success-text)" aria-hidden /> Saved
-              </>
-            ) : null}
-          </span>
-        </div>
+        <SheetTitle>{isNew ? "New goal" : "Edit goal"}</SheetTitle>
+        <SheetDescription>
+          Something you&apos;re saving for, with a target and a date. Its share decides how much of each
+          month-end sweep it gets.
+        </SheetDescription>
       </SheetHeader>
 
       <div className="flex flex-col gap-4">
@@ -281,29 +277,25 @@ function GoalEditorForm({
           )}
         </FormField>
 
-        {!isNew ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="justify-start text-(--danger-text) hover:bg-(--danger)/10"
-            onClick={() => setConfirmingDelete(true)}
-          >
-            <Trash2 className="h-4 w-4" aria-hidden /> Delete goal
-          </Button>
-        ) : null}
       </div>
 
-      <ConfirmDialog
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-        title={`Delete "${target.name || "this goal"}"?`}
-        description="The goal is removed and the remaining goals' sweep shares rebalance to 100%. Saved money stays in your reserve."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          setConfirmingDelete(false);
-          handleDelete();
-        }}
+      <SheetFormFooter
+        submitLabel={isNew ? "Add goal" : "Save changes"}
+        pending={mutation.isPending}
+        submitDisabled={!targetValid || !sharesBalanced(goals)}
+        onSubmit={handleSave}
+        onCancel={() => onOpenChange(false)}
+        destructive={
+          isNew
+            ? null
+            : {
+                label: "Delete goal",
+                confirmTitle: `Delete "${target.name || "this goal"}"?`,
+                confirmDescription:
+                  "The other goals' sweep shares rebalance to 100%. Money already saved stays in Savings, outside any goal.",
+                onConfirm: handleDelete,
+              }
+        }
       />
     </>
   );

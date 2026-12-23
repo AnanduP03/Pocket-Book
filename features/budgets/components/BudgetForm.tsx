@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -13,7 +12,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -21,6 +19,7 @@ import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { qk } from "@/lib/query-keys";
 import { setBudgetAction } from "../actions";
 import type { BudgetEntry, BudgetPeriod } from "../lib/budget";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 type Props = {
   open: boolean;
@@ -65,6 +64,11 @@ function BudgetSheet({
   const [rollover, setRollover] = useState(current?.rollover ?? false);
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
+  const startAmount = current?.amountPaise ?? suggestionPaise ?? 0;
+  const dirty =
+    amount !== startAmount ||
+    period !== (current?.period ?? "month") ||
+    rollover !== (current?.rollover ?? false);
 
   function save(amountPaise: number) {
     setError(undefined);
@@ -94,7 +98,7 @@ function BudgetSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent dirty={dirty && !pending}>
         <SheetHeader>
           <SheetTitle>{current ? `${category.name} budget` : `Budget for ${category.name}`}</SheetTitle>
           <SheetDescription>
@@ -162,25 +166,21 @@ function BudgetSheet({
 
           <FormError message={error} />
 
-          <SheetFooter>
-            {current ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mr-auto text-(--danger-text)"
-                disabled={pending}
-                onClick={() => save(0)}
-              >
-                Remove budget
-              </Button>
-            ) : null}
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save budget"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={current ? "Save changes" : "Add budget"}
+            pending={pending}
+            onCancel={() => onOpenChange(false)}
+            destructive={
+              current
+                ? {
+                    label: "Remove budget",
+                    confirmTitle: `Remove the ${category.name} budget?`,
+                    confirmDescription: "Spending here stops being tracked against a plan from this month. Earlier months keep theirs.",
+                    onConfirm: () => save(0),
+                  }
+                : null
+            }
+          />
         </form>
       </SheetContent>
     </Sheet>

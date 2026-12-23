@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,16 +14,14 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { PlainCategory } from "@/db/repositories/categories";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
-import { Check, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useMediaQuery } from "@/lib/hooks/use-local-storage";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 
 export type PresetDraft = {
   id: string;
@@ -62,7 +59,6 @@ export function QuickPresetEditSheet({
   onDelete,
 }: Props) {
   const isEditing = preset != null;
-  const isDesktop = useMediaQuery("(min-width:1024px)");
 
   const [label, setLabel] = useState("");
   const [amountPaise, setAmountPaise] = useState(0);
@@ -80,6 +76,12 @@ export function QuickPresetEditSheet({
       setCategoryId(preset?.categoryId ?? variableCategories[0]?.id ?? "");
     }
   }
+
+  const dirty =
+    open &&
+    (label !== (preset?.label ?? "") ||
+      amountPaise !== (preset?.amountPaise ?? 0) ||
+      categoryId !== (preset?.categoryId ?? variableCategories[0]?.id ?? ""));
 
   const trimmedLabel = label.trim();
   const canSave =
@@ -100,27 +102,13 @@ export function QuickPresetEditSheet({
   }
 
   const title = isEditing ? "Edit preset" : "New preset";
-  const description = isEditing
-    ? "Update this quick-log preset"
-    : "Create a one-tap preset for the quick-log sheet";
+  const description = "A one-tap amount and category on the Quick log sheet.";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side={isDesktop ? "right" : "bottom"}
-        className={
-          isDesktop
-            ? "max-w-lg gap-4 overflow-auto"
-            : "gap-4 overflow-y-auto rounded-t-card"
-        }
-        aria-describedby="preset-sheet-desc"
-      >
+      <SheetContent dirty={dirty} aria-describedby="preset-sheet-desc">
         <SheetHeader>
-          <SheetTitle>
-            <span className="font-display text-2xl tracking-tight">
-              {title}
-            </span>
-          </SheetTitle>
+          <SheetTitle>{title}</SheetTitle>
           <SheetDescription id="preset-sheet-desc">
             {description}
           </SheetDescription>
@@ -183,26 +171,25 @@ export function QuickPresetEditSheet({
             </Select>
           </FormField>
         </div>
-        <SheetFooter>
-          {isEditing && onDelete ? (
-            <Button
-              type="button"
-              variant="danger"
-              onClick={() => {
-                onDelete();
-                onOpenChange(false);
-              }}
-              className="sm:mr-auto"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-              Delete
-            </Button>
-          ) : null}
-          <Button type="button" onClick={save} disabled={!canSave}>
-            <Check className="h-4 w-4" aria-hidden />
-            Save
-          </Button>
-        </SheetFooter>
+        <SheetFormFooter
+          submitLabel={isEditing ? "Save changes" : "Add preset"}
+          submitDisabled={!canSave}
+          onSubmit={save}
+          onCancel={() => onOpenChange(false)}
+          destructive={
+            isEditing && onDelete
+              ? {
+                  label: "Delete preset",
+                  confirmTitle: `Delete "${preset?.label ?? "this preset"}"?`,
+                  confirmDescription: "It disappears from Quick log. Expenses you logged with it stay.",
+                  onConfirm: () => {
+                    onDelete();
+                    onOpenChange(false);
+                  },
+                }
+              : null
+          }
+        />
       </SheetContent>
     </Sheet>
   );

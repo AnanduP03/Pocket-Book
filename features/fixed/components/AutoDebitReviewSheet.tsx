@@ -50,7 +50,7 @@ export function AutoDebitReviewSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[85dvh]">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-(--muted)" aria-hidden />

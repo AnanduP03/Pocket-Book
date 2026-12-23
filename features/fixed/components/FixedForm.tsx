@@ -10,19 +10,19 @@ import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
-  SheetFooter,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { FormError, FormField } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { cn } from "@/lib/utils";
+import { SheetFormFooter } from "@/features/shared/components/SheetFormFooter";
 import { Collapse } from "@/components/ui/collapse";
 import { IntervalPicker } from "./IntervalPicker";
 import { frequencyLabel } from "../lib/frequency";
@@ -167,13 +167,14 @@ export function FixedForm({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto">
+      <SheetContent dirty={form.formState.isDirty && !mutation.isPending}>
         <SheetHeader>
-          <SheetTitle>
-            <span className="font-display text-2xl tracking-tight">
-              {editing ? "Edit bill" : "New bill"}
-            </span>
-          </SheetTitle>
+          <SheetTitle>{editing ? "Edit bill" : "New bill"}</SheetTitle>
+          <SheetDescription>
+            {editing
+              ? "Payments you've already recorded don't change."
+              : "Money you've promised to pay on a schedule, like rent or a subscription."}
+          </SheetDescription>
         </SheetHeader>
 
         <form
@@ -360,28 +361,11 @@ export function FixedForm({
 
           <FormError message={errors.root?.message} />
 
-          <SheetFooter className="mt-auto flex-col-reverse gap-2 pt-2 sm:flex-col-reverse sm:justify-stretch">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              disabled={mutation.isPending}
-            >
-              {mutation.isPending
-                ? "Saving…"
-                : editing
-                  ? "Save changes"
-                  : "Add bill"}
-            </Button>
-          </SheetFooter>
+          <SheetFormFooter
+            submitLabel={editing ? "Save changes" : "Add bill"}
+            pending={mutation.isPending}
+            onCancel={() => onOpenChange(false)}
+          />
         </form>
       </SheetContent>
     </Sheet>
