@@ -16,6 +16,7 @@ import {
   type PlainCategory,
 } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
+import { listCardPayments, listCards, type PlainCard, type PlainCardPayment } from "@/db/repositories/cards";
 import { requireUser } from "@/lib/auth/server";
 import { fromDateInputValue } from "@/lib/format/date";
 import { rowsToCsv } from "@/lib/api/csv";
@@ -53,6 +54,9 @@ type AllUserData = {
   payments: PlainPayment[];
   savings: PlainSavingsEntry[];
   categories: PlainCategory[];
+  /** Credit cards (names and statement days only) and statement-paid marks. */
+  cards: PlainCard[];
+  cardPayments: PlainCardPayment[];
   settings: Awaited<ReturnType<typeof getSettings>>;
 };
 
@@ -85,7 +89,7 @@ async function gather(
 
   const wideStart = new Date(Date.UTC(2000, 0, 1));
   const wideEnd = new Date(Date.UTC(2200, 0, 1));
-  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings] =
+  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings, cards, cardPayments] =
     await Promise.all([
       listIncomeSources(userId),
       listIncomeReceipts(userId, "2000-01", "2200-12"),
@@ -100,6 +104,8 @@ async function gather(
       listSavings(userId),
       listCategories(userId),
       getSettings(userId),
+      listCards(userId, { includeArchived: true }),
+      listCardPayments(userId, wideStart),
     ]);
   const sourceName = new Map(sources.map((s) => [s.id, s.name] as const));
   const income: IncomeExportRow[] = receipts.map((r) => ({
@@ -136,6 +142,8 @@ async function gather(
       ? savings.filter((s) => inRange(s.effectiveDate, start, end))
       : savings,
     categories,
+    cards,
+    cardPayments: hasRange ? cardPayments.filter((p) => inRange(p.closesOn, start, end)) : cardPayments,
     settings,
   };
 }
@@ -157,6 +165,11 @@ export async function exportAllJsonAction(
         range: data.range,
       };
       for (const d of domains) picked[d] = data[d];
+      // Expenses and bills name cards by id: bring the cards along.
+      if (domains.includes("variable") || domains.includes("fixed")) {
+        picked.cards = data.cards;
+        picked.cardPayments = data.cardPayments;
+      }
       if (domains.includes("income")) {
         picked.incomeSources = data.incomeSources;
         picked.incomeLegacy = data.incomeLegacy;
@@ -208,6 +221,7 @@ const COLUMNS: Record<ExportDomain, string[]> = {
     "endDate",
     "lastPaidDate",
     "note",
+    "cardId",
     "createdAt",
     "updatedAt",
   ],
@@ -219,6 +233,7 @@ const COLUMNS: Record<ExportDomain, string[]> = {
     "date",
     "note",
     "tags",
+    "cardId",
     "createdAt",
     "updatedAt",
   ],

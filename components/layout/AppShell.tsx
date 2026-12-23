@@ -20,80 +20,87 @@ import { PreferencesRoot } from "./PreferencesRoot";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listCategories } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
+import { listCards } from "@/db/repositories/cards";
+import { toCardOption } from "@/features/cards/lib/view";
+import { CardsProvider } from "@/features/cards/components/CardsContext";
 
 export async function AppShell({ children }: { children: ReactNode }) {
   const user = await getCurrentUser();
-  const [categories, settings] = user
-    ? await Promise.all([listCategories(user.id), getSettings(user.id)])
-    : [[], null];
+  const [categories, settings, cards] = user
+    ? await Promise.all([listCategories(user.id), getSettings(user.id), listCards(user.id)])
+    : [[], null, []];
 
+  const cardOptions = cards.map(toCardOption);
   return (
-    <div className="min-h-screen min-h-dvh overflow-x-clip bg-(--bg)">
-      <PreferencesRoot />
-      <KeyboardShortcuts />
-      {user ? <GlobalSearch /> : null}
-      {user ? <ShortcutsHelp /> : null}
-      <StatusBarShield />
-      <OfflineBanner />
-      <SwUpdateToast />
-      <LogQueueSync userId={user?.id} />
+    <CardsProvider cards={cardOptions}>
+      <div className="min-h-screen min-h-dvh overflow-x-clip bg-(--bg)">
+        <PreferencesRoot />
+        <KeyboardShortcuts />
+        {user ? <GlobalSearch /> : null}
+        {user ? <ShortcutsHelp /> : null}
+        <StatusBarShield />
+        <OfflineBanner />
+        <SwUpdateToast />
+        <LogQueueSync userId={user?.id} />
 
-      {/* Safe-area padding lives in classes (not inline style) so the lg:
-          overrides below actually win on desktop. The sidebar's sticky top
-          and height mirror lg:py-10 (2.5rem top + bottom = 5rem). */}
-      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 pt-[calc(var(--safe-top)+1.75rem)] pr-[max(var(--safe-right),1rem)] pb-[calc(var(--mobile-tabbar-h)+var(--safe-bottom)+1rem)] pl-[max(var(--safe-left),1rem)] lg:flex-row lg:gap-8 lg:px-8 lg:py-10">
-        <aside className="hidden lg:sticky lg:top-10 lg:block lg:h-[calc(100dvh-5rem)] lg:w-60 lg:flex-shrink-0">
-          <div className="flex h-full flex-col gap-6 rounded-card border border-(--border) bg-(--surface) p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-(--text)">
-                <LogoMark className="h-8 w-8" />
-                <Wordmark className="h-[18px] w-auto" />
+        {/* Safe-area padding lives in classes (not inline style) so the lg:
+            overrides below actually win on desktop. The sidebar's sticky top
+            and height mirror lg:py-10 (2.5rem top + bottom = 5rem). */}
+        <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 pt-[calc(var(--safe-top)+1.75rem)] pr-[max(var(--safe-right),1rem)] pb-[calc(var(--mobile-tabbar-h)+var(--safe-bottom)+1rem)] pl-[max(var(--safe-left),1rem)] lg:flex-row lg:gap-8 lg:px-8 lg:py-10">
+          <aside className="hidden lg:sticky lg:top-10 lg:block lg:h-[calc(100dvh-5rem)] lg:w-60 lg:flex-shrink-0">
+            <div className="flex h-full flex-col gap-6 rounded-card border border-(--border) bg-(--surface) p-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-(--text)">
+                  <LogoMark className="h-8 w-8" />
+                  <Wordmark className="h-[18px] w-auto" />
+                </div>
+                <ThemeToggle />
               </div>
-              <ThemeToggle />
+              {user ? <SearchButton variant="bar" /> : null}
+              <TabNav />
+              {user ? (
+                <div className="mt-auto flex flex-col gap-2">
+                  <ShortcutsButton />
+                  <UserMenu name={user.name} email={user.email} />
+                </div>
+              ) : null}
             </div>
-            {user ? <SearchButton variant="bar" /> : null}
-            <TabNav />
-            {user ? (
-              <div className="mt-auto flex flex-col gap-2">
-                <ShortcutsButton />
-                <UserMenu name={user.name} email={user.email} />
-              </div>
-            ) : null}
-          </div>
-        </aside>
-        {/* Keep content clear of the fixed quick-log button (right-8, 48px) on
-            desktops too narrow for it to sit in the gutter. */}
-        <main className="min-w-0 flex-1 lg:pr-16 min-[1440px]:pr-0">
-          <ViewTransition
-            enter={{
-              "nav-forward": "nav-forward",
-              "nav-back": "nav-back",
-              default: "none",
-            }}
-            exit={{
-              "nav-forward": "nav-forward",
-              "nav-back": "nav-back",
-              default: "none",
-            }}
-            default="none"
-          >
-            {children}
-          </ViewTransition>
-        </main>
+          </aside>
+          {/* Keep content clear of the fixed quick-log button (right-8, 48px) on
+              desktops too narrow for it to sit in the gutter. */}
+          <main className="min-w-0 flex-1 lg:pr-16 min-[1440px]:pr-0">
+            <ViewTransition
+              enter={{
+                "nav-forward": "nav-forward",
+                "nav-back": "nav-back",
+                default: "none",
+              }}
+              exit={{
+                "nav-forward": "nav-forward",
+                "nav-back": "nav-back",
+                default: "none",
+              }}
+              default="none"
+            >
+              {children}
+            </ViewTransition>
+          </main>
+        </div>
+
+        <MobileTabBar />
+        <IosInstallHint />
+
+        {user && settings ? (
+          <GlobalQuickLog
+            categories={categories}
+            defaultCurrency={settings.defaultCurrency}
+            defaultLocale={settings.locale}
+            presets={settings.quickPresets}
+            timeZone={settings.timeZone}
+            cards={cardOptions}
+          />
+        ) : null}
       </div>
-
-      <MobileTabBar />
-      <IosInstallHint />
-
-      {user && settings ? (
-        <GlobalQuickLog
-          categories={categories}
-          defaultCurrency={settings.defaultCurrency}
-          defaultLocale={settings.locale}
-          presets={settings.quickPresets}
-          timeZone={settings.timeZone}
-        />
-      ) : null}
-    </div>
+    </CardsProvider>
   );
 }

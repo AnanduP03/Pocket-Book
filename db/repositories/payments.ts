@@ -162,7 +162,7 @@ export async function recordPayment(
         { $max: { lastPaidDate: input.paidDate } },
         { session, returnDocument: "after" },
       )
-        .select({ _id: 1 })
+        .select({ _id: 1, cardId: 1 })
         .lean()
         .exec();
       if (!parent) return null;
@@ -182,6 +182,7 @@ export async function recordPayment(
           {
             ...input,
             usedThisCycle: input.usedThisCycle ?? null,
+            cardId: parent.cardId ?? null,
             userId,
           },
         ],
@@ -352,6 +353,12 @@ export async function bulkRecordPayments(
           !paid.has(`${it.fixedExpenseId}:${it.cycleStart.getTime()}`),
       );
       if (fresh.length === 0) return 0;
+      const bills = await FixedExpense.find({ userId, _id: { $in: fresh.map((it) => it.fixedExpenseId) } })
+        .select({ cardId: 1 })
+        .session(session)
+        .lean()
+        .exec();
+      const cardOf = new Map(bills.map((b) => [b._id.toString(), b.cardId ?? null]));
       await ExpensePayment.insertMany(
         fresh.map((it) => ({
           userId,
@@ -361,6 +368,7 @@ export async function bulkRecordPayments(
           amountPaise: it.amountPaise,
           note: it.note,
           usedThisCycle: null,
+          cardId: cardOf.get(it.fixedExpenseId) ?? null,
         })),
         { session },
       );

@@ -28,7 +28,7 @@ const RIGHT: Tab[] = [
     href: "/money",
     label: "Money",
     icon: Wallet,
-    also: ["/income", "/savings", "/receivables", "/budgets"],
+    also: ["/income", "/savings", "/receivables", "/budgets", "/cards"],
   },
 ];
 

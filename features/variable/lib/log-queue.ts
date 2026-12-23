@@ -111,6 +111,7 @@ function post(p: LogPayload) {
     categoryId: p.categoryId,
     note: p.note,
     tags: p.tags ?? [],
+    cardId: p.cardId ?? null,
     clientId: p.clientId,
   });
 }

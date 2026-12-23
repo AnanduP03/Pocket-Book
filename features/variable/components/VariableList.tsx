@@ -3,7 +3,8 @@
 import { useMemo, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Trash2 } from "lucide-react";
+import { CreditCard, Trash2 } from "lucide-react";
+import { useCards } from "@/features/cards/components/CardsContext";
 import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { formatCurrency } from "@/lib/format/money";
@@ -55,6 +56,7 @@ export function VariableList({
   dayTotals,
 }: Props) {
   const router = useRouter();
+  const cardName = new Map(useCards().map((c) => [c.id, c.name] as const));
   const categoryById = useMemo(() => {
     const m = new Map<string, PlainCategory>();
     for (const c of categories) m.set(c.id, c);
@@ -194,7 +196,7 @@ export function VariableList({
                       <span className="block truncate text-sm font-medium text-(--text)">
                         {e.note || name}
                       </span>
-                      {e.note || e.tags.length > 0 || flatLabel ? (
+                      {e.note || e.tags.length > 0 || flatLabel || e.cardId ? (
                       <span className="flex min-w-0 items-center gap-1.5 text-xs text-(--muted)">
                         {flatLabel ? (
                           <span className="shrink-0 pb-num">
@@ -211,6 +213,12 @@ export function VariableList({
                             {t}
                           </span>
                         ))}
+                        {e.cardId ? (
+                          <span className="inline-flex shrink-0 items-center gap-1">
+                            <CreditCard className="h-3 w-3" aria-hidden />
+                            {cardName.get(e.cardId) ?? "Card"}
+                          </span>
+                        ) : null}
                       </span>
                       ) : null}
                     </span>

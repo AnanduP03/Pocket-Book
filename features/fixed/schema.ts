@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paidWithSchema } from "@/features/cards/schema";
 
 export const fixedInputSchema = z
   .object({
@@ -12,6 +13,8 @@ export const fixedInputSchema = z
     intervalUnit: z.enum(["day", "week", "month", "year"]),
     endDate: z.date().nullable(),
     note: z.string().trim().max(280).nullable(),
+    /** Charged to this card; null or absent = paid from the bank. */
+    cardId: paidWithSchema,
   })
   .refine(
     (data) =>

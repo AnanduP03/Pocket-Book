@@ -38,6 +38,16 @@ export type NotificationInput = {
   upcoming: { id: string; name: string; amountPaise: number; dueDate: string; daysAway: number; autoDebit: boolean }[];
   budgets: { categoryId: string; name: string; state: "under" | "watch" | "over"; remainingPaise: number; period: "month" | "year" }[];
   unusual: { id: string; title: string; why: string }[];
+  /** Closed card statements not yet paid (optional: absent = none). */
+  cardStatements?: {
+    cardId: string;
+    name: string;
+    /** ISO date the statement closed. */
+    closesOn: string;
+    amountPaise: number;
+    /** Days to the due date; negative once past. */
+    daysToDue: number;
+  }[];
   /** "YYYY-MM" of the user's current month (budget ids). */
   monthKey: string;
   format: (paise: number) => string;
@@ -71,6 +81,40 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
         detail: `${format(b.amountPaise)}${b.autoDebit ? ", auto-debit: it'll be marked paid on the day" : ""}.`,
         href: `/fixed?q=${encodeURIComponent(b.name)}`,
       });
+    }
+  }
+
+  if (prefs.billDaysBefore > 0) {
+    // Card statements: once when it comes out, again as the due date nears
+    // (same lead time as bills), and when it's overdue. Each stage has its
+    // own id, so dismissing one doesn't hide the next.
+    for (const c of input.cardStatements ?? []) {
+      const key = `card-${c.cardId}@${c.closesOn.slice(0, 10)}`;
+      if (c.daysToDue < 0) {
+        out.push({
+          id: `${key}-overdue`,
+          tone: "warning",
+          title: `${c.name} bill is overdue`,
+          detail: `${format(c.amountPaise)} was due ${-c.daysToDue === 1 ? "yesterday" : `${-c.daysToDue} days ago`}. Mark it paid once you have.`,
+          href: "/cards",
+        });
+      } else if (c.daysToDue <= prefs.billDaysBefore) {
+        out.push({
+          id: `${key}-soon`,
+          tone: "warning",
+          title: `${c.name} bill is due ${c.daysToDue === 0 ? "today" : c.daysToDue === 1 ? "tomorrow" : `in ${c.daysToDue} days`}`,
+          detail: `${format(c.amountPaise)} to pay.`,
+          href: "/cards",
+        });
+      } else {
+        out.push({
+          id: `${key}-out`,
+          tone: "info",
+          title: `${c.name} bill is out`,
+          detail: `${format(c.amountPaise)}, due in ${c.daysToDue} days.`,
+          href: "/cards",
+        });
+      }
     }
   }
 

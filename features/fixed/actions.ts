@@ -39,6 +39,7 @@ import {
   startOfNextMonthUtc,
   todayInTimeZone,
 } from "@/lib/format/date";
+import { isActiveCard } from "@/db/repositories/cards";
 import { requireUser } from "@/lib/auth/server";
 import { refreshDashboard } from "@/lib/revalidate";
 
@@ -87,8 +88,12 @@ export async function createFixedAction(
   try {
     const catFail = await checkCategory(user.id, parsed.data.categoryId, "Fixed");
     if (catFail) return catFail;
+    if (parsed.data.cardId && !(await isActiveCard(user.id, parsed.data.cardId))) {
+      return fail("NOT_FOUND", "That card isn't in use any more", "cardId");
+    }
     const created = await createFixed(user.id, {
       ...parsed.data,
+      cardId: parsed.data.cardId ?? null,
       lastPaidDate: null,
     });
     refreshDashboard();
@@ -111,9 +116,16 @@ export async function updateFixedAction(
     if (catFail) return catFail;
     const existing = await getFixedById(user.id, id);
     if (!existing) return notFound();
-    const patch: FixedPatch = { ...parsed.data };
+    if (
+      parsed.data.cardId &&
+      parsed.data.cardId !== existing.cardId &&
+      !(await isActiveCard(user.id, parsed.data.cardId))
+    ) {
+      return fail("NOT_FOUND", "That card isn't in use any more", "cardId");
+    }
+    const patch: FixedPatch = { ...parsed.data, cardId: parsed.data.cardId ?? null };
     const oldRule = ruleOf(existing);
-    const newRule = ruleOf({ ...existing, ...parsed.data });
+    const newRule = ruleOf({ ...existing, ...patch });
     if (ruleChanged(oldRule, newRule)) {
       // Skipped cycles / lastPaidDate are keyed to the old schedule.
       const reconciled = reconcileScheduleChange({

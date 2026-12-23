@@ -20,6 +20,8 @@ export interface FixedExpenseDoc {
    *  auto-settle leaves them due instead of re-recording them. */
   heldCycles: Date[];
   note: string | null;
+  /** Charged to this card; null/absent = paid from the bank. */
+  cardId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +61,7 @@ const fixedExpenseSchema = new Schema<FixedExpenseDoc>(
     skippedCycles: { type: [Date], default: [] },
     heldCycles: { type: [Date], default: [] },
     note: { type: String, default: null, maxlength: 280 },
+    cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
   },
   { timestamps: true, collection: "fixed_expenses" },
 );

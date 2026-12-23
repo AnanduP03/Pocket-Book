@@ -61,6 +61,8 @@ export type PlainVariable = {
   categoryId: string;
   note: string | null;
   tags: string[];
+  /** Paid with this card; null = UPI, cash or bank. */
+  cardId?: string | null;
   /** A "Lent" entry kept in step with an Owed-to-you item: change it there. */
   linked: boolean;
   createdAt: Date;
@@ -81,6 +83,7 @@ function toPlain(d: Lean): PlainVariable {
     categoryId: d.categoryId.toString(),
     note: d.note,
     tags: Array.isArray(d.tags) ? [...d.tags] : [],
+    cardId: d.cardId ? d.cardId.toString() : null,
     linked: typeof d.clientId === "string" && d.clientId.startsWith("rcv:"),
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
@@ -367,8 +370,8 @@ export async function getVariableById(
 
 export type NewVariableInput = Omit<
   PlainVariable,
-  "id" | "createdAt" | "updatedAt" | "linked"
-> & { clientId?: string | undefined };
+  "id" | "createdAt" | "updatedAt" | "linked" | "cardId"
+> & { clientId?: string | undefined; cardId?: string | null | undefined };
 
 export type CreateVariableResult = {
   item: PlainVariable;
@@ -393,6 +396,14 @@ function pickFields(input: Partial<NewVariableInput>): Record<string, unknown> {
   }
   if (input.note !== undefined) out.note = input.note;
   if (input.tags !== undefined) out.tags = input.tags;
+  if (input.cardId !== undefined) {
+    if (input.cardId === null) out.cardId = null;
+    else {
+      const card = toObjectId(input.cardId);
+      if (!card) throw Object.assign(new Error("Invalid cardId"), { name: "CastError" });
+      out.cardId = card;
+    }
+  }
   return out;
 }
 

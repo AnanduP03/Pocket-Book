@@ -1,6 +1,7 @@
 import { todayInTimeZone } from "@/lib/format/date";
 import Link from "next/link";
-import { ChartColumn, HandCoins, PiggyBank, ArrowDownToLine, Settings, Tags, Target, FileText } from "lucide-react";
+import { ChartColumn, CreditCard, HandCoins, PiggyBank, ArrowDownToLine, Settings, Tags, Target, FileText } from "lucide-react";
+import { fetchCards } from "@/features/cards/queries";
 import { fetchBudgets } from "@/features/budgets/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
@@ -28,13 +29,14 @@ export default async function MoneyPage() {
   const user = await requireUser();
   const settings = await getSettings(user.id);
   const today = todayInTimeZone(settings.timeZone);
-  const [income, savings, byGoal, receivables, recovered, budgets] = await Promise.all([
+  const [income, savings, byGoal, receivables, recovered, budgets, cards] = await Promise.all([
     loadIncomeNow(user.id, today),
     getSavingsBalance(user.id),
     getSavingsBalanceByGoal(user.id),
     listReceivables(user.id),
     sumRecoveredByReceivable(user.id),
     fetchBudgets(user.id),
+    fetchCards(user.id),
   ]);
   const owed = receivablesSummary(receivables, recovered, today);
   const money = (p: number) => formatCurrency(p, settings.defaultCurrency, settings.locale);
@@ -112,6 +114,31 @@ export default async function MoneyPage() {
       };
     });
 
+  // Cards: what's due soonest first, then what's still building up.
+  const shortDay = (d: Date) => shortDate(d, loc);
+  const cardItems: SectionItem[] = cards.cards
+    .map((v) => {
+      const owed = v.statements.filter((s) => s.status === "due" || s.status === "overdue");
+      const next = owed.at(-1);
+      const overdue = owed.some((s) => s.status === "overdue");
+      return {
+        sort: next ? next.dueOn.getTime() : Infinity,
+        item: {
+          key: v.card.id,
+          title: v.card.name,
+          detail: next
+            ? overdue
+              ? `was due ${shortDay(next.dueOn)}`
+              : `due ${shortDay(next.dueOn)}`
+            : `${money(v.openPaise)} so far, closes ${shortDay(v.statements[0]!.closesOn)}`,
+          amount: next ? money(v.unpaidPaise) : "Nothing due",
+          tone: overdue ? "danger" : next && next.daysToDue <= 3 ? "warn" : undefined,
+        } satisfies SectionItem,
+      };
+    })
+    .sort((a, b) => a.sort - b.sort)
+    .map((x) => x.item);
+
   const left = budgets.monthly.remainingPaise;
   const sections = [
     {
@@ -152,6 +179,15 @@ export default async function MoneyPage() {
       caption: left < 0 ? "over this month" : "left this month",
       items: budgetItems,
       empty: { text: "Set a limit for a category and see how much is left as you spend.", action: "Set a budget" },
+    },
+    {
+      href: "/cards",
+      title: "Cards",
+      icon: CreditCard,
+      total: cards.cards.length > 0 ? money(cards.unpaidPaise) : null,
+      caption: "to pay now",
+      items: cardItems,
+      empty: { text: "Add your credit cards to see what's on each bill and when it's due.", action: "Add a card" },
     },
   ] as const;
 

@@ -23,6 +23,8 @@ export type PlainFixedExpense = {
   /** Cycles the user un-paid on an auto-debit bill (auto-settle skips). */
   heldCycles?: Date[];
   note: string | null;
+  /** Charged to this card; null = paid from the bank. */
+  cardId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -48,6 +50,7 @@ function toPlain(d: Lean): PlainFixedExpense {
     skippedCycles: Array.isArray(d.skippedCycles) ? [...d.skippedCycles] : [],
     heldCycles: Array.isArray(d.heldCycles) ? [...d.heldCycles] : [],
     note: d.note,
+    cardId: d.cardId ? d.cardId.toString() : null,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -80,8 +83,9 @@ export async function getFixedById(
 
 export type NewFixedInput = Omit<
   PlainFixedExpense,
-  "id" | "createdAt" | "updatedAt" | "lastPaidDate" | "skippedCycles"
+  "id" | "createdAt" | "updatedAt" | "lastPaidDate" | "skippedCycles" | "cardId"
 > & {
+  cardId?: string | null;
   lastPaidDate?: Date | null;
   skippedCycles?: Date[];
 };

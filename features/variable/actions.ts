@@ -15,6 +15,7 @@ import {
   bulkSetCategory,
   createVariable,
   deleteVariable,
+  getVariableById,
   isLinkedVariable,
   listVariableWithCount,
   countLikelyDuplicates,
@@ -25,6 +26,7 @@ import {
   type PlainVariable,
   type VariableRangeSummary,
 } from "@/db/repositories/variable";
+import { isActiveCard, isOwnCard } from "@/db/repositories/cards";
 import { requireUser } from "@/lib/auth/server";
 import { refreshDashboard } from "@/lib/revalidate";
 import {
@@ -144,9 +146,14 @@ export async function createVariableAction(
       (await checkCategory(user.id, parsed.data.categoryId, "Variable")) ??
       (await checkEntryCurrency(user.id, parsed.data.currency));
     if (bad) return bad;
+    // Any of the user's cards: Undo restores an expense on a card removed since.
+    if (parsed.data.cardId && !(await isOwnCard(user.id, parsed.data.cardId))) {
+      return fail("NOT_FOUND", "Card not found", "cardId");
+    }
     const created = await createVariable(user.id, {
       ...parsed.data,
       tags: parsed.data.tags ?? [],
+      cardId: parsed.data.cardId ?? null,
     });
     refreshDashboard();
     // Advisory only: a failure here must not turn a saved expense into an
@@ -173,12 +180,20 @@ export async function updateVariableAction(
       (await checkCategory(user.id, parsed.data.categoryId, "Variable")) ??
       (await checkEntryCurrency(user.id, parsed.data.currency));
     if (bad) return bad;
+    if (parsed.data.cardId && !(await isActiveCard(user.id, parsed.data.cardId))) {
+      // A card removed since keeps its old expenses; it just can't be picked anew.
+      const existing = await getVariableById(user.id, id);
+      if (existing?.cardId !== parsed.data.cardId) {
+        return fail("NOT_FOUND", "That card isn't in use any more", "cardId");
+      }
+    }
     // clientId is create-only; never rewrite it on edit.
     const { clientId: _clientId, ...fields } = parsed.data;
     void _clientId;
     const updated = await updateVariable(user.id, id, {
       ...fields,
       tags: fields.tags ?? [],
+      cardId: fields.cardId ?? null,
     });
     if (!updated) return missingOrLinked(user.id, id);
     refreshDashboard();

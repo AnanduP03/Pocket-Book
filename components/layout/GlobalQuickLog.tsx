@@ -10,6 +10,7 @@ import { useQueuedLogCount } from "@/features/variable/lib/log-queue";
 import type { QuickLogSheetContentProps } from "@/features/variable/components/QuickLogSheetContent";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
+import type { CardOption } from "@/features/cards/lib/view";
 
 const loadSheetContent = () =>
   import("@/features/variable/components/QuickLogSheetContent");
@@ -28,6 +29,8 @@ type Props = {
   presets?: PlainQuickPreset[];
   /** Settings time zone (logs are dated with the user's "today"). */
   timeZone?: string | undefined;
+  /** Cards to offer under "Paid with". */
+  cards?: CardOption[];
 };
 
 export function GlobalQuickLog({
@@ -36,6 +39,7 @@ export function GlobalQuickLog({
   defaultLocale,
   presets,
   timeZone,
+  cards,
 }: Props) {
   const [open, setOpen] = useState(false);
   // Mount the sheet body once it has been opened; keep it mounted after so
@@ -118,6 +122,7 @@ export function GlobalQuickLog({
             defaultLocale={defaultLocale}
             presets={presets}
             timeZone={timeZone}
+            cards={cards}
             onLogged={() => setOpen(false)}
           />
         ) : null}

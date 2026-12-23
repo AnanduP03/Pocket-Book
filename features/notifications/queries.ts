@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth/server";
 import { todayInTimeZone } from "@/lib/format/date";
 import { formatCurrency } from "@/lib/format/money";
 import { buildNotifications, type AppNotification } from "./lib/build";
+import { fetchCards } from "@/features/cards/queries";
 
 /**
  * The signed-in user's notifications right now. Reuses the request-cached
@@ -22,10 +23,11 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
   const today = todayInTimeZone(settings.timeZone);
   const wantBills = prefs.billDaysBefore > 0;
 
-  const [fixed, budgets, insights] = await Promise.all([
+  const [fixed, budgets, insights, cards] = await Promise.all([
     wantBills ? listFixed(user.id, { activeOnly: true }) : Promise.resolve([]),
     prefs.budgets ? fetchBudgets(user.id) : Promise.resolve(null),
     prefs.unusual ? fetchInsights(user.id) : Promise.resolve(null),
+    wantBills ? fetchCards(user.id) : Promise.resolve(null),
   ]);
 
   const dueNow = fixed.flatMap((f) => {
@@ -59,6 +61,17 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
             .filter((i) => i.kind === "unusual")
             .map((i) => ({ id: i.id, title: i.title, why: i.why }))
         : [],
+    cardStatements: (cards?.cards ?? []).flatMap((v) =>
+      v.statements
+        .filter((s) => s.status === "due" || s.status === "overdue")
+        .map((s) => ({
+          cardId: v.card.id,
+          name: v.card.name,
+          closesOn: s.closesOn.toISOString(),
+          amountPaise: s.totalPaise,
+          daysToDue: s.daysToDue,
+        })),
+    ),
     monthKey: `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`,
     format: (p) => formatCurrency(p, settings.defaultCurrency, settings.locale),
   });

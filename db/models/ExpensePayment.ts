@@ -15,6 +15,9 @@ export interface ExpensePaymentDoc {
    *  the dashboard prompt). null = unknown / not asked yet, true / false
    *  feed the subscription-review deck. */
   usedThisCycle: boolean | null;
+  /** The card the bill was charged to when this was recorded, so moving the
+   *  bill to another card later doesn't move past charges. */
+  cardId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +42,7 @@ const expensePaymentSchema = new Schema<ExpensePaymentDoc>(
     },
     note: { type: String, default: null, maxlength: 280 },
     usedThisCycle: { type: Boolean, default: null },
+    cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
   },
   { timestamps: true, collection: "expense_payments" },
 );

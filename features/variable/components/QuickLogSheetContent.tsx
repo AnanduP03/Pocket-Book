@@ -15,6 +15,8 @@ import { useLogExpense } from "../hooks/use-log-expense";
 import { useRecentCategories } from "../lib/use-recent-categories";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
+import type { CardOption } from "@/features/cards/lib/view";
+import { CARD_BY_CATEGORY_KEY, parseCardMemory, rememberedCard } from "../lib/card-memory";
 
 export type QuickLogSheetContentProps = {
   categories: PlainCategory[];
@@ -22,6 +24,7 @@ export type QuickLogSheetContentProps = {
   defaultLocale: string;
   presets?: PlainQuickPreset[] | undefined;
   timeZone?: string | undefined;
+  cards?: CardOption[] | undefined;
   onLogged: () => void;
 };
 
@@ -41,11 +44,13 @@ export default function QuickLogSheetContent({
   defaultLocale,
   presets,
   timeZone = DEFAULT_TIME_ZONE,
+  cards = [],
   onLogged,
 }: QuickLogSheetContentProps) {
   const logExpense = useLogExpense(timeZone);
   const { recent, recordUse } = useRecentCategories();
   const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
+  const cardMemory = parseCardMemory(useLocalStorageRaw(CARD_BY_CATEGORY_KEY));
   const [dirty, setDirty] = useState(false);
 
   // Optimistic: record the log and close at once. The hook's toast reports
@@ -59,6 +64,7 @@ export default function QuickLogSheetContent({
       note: d.note,
       date: d.date,
       tags: d.tags,
+      cardId: d.cardId,
     });
     try {
       window.localStorage.setItem(LAST_CATEGORY_KEY, d.categoryId);
@@ -98,8 +104,17 @@ export default function QuickLogSheetContent({
         timeZone={timeZone}
         defaultCategoryIds={[savedCategory, ...recent]}
         presets={presets}
+        cards={cards}
         onPreset={(p) =>
-          log({ amountPaise: p.amountPaise, categoryId: p.categoryId, note: null, tags: [], date: todayInTimeZone(timeZone) })
+          log({
+            amountPaise: p.amountPaise,
+            categoryId: p.categoryId,
+            note: null,
+            tags: [],
+            date: todayInTimeZone(timeZone),
+            // A preset is paid the way its category usually is.
+            cardId: rememberedCard(cardMemory, p.categoryId, cards.map((c) => c.id)),
+          })
         }
         submitLabel="Log expense"
         onSubmit={log}

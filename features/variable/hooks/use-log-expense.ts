@@ -19,6 +19,8 @@ export type LogArgs = {
   /** An explicit calendar date (UTC midnight); wins over `daysAgo`. */
   date?: Date | undefined;
   tags?: string[] | undefined;
+  /** Paid with this card; null or absent = UPI, cash or bank. */
+  cardId?: string | null | undefined;
 };
 
 function reconcile(queryClient: QueryClient): Promise<void> {
@@ -104,6 +106,7 @@ export function useLogExpense(timeZone: string = DEFAULT_TIME_ZONE) {
           categoryId: args.categoryId,
           note: args.note,
           ...(args.tags && args.tags.length > 0 ? { tags: args.tags } : {}),
+          ...(args.cardId ? { cardId: args.cardId } : {}),
         }),
       );
     },
