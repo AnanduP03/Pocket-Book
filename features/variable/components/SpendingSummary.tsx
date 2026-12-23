@@ -147,7 +147,9 @@ export function SpendingSummary({
                               state === "over" ? "text-(--danger-text)" : state === "watch" ? "text-(--warning-text)" : "text-(--muted)",
                             )}
                           >
-                            {budgetCaption(b.plannedPaise - row.totalPaise, state, money)} of {money(b.plannedPaise)}
+                            {budgetCaption(b.plannedPaise - row.totalPaise, state, money)}
+                            {state === "over" ? " · budget " : " of "}
+                            {money(b.plannedPaise)}
                           </span>
                         </>
                       ) : (

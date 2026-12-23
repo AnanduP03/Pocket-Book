@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 type Props = {
   /** Changing this value triggers a one-shot confetti burst. Pass a
    *  truthy/identity-based value (boolean toggle, count, milestone name)
-   *  — equality is reference-based, so `true → true` won't refire. */
+   *  — equality is reference-based, so `true → true` won't refire. Falsy
+   *  values (including a count of 0) never fire. */
   trigger: unknown;
   /** Number of particles to fire. Caps at 60 to keep runtime cheap. */
   count?: number;
@@ -61,7 +62,8 @@ export function Confetti({ trigger, count = 36, duration = 1400 }: Props) {
   const [activeKey, setActiveKey] = useState<number | null>(null);
 
   useEffect(() => {
-    if (trigger === undefined || trigger === null || trigger === false) return;
+    // Falsy means "not yet": a counter starts at 0 and must not fire on mount.
+    if (!trigger) return;
     if (typeof window !== "undefined") {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     }
