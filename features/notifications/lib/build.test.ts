@@ -89,6 +89,15 @@ describe("card statement reminders", () => {
     expect(late.detail).toBe("₹9150 was due yesterday. Mark it paid once you have.");
   });
 
+  it("asks for the amount of a bill that has none, but never calls it overdue", () => {
+    const none = (daysToDue: number) => ({ ...st(daysToDue), amountPaise: null });
+    expect(buildNotifications(base({ cardStatements: [none(11)] }))[0]!.detail).toBe(
+      "Due in 11 days. Enter the amount to keep track of it.",
+    );
+    expect(buildNotifications(base({ cardStatements: [none(2)] }))[0]!.title).toBe("HDFC bill is due in 2 days");
+    expect(buildNotifications(base({ cardStatements: [none(-1)] }))).toHaveLength(0);
+  });
+
   it("stays quiet when bill reminders are off", () => {
     const n = buildNotifications(
       base({ prefs: { ...DEFAULT_NOTIFICATION_PREFS, billDaysBefore: 0 }, cardStatements: [st(2)] }),

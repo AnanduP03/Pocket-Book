@@ -5,6 +5,7 @@ import {
   createCard,
   listCards,
   markStatementPaid,
+  setBillAmount,
   unmarkStatementPaid,
   updateCard,
   type PlainCard,
@@ -16,7 +17,7 @@ import { requireUser } from "@/lib/auth/server";
 import { todayInTimeZone } from "@/lib/format/date";
 import { refreshDashboard } from "@/lib/revalidate";
 import { closingDate } from "./lib/statement";
-import { cardInputSchema, markPaidSchema, statementRefSchema } from "./schema";
+import { billAmountSchema, cardInputSchema, markPaidSchema, statementRefSchema } from "./schema";
 
 const MAX_CARDS = 12;
 
@@ -72,24 +73,47 @@ export async function archiveCardAction(id: string): Promise<ActionResult<{ id: 
   }
 }
 
+/** Today, once `closesOn` is confirmed as a closed statement of the user's card. */
+async function closedStatement(userId: string, cardId: string, closesOn: Date): Promise<ActionResult<{ today: Date }>> {
+  const cards = await listCards(userId, { includeArchived: true });
+  const card = cards.find((c) => c.id === cardId);
+  if (!card) return fail("NOT_FOUND", "Card not found");
+  const real = closingDate(card.statementDay, closesOn.getUTCFullYear(), closesOn.getUTCMonth());
+  if (real.getTime() !== closesOn.getTime()) return fail("INVALID", "That isn't one of this card's statements");
+  const today = todayInTimeZone((await getSettings(userId)).timeZone);
+  if (closesOn.getTime() >= today.getTime()) return fail("INVALID", "This statement hasn't closed yet");
+  return ok({ today });
+}
+
+/**
+ * Save what the bank's bill says. It replaces the logged total for this
+ * statement (what's owed, reminders); it never adds to spending.
+ */
+export async function setBillAmountAction(raw: unknown): Promise<ActionResult<{ cardId: string }>> {
+  const user = await requireUser();
+  const parsed = billAmountSchema.safeParse(raw);
+  if (!parsed.success) return fromValidation(parsed.error);
+  const { cardId, closesOn, billedPaise } = parsed.data;
+  try {
+    const found = await closedStatement(user.id, cardId, closesOn);
+    if (!found.ok) return found;
+    await setBillAmount(user.id, cardId, closesOn, billedPaise);
+    refresh();
+    return ok({ cardId });
+  } catch (err) {
+    return fromUnknown(err);
+  }
+}
+
 export async function markStatementPaidAction(raw: unknown): Promise<ActionResult<PlainCardPayment>> {
   const user = await requireUser();
   const parsed = markPaidSchema.safeParse(raw);
   if (!parsed.success) return fromValidation(parsed.error);
   const { cardId, closesOn, amountPaise, paidOn } = parsed.data;
   try {
-    const cards = await listCards(user.id, { includeArchived: true });
-    const card = cards.find((c) => c.id === cardId);
-    if (!card) return fail("NOT_FOUND", "Card not found");
-    // Only a real statement of this card, and only one that has closed.
-    const real = closingDate(card.statementDay, closesOn.getUTCFullYear(), closesOn.getUTCMonth());
-    if (real.getTime() !== closesOn.getTime()) return fail("INVALID", "That isn't one of this card's statements");
-    const settings = await getSettings(user.id);
-    const today = todayInTimeZone(settings.timeZone);
-    if (closesOn.getTime() >= today.getTime()) {
-      return fail("INVALID", "This statement hasn't closed yet");
-    }
-    if (paidOn.getTime() > today.getTime()) return fail("INVALID", "Pick today or an earlier day", "paidOn");
+    const found = await closedStatement(user.id, cardId, closesOn);
+    if (!found.ok) return found;
+    if (paidOn.getTime() > found.data.today.getTime()) return fail("INVALID", "Pick today or an earlier day", "paidOn");
     const saved = await markStatementPaid(user.id, cardId, closesOn, { amountPaise, paidOn });
     refresh();
     return ok(saved);

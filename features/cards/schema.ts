@@ -30,5 +30,15 @@ export const markPaidSchema = statementRefSchema.extend({
   paidOn: calendarDateSchema,
 });
 
+/** The bank's bill amount; null goes back to what's logged. */
+export const billAmountSchema = statementRefSchema.extend({
+  billedPaise: z
+    .number()
+    .int()
+    .min(0, "Amount can't be negative")
+    .max(1e13, "That's more than we can track")
+    .nullable(),
+});
+
 /** How an expense or bill was paid: a card id, or null for UPI / cash / bank. */
 export const paidWithSchema = cardIdSchema.nullable().optional();

@@ -28,6 +28,14 @@ export type CardPaymentMark = {
   paidOn: Date;
 };
 
+/** What's saved about a statement: the bank's bill amount, its payment, or both. */
+export type StatementRecord = {
+  closesOn: Date;
+  billedPaise: number | null;
+  amountPaise: number | null;
+  paidOn: Date | null;
+};
+
 export type StatementStatus =
   /** Still collecting spends. */
   | "open"
@@ -36,11 +44,19 @@ export type StatementStatus =
   | "overdue"
   | "paid"
   | "paid_late"
-  /** Closed with nothing on it. */
+  /** Closed with nothing logged and no bill amount entered: may well be
+   *  owed, so it's shown and reminded about, never treated as zero. */
+  | "unknown"
+  /** Closed, and the bill amount entered is zero. */
   | "empty";
 
 export type StatementView = Statement & {
+  /** The bank's bill amount when entered, otherwise what's logged. */
   totalPaise: number;
+  /** Logged in Pocketbook as charged to this statement. */
+  loggedPaise: number;
+  /** The bill amount the user entered, if any. */
+  billedPaise: number | null;
   payment: CardPaymentMark | null;
   status: StatementStatus;
   /** Days from today to the due date (negative once past). */
@@ -98,11 +114,12 @@ export function statementStatus(
   totalPaise: number,
   payment: CardPaymentMark | null,
   today: Date,
+  billedPaise: number | null = null,
 ): StatementStatus {
   const t = dayKey(today);
   if (t <= s.closesOn.getTime()) return "open";
   if (payment) return dayKey(payment.paidOn) > s.dueOn.getTime() ? "paid_late" : "paid";
-  if (totalPaise <= 0) return "empty";
+  if (totalPaise <= 0) return billedPaise === null ? "unknown" : "empty";
   return t > s.dueOn.getTime() ? "overdue" : "due";
 }
 
@@ -115,7 +132,7 @@ export function statementStatus(
 export function cardStatements(
   rule: CardRule,
   spends: readonly CardSpend[],
-  payments: readonly CardPaymentMark[],
+  records: readonly StatementRecord[],
   today: Date,
   back = 3,
   addedOn?: Date,
@@ -129,17 +146,25 @@ export function cardStatements(
     if (i > 0 && addedOn && s.dueOn.getTime() < dayKey(addedOn)) break;
     const from = s.opensOn.getTime();
     const to = s.closesOn.getTime();
-    let total = 0;
+    let logged = 0;
     for (const sp of spends) {
       const k = dayKey(sp.date);
-      if (k >= from && k <= to) total += sp.amountPaise;
+      if (k >= from && k <= to) logged += sp.amountPaise;
     }
-    const payment = payments.find((p) => dayKey(p.closesOn) === to) ?? null;
+    const rec = records.find((r) => dayKey(r.closesOn) === to);
+    const billedPaise = rec?.billedPaise ?? null;
+    const total = billedPaise ?? logged;
+    const payment =
+      rec && rec.paidOn && rec.amountPaise !== null
+        ? { closesOn: rec.closesOn, amountPaise: rec.amountPaise, paidOn: rec.paidOn }
+        : null;
     out.push({
       ...s,
       totalPaise: total,
+      loggedPaise: logged,
+      billedPaise,
       payment,
-      status: statementStatus(s, total, payment, today),
+      status: statementStatus(s, total, payment, today, billedPaise),
       daysToDue: Math.round((s.dueOn.getTime() - dayKey(today)) / DAY),
     });
   }
@@ -167,4 +192,19 @@ export function bestCardToday<T extends CardRule & { id: string }>(
     .map((card) => ({ card, days: daysToPay(card, today) }))
     .sort((a, b) => b.days - a.days);
   return ranked[0]!.days > ranked[1]!.days ? ranked[0]! : null;
+}
+
+/**
+ * The statements worth listing: the open one, the latest closed one
+ * whatever its state (so its amount can be entered), and older ones that
+ * have something on them.
+ */
+export function statementsToShow(statements: readonly StatementView[]): StatementView[] {
+  return statements.filter((s, i) => i <= 1 || (s.status !== "empty" && s.status !== "unknown"));
+}
+
+/** The latest generated bill, when it has no amount yet and isn't past due. */
+export function awaitingAmount(statements: readonly StatementView[]): StatementView | null {
+  const s = statements[1];
+  return s && s.status === "unknown" && s.daysToDue >= 0 ? s : null;
 }

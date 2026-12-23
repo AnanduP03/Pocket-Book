@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth/server";
 import { todayInTimeZone } from "@/lib/format/date";
 import { formatCurrency } from "@/lib/format/money";
 import { buildNotifications, type AppNotification } from "./lib/build";
+import { awaitingAmount } from "@/features/cards/lib/statement";
 import { fetchCards } from "@/features/cards/queries";
 
 /**
@@ -63,12 +64,17 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
         : [],
     cardStatements: (cards?.cards ?? []).flatMap((v) =>
       v.statements
-        .filter((s) => s.status === "due" || s.status === "overdue")
+        .filter(
+          (s) =>
+            s.status === "due" ||
+            s.status === "overdue" ||
+            (!v.card.archived && s === awaitingAmount(v.statements)),
+        )
         .map((s) => ({
           cardId: v.card.id,
           name: v.card.name,
           closesOn: s.closesOn.toISOString(),
-          amountPaise: s.totalPaise,
+          amountPaise: s.status === "unknown" ? null : s.totalPaise,
           daysToDue: s.daysToDue,
         })),
     ),

@@ -1,10 +1,11 @@
 import {
+  awaitingAmount,
   bestCardToday,
   cardStatements,
   daysToPay,
   unpaidTotal,
-  type CardPaymentMark,
   type CardSpend,
+  type StatementRecord,
   type StatementView,
 } from "./statement";
 
@@ -37,6 +38,8 @@ export type CardsOverview<C extends CardLike = CardLike> = {
   unpaidPaise: number;
   /** Spent on cards but not yet on a statement. */
   openPaise: number;
+  /** Generated bills with no amount yet, so not in `unpaidPaise`. */
+  awaitingAmount: number;
   /** The card that gives a spend made today the longest time to pay. */
   best: { cardId: string; days: number } | null;
 };
@@ -45,14 +48,14 @@ export type CardsOverview<C extends CardLike = CardLike> = {
 export function buildCardsOverview<C extends CardLike>(
   cards: readonly C[],
   charges: readonly (CardSpend & { cardId: string })[],
-  payments: readonly (CardPaymentMark & { cardId: string })[],
+  records: readonly (StatementRecord & { cardId: string })[],
   today: Date,
 ): CardsOverview<C> {
   const all = cards.map((card) => {
     const statements = cardStatements(
       card,
       charges.filter((c) => c.cardId === card.id),
-      payments.filter((p) => p.cardId === card.id),
+      records.filter((p) => p.cardId === card.id),
       today,
       3,
       card.addedOn,
@@ -72,6 +75,7 @@ export function buildCardsOverview<C extends CardLike>(
     cards: views,
     unpaidPaise: views.reduce((s, v) => s + v.unpaidPaise, 0),
     openPaise: views.reduce((s, v) => s + v.openPaise, 0),
+    awaitingAmount: views.filter((v) => !v.card.archived && awaitingAmount(v.statements)).length,
     best: best ? { cardId: best.card.id, days: best.days } : null,
   };
 }
