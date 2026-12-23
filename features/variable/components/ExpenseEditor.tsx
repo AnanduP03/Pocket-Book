@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Delete, Zap } from "lucide-react";
+import { Check, CreditCard, Delete, Wallet, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +9,9 @@ import { FormError } from "@/components/ui/form-field";
 import { MoneyInput } from "@/features/shared/components/MoneyInput";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
-import { useMediaQuery } from "@/lib/hooks/use-local-storage";
+import { useLocalStorageRaw, useMediaQuery, writeLocal } from "@/lib/hooks/use-local-storage";
+import { bestCardToday } from "@/features/cards/lib/statement";
+import type { CardOption } from "@/features/cards/lib/view";
 import { addUtcDays, todayInTimeZone } from "@/lib/format/date";
 import { currencySymbol, formatCurrency, fractionDigitsFor } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,7 @@ import { StarterCategoriesEmpty } from "./StarterCategoriesEmpty";
 import { entryToPaise, formatEntry, paiseToEntry, pressEntryKey, type EntryKey } from "../lib/amount-entry";
 import { rankByRecent, useRecentCategories } from "../lib/use-recent-categories";
 import { normalizeNote } from "../lib/normalize-note";
+import { CARD_BY_CATEGORY_KEY, NO_CARD, parseCardMemory, rememberedCard } from "../lib/card-memory";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainQuickPreset } from "@/db/repositories/settings";
 
@@ -28,6 +31,8 @@ export type ExpenseDraft = {
   categoryId: string;
   note: string | null;
   tags: string[];
+  /** Paid with this card; null = UPI, cash or bank. */
+  cardId: string | null;
 };
 
 type Props = {
@@ -44,6 +49,8 @@ type Props = {
   presets?: PlainQuickPreset[] | undefined;
   onPreset?: ((p: PlainQuickPreset) => void) | undefined;
   tagSuggestions?: string[] | undefined;
+  /** Cards for "Paid with"; the row shows only when there's one. */
+  cards?: CardOption[] | undefined;
   submitLabel: string;
   pending?: boolean | undefined;
   error?: string | undefined;
@@ -80,6 +87,7 @@ export function ExpenseEditor({
   presets,
   onPreset,
   tagSuggestions = [],
+  cards = [],
   submitLabel,
   pending = false,
   error,
@@ -104,6 +112,9 @@ export function ExpenseEditor({
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [showTags, setShowTags] = useState((initial?.tags.length ?? 0) > 0);
   const [showAll, setShowAll] = useState(false);
+  /** undefined until the user taps a "Paid with" pill. */
+  const [pickedCard, setPickedCard] = useState<string | null | undefined>(undefined);
+  const cardMemoryRaw = useLocalStorageRaw(CARD_BY_CATEGORY_KEY);
 
   // An explicit pick wins, then the category this log starts on. With no
   // history nothing is picked: guessing files expenses in the wrong place.
@@ -111,7 +122,21 @@ export function ExpenseEditor({
     [picked, ...(editing ? [] : defaultCategoryIds)].find((id) => id && variableCats.some((c) => c.id === id)) ?? "";
   const amountPaise = entryToPaise(entry);
 
-  const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags };
+  // Paid with: an explicit tap wins; when editing, what it was; when
+  // logging, how this category was paid last time.
+  const cardMemory = parseCardMemory(cardMemoryRaw);
+  const wantedCard =
+    pickedCard !== undefined
+      ? pickedCard
+      : editing
+        ? (initial?.cardId ?? null)
+        : rememberedCard(cardMemory, categoryId, cards.map((c) => c.id));
+  // A card removed since can still show on an old expense being edited.
+  const cardId =
+    wantedCard && (cards.some((c) => c.id === wantedCard) || wantedCard === initial?.cardId) ? wantedCard : null;
+  const best = bestCardToday(cards, date);
+
+  const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags, cardId };
   const [start] = useState(() => JSON.stringify({ ...draft }));
   const dirty = JSON.stringify(draft) !== start && !pending;
   useEffect(() => {
@@ -139,6 +164,9 @@ export function ExpenseEditor({
 
   function submit() {
     if (amountPaise <= 0 || !categoryId || pending) return;
+    if (!editing && cards.length > 0) {
+      writeLocal(CARD_BY_CATEGORY_KEY, JSON.stringify({ ...cardMemory, [categoryId]: cardId ?? NO_CARD }));
+    }
     onSubmit(draft);
   }
 
@@ -302,6 +330,49 @@ export function ExpenseEditor({
         )}
 
 
+        {cards.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <div
+              role="radiogroup"
+              aria-label="Paid with"
+              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={cardId === null}
+                onClick={() => setPickedCard(null)}
+                className={pill(cardId === null)}
+              >
+                <Wallet className="h-4 w-4" aria-hidden />
+                UPI or cash
+              </button>
+              {[
+                ...cards,
+                // An old expense on a card that's since been removed.
+                ...(cardId && !cards.some((c) => c.id === cardId) ? [{ id: cardId, name: "Removed card" }] : []),
+              ].map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={cardId === c.id}
+                  onClick={() => setPickedCard(c.id)}
+                  className={pill(cardId === c.id)}
+                >
+                  <CreditCard className="h-4 w-4" aria-hidden />
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            {best ? (
+              <p className="text-xs text-(--muted)">
+                {best.card.name} gives you the longest to pay for this: {best.days} days.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <Input
           id="expense-label"
           type="text"
@@ -416,3 +487,4 @@ export function ExpenseEditor({
     </div>
   );
 }
+

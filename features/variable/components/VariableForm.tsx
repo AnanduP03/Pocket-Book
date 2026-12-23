@@ -17,6 +17,7 @@ import { EXPENSE_SHEET_CLASS } from "./QuickLogSheetContent";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainVariable } from "@/db/repositories/variable";
 import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
+import { useCards } from "@/features/cards/components/CardsContext";
 
 type Props = {
   open: boolean;
@@ -47,6 +48,7 @@ export function VariableForm({
   timeZone = DEFAULT_TIME_ZONE,
 }: Props) {
   const queryClient = useQueryClient();
+  const cards = useCards();
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | undefined>();
   // Keep showing the expense while the sheet animates closed.
@@ -74,6 +76,7 @@ export function VariableForm({
         categoryId: d.categoryId,
         note: d.note,
         tags: d.tags,
+        cardId: d.cardId,
       }),
     onSuccess: async (res) => {
       if (!res.ok) {
@@ -114,7 +117,9 @@ export function VariableForm({
               categoryId: shown.categoryId,
               note: shown.note,
               tags: [...(shown.tags ?? [])],
+              cardId: shown.cardId ?? null,
             }}
+            cards={cards}
             tagSuggestions={tagSuggestions}
             submitLabel="Save changes"
             pending={mutation.isPending}

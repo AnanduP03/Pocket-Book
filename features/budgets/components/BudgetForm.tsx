@@ -152,7 +152,7 @@ function BudgetSheet({
                 <div>
                   <Label htmlFor="budget-rollover">Roll over</Label>
                   <p className="text-sm text-(--muted)">
-                    Last month&apos;s unspent amount adds to this month; an overspend comes off it.
+                    Last month&apos;s unspent amount adds to this month, and an overspend comes off it. Unspent money first covers overspending in your other budgets, so only what&apos;s truly left carries.
                   </p>
                 </div>
                 <Switch

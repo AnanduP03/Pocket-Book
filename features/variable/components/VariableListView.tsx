@@ -284,6 +284,7 @@ export function VariableListView({
         categoryId: e.categoryId,
         note: e.note,
         tags: e.tags,
+        cardId: e.cardId ?? null,
         clientId: crypto.randomUUID(),
       }),
     label: () => "Expense deleted",

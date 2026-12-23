@@ -11,6 +11,8 @@ export interface VariableExpenseDoc {
   /** Lightweight free-form tags ("guilt", "gift", "late-night", "needed").
    *  Used by the monthly reflection card to surface patterns. */
   tags: string[];
+  /** The card it was paid with; null/absent = UPI, cash or bank. */
+  cardId?: Types.ObjectId | null;
   /** Client-generated idempotency key. Lets an offline-queued or retried
    *  log be replayed without creating a duplicate. */
   clientId?: string | undefined;
@@ -34,6 +36,7 @@ const variableSchema = new Schema<VariableExpenseDoc>(
     categoryId: { type: Schema.Types.ObjectId, ref: "Category", required: true },
     note: { type: String, default: null, maxlength: 280 },
     clientId: { type: String, maxlength: 64 },
+    cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
     tags: {
       type: [String],
       default: [],

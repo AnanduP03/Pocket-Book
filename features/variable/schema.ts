@@ -4,6 +4,7 @@ import {
   calendarDateSchema,
   calendarDateStringSchema,
 } from "@/features/shared/date-schema";
+import { paidWithSchema } from "@/features/cards/schema";
 
 /** Max ids accepted by the bulk actions (delete / re-categorise). */
 export const MAX_BULK_IDS = 500;
@@ -31,6 +32,8 @@ export const variableInputSchema = z.object({
     .array(z.string().trim().min(1).max(24))
     .max(6, "Up to 6 tags")
     .optional(),
+  /** The card it was paid with; null or absent = UPI, cash or bank. */
+  cardId: paidWithSchema,
   /** Idempotency key for retried / offline-queued logs. */
   clientId: z
     .string()

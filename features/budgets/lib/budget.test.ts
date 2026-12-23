@@ -4,6 +4,7 @@ import {
   budgetHistory,
   budgetState,
   monthlyBudgetStatus,
+  settleMonth,
   yearlyBudgetStatus,
   type BudgetEntry,
 } from "./budget";
@@ -132,5 +133,20 @@ describe("budgetHistory", () => {
       { label: "Feb", budgetPaise: 1000, spentPaise: 1500, over: true },
       { label: "Mar", budgetPaise: 2000, spentPaise: 1500, over: false },
     ]);
+  });
+});
+
+describe("settleMonth", () => {
+  it("shares cover by size and keeps the month's net exact", () => {
+    const r = settleMonth([
+      { categoryId: "a", budgetPaise: 1000, spentPaise: 0 },
+      { categoryId: "b", budgetPaise: 333, spentPaise: 0 },
+      { categoryId: "c", budgetPaise: 0, spentPaise: 1001 },
+    ]);
+    const sum = [...r.values()].reduce((s, v) => s + v, 0);
+    expect(sum).toBe(1333 - 1001);
+    expect(r.get("c")).toBe(0);
+    expect(r.get("a")! + r.get("b")!).toBe(332);
+    expect(r.get("a")!).toBeGreaterThan(r.get("b")!);
   });
 });

@@ -18,6 +18,7 @@ const PAGES: { title: string; href: string; keywords: string }[] = [
   { title: "Spending", href: "/variable", keywords: "variable expenses transactions" },
   { title: "Money", href: "/money", keywords: "hub" },
   { title: "Budgets", href: "/budgets", keywords: "limits plan" },
+  { title: "Cards", href: "/cards", keywords: "credit card statement bill due" },
   { title: "Insights", href: "/dashboard/insights", keywords: "charts analytics trends" },
   { title: "Reports", href: "/reports", keywords: "summary export pdf csv yearly monthly" },
   { title: "Income", href: "/income", keywords: "salary" },

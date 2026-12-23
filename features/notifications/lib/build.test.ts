@@ -66,3 +66,33 @@ describe("buildNotifications", () => {
     expect(n.length).toBeLessThanOrEqual(8);
   });
 });
+
+describe("card statement reminders", () => {
+  const st = (daysToDue: number) => ({
+    cardId: "c1",
+    name: "HDFC",
+    closesOn: "2026-12-15T00:00:00.000Z",
+    amountPaise: 915000,
+    daysToDue,
+  });
+
+  it("says when a statement is out, then when it's due soon, then overdue, each with its own id", () => {
+    const out = buildNotifications(base({ cardStatements: [st(11)] }))[0]!;
+    const soon = buildNotifications(base({ cardStatements: [st(2)] }))[0]!;
+    const late = buildNotifications(base({ cardStatements: [st(-1)] }))[0]!;
+    expect([out.title, soon.title, late.title]).toEqual([
+      "HDFC bill is out",
+      "HDFC bill is due in 2 days",
+      "HDFC bill is overdue",
+    ]);
+    expect(new Set([out.id, soon.id, late.id]).size).toBe(3);
+    expect(late.detail).toBe("₹9150 was due yesterday. Mark it paid once you have.");
+  });
+
+  it("stays quiet when bill reminders are off", () => {
+    const n = buildNotifications(
+      base({ prefs: { ...DEFAULT_NOTIFICATION_PREFS, billDaysBefore: 0 }, cardStatements: [st(2)] }),
+    );
+    expect(n).toHaveLength(0);
+  });
+});

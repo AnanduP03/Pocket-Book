@@ -4,7 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Repeat, SlidersHorizontal, Zap } from "lucide-react";
+import { ChevronRight, CreditCard, Repeat, SlidersHorizontal, Zap } from "lucide-react";
+import { useCards } from "@/features/cards/components/CardsContext";
 import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
@@ -64,6 +65,7 @@ function defaultsFor(
       intervalUnit: fixed.intervalUnit,
       endDate: fixed.endDate ? new Date(fixed.endDate) : null,
       note: fixed.note,
+      cardId: fixed.cardId ?? null,
     };
   }
   const firstCategoryId = categories.find((c) => c.type === "Fixed")?.id ?? "";
@@ -78,6 +80,7 @@ function defaultsFor(
     intervalUnit: "month",
     endDate: null,
     note: null,
+    cardId: null,
   };
 }
 
@@ -106,7 +109,8 @@ export function FixedForm({
     values: defaultsFor(categories, fixed, today),
   });
 
-  const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note] =
+  const cards = useCards();
+  const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note, cardId] =
     useWatch({
       control: form.control,
       name: [
@@ -116,8 +120,14 @@ export function FixedForm({
         "startDate",
         "endDate",
         "note",
+        "cardId",
       ],
     });
+  // A card removed since still shows on a bill that was charged to it.
+  const cardChoices = [
+    ...cards,
+    ...(cardId && !cards.some((c) => c.id === cardId) ? [{ id: cardId, name: "Removed card" }] : []),
+  ];
 
   const errors = form.formState.errors;
   // A validation error inside a folded section opens it.
@@ -318,6 +328,46 @@ export function FixedForm({
                 ariaLabel="Auto-debit"
               />
             </div>
+
+            {cardChoices.length > 0 ? (
+              <div className="flex flex-col gap-2 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <CreditCard className="h-4 w-4 shrink-0 text-(--muted)" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-(--text)">Charged to</p>
+                    <p className="text-xs text-(--muted)">
+                      A card bill is added to that card&apos;s statement on its due date
+                    </p>
+                  </div>
+                </div>
+                <div role="radiogroup" aria-label="Charged to" className="flex flex-wrap gap-1.5 pl-7">
+                  {[{ id: null, name: "Bank account" }, ...cardChoices].map((c) => {
+                    const on = (cardId ?? null) === c.id;
+                    return (
+                      <button
+                        key={c.id ?? "bank"}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => {
+                          form.setValue("cardId", c.id, { shouldDirty: true });
+                          // A card pays it on the due date, like an auto-debit.
+                          if (c.id) form.setValue("isAutoDebit", true, { shouldDirty: true });
+                        }}
+                        className={cn(
+                          "inline-flex min-h-11 items-center rounded-full border px-3 text-sm font-medium transition-colors active:scale-[0.97]",
+                          on
+                            ? "border-(--accent) bg-(--accent)/30 text-(--text)"
+                            : "border-(--border) bg-(--surface-2)/40 text-(--muted)",
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             <SettingsRow
               icon={<SlidersHorizontal className="h-4 w-4" aria-hidden />}

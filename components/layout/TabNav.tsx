@@ -30,7 +30,7 @@ const ITEMS: {
     href: "/money",
     label: "Money",
     icon: Wallet,
-    also: ["/income", "/savings", "/receivables", "/budgets"],
+    also: ["/income", "/savings", "/receivables", "/budgets", "/cards"],
   },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/settings", label: "Settings", icon: Settings },

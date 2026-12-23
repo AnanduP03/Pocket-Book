@@ -377,6 +377,17 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
 
   createCategoryAction, updateCategoryAction, deleteCategoryAction, reorderCategoriesAction(orderedIds), fetchCategories. Unique constraint on (userId, type, nameCI).
 
+  9.4 /cards — credit cards (CardsView)
+
+  Cards are stored by nickname only (no numbers): a statement day (1–31, clamped to the month's end) and days to pay (default 20). Spending still counts in the month it happens; a card only says when the money leaves the bank.
+  - "Paid with" row in ExpenseEditor (Quick log + Edit expense): UPI or cash, or a card. Logging remembers each category's last choice (pocketbook:card-by-category); presets use it too. A hint names the card giving the longest time to pay for that date.
+  - Bills: "Charged to" on FixedForm. Picking a card turns on auto-debit, so each due date records a payment that lands on that card's statement (by cycle start, not the mark-paid day).
+  - Page: "To pay now" (closed, unpaid statements) and "On open statements"; per card, the open statement and the last three closed ones (due / overdue / paid / paid late). "Mark paid" records the amount and date (CardPayment, one per statement); "Change" edits it or marks it unpaid. Paying a card is never an expense, so nothing counts twice.
+  - Money page has a Cards section; notifications say when a statement is out, when it's due within the bill lead time, and when it's overdue.
+  - Home shows one line, "₹X on cards, still to pay" with the soonest bill (CardsGlance), only when something is on a card.
+  - Changing the statement day moves the paid marks to the nearest new closing date. Bill payments remember the card they were charged to (ExpensePayment.cardId), so moving a bill to another card doesn't move past charges. Statements already past due when a card was added aren't shown.
+  - Removing a card archives it: old expenses keep the label, and it stays listed until what's on it is paid. Pure logic: features/cards/lib/statement.ts, view.ts (tested).
+
   ---
   10. /settings — preferences + data (SettingsForm + panels)                                                                                                                                        
 
@@ -538,7 +549,7 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
   21. localStorage keys
   
   pocketbook:tour-seen-v1, pocketbook:wrapup-seen (per-monthId set), pocketbook:dashboard-suggestions-open-v1, pocketbook:dashboard-pacing-open-v1, pocketbook:recurring-dismissed, pocketbook:last-variable-category,
-  pocketbook:recent-variable-categories, pocketbook:calm-mode, pocketbook:deferred-fixed:YYYY-MM, pocketbook:density, pocketbook:ios-install-dismissed.
+  pocketbook:recent-variable-categories, pocketbook:card-by-category, pocketbook:calm-mode, pocketbook:deferred-fixed:YYYY-MM, pocketbook:density, pocketbook:ios-install-dismissed.
 
   ---
   22. Anti-manual-entry features already shipped

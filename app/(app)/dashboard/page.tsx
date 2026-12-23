@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { fetchHomeSummary } from "@/features/dashboard/queries";
 import { BudgetsGlance } from "@/features/budgets/components/BudgetsGlance";
+import { CardsGlance } from "@/features/cards/components/CardsGlance";
 import { HomeHero } from "@/features/dashboard/components/HomeHero";
 import { ActionInboxCard } from "@/features/dashboard/components/ActionInboxCard";
 import { CategoryGlance } from "@/features/dashboard/components/CategoryGlance";
@@ -96,6 +97,12 @@ export default async function DashboardPage() {
               variablePaise={data.monthlyVariablePaise}
               todaySpendPaise={data.todaySpendPaise}
             />
+          </div>
+          <div className="empty:hidden">
+            {/* Renders nothing until something is on a card. */}
+            <Suspense fallback={null}>
+              <CardsGlance />
+            </Suspense>
           </div>
           <div className="empty:hidden">
             <ActionInboxCard
