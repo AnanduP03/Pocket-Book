@@ -84,3 +84,51 @@ describe("buildBudgetOverview", () => {
     ]);
   });
 });
+
+describe("carry-over is settled across budgets", () => {
+  const today = utc(2026, 12, 15);
+  const food = e({ amountPaise: 7_500_00, rollover: true });
+  const life = e({ amountPaise: 2_000_00, rollover: true });
+  const carry = (o: ReturnType<typeof buildBudgetOverview>, id: string) =>
+    o.rows.find((r) => r.categoryId === id)!.status.carryPaise;
+
+  it("unused budget covers another category's overspend before it carries", () => {
+    const o = buildBudgetOverview({
+      entriesByCategory: new Map([["food", [food]], ["life", [life]]]),
+      totals: [t(2026, 11, "food", 10_000_00)],
+      today,
+    });
+    // ₹9,500 budgeted, ₹10,000 spent: the month is ₹500 over.
+    expect(carry(o, "life")).toBe(0);
+    expect(carry(o, "food")).toBe(-500_00);
+  });
+
+  it("an overspend without rollover still uses up the other budget's leftover", () => {
+    const o = buildBudgetOverview({
+      entriesByCategory: new Map([["food", [e({ amountPaise: 7_500_00 })]], ["life", [life]]]),
+      totals: [t(2026, 11, "food", 10_000_00)],
+      today,
+    });
+    expect(carry(o, "life")).toBe(0);
+  });
+
+  it("only the part not needed for cover carries", () => {
+    const o = buildBudgetOverview({
+      entriesByCategory: new Map([["food", [food]], ["life", [life]]]),
+      totals: [t(2026, 11, "food", 8_000_00)],
+      today,
+    });
+    expect(carry(o, "life")).toBe(1_500_00);
+    expect(carry(o, "food")).toBe(0);
+  });
+
+  it("leaves carries alone when nothing ran over", () => {
+    const o = buildBudgetOverview({
+      entriesByCategory: new Map([["food", [food]], ["life", [life]]]),
+      totals: [t(2026, 11, "food", 7_000_00), t(2026, 11, "life", 500_00)],
+      today,
+    });
+    expect(carry(o, "food")).toBe(500_00);
+    expect(carry(o, "life")).toBe(1_500_00);
+  });
+});

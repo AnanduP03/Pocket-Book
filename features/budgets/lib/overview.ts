@@ -2,6 +2,7 @@ import {
   budgetFor,
   budgetHistory,
   monthlyBudgetStatus,
+  settleMonth,
   yearlyBudgetStatus,
   type BudgetEntry,
   type BudgetStatus,
@@ -70,18 +71,34 @@ export function buildBudgetOverview(args: {
   const hasAny = (cat: string, year: number, month: number) =>
     spent.has(`${cat}:${year}:${month}`);
 
+  // Last month, settled across every monthly budget: unused money in one
+  // category first covers overspending in another, and only what's left
+  // after that can roll over.
+  const prev = utc(y, m - 1);
+  const py = prev.getUTCFullYear();
+  const pm = prev.getUTCMonth();
+  const lastMonth = [];
+  for (const [categoryId, history] of args.entriesByCategory) {
+    const e = budgetFor(history, prev);
+    if (e?.period === "month") {
+      lastMonth.push({ categoryId, budgetPaise: e.amountPaise, spentPaise: spentIn(categoryId, py, pm) });
+    }
+  }
+  const leftover = settleMonth(lastMonth);
+
   const rows: BudgetRow[] = [];
   for (const [categoryId, history] of args.entriesByCategory) {
     const entry = budgetFor(history, utc(y, m));
     if (!entry) continue;
     if (entry.period === "month") {
-      const prev = utc(y, m - 1);
-      const py = prev.getUTCFullYear();
-      const pm = prev.getUTCMonth();
       const status = monthlyBudgetStatus({
         entry,
         spentPaise: spentIn(categoryId, y, m),
-        previous: { entry: budgetFor(history, prev), spentPaise: spentIn(categoryId, py, pm) },
+        previous: {
+          entry: budgetFor(history, prev),
+          spentPaise: spentIn(categoryId, py, pm),
+          ...(leftover.has(categoryId) ? { leftoverPaise: leftover.get(categoryId)! } : {}),
+        },
         daysElapsed,
         daysInMonth,
       });

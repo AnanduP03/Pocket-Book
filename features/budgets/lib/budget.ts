@@ -79,8 +79,13 @@ export function budgetState(
 export function monthlyBudgetStatus(args: {
   entry: BudgetEntry;
   spentPaise: number;
-  /** Last month's entry and spend, for rollover (omit if none). */
-  previous?: { entry: BudgetEntry | null; spentPaise: number } | undefined;
+  /** Last month's entry and spend, for rollover (omit if none).
+   *  `leftoverPaise`, when given, replaces budget − spent: see
+   *  `settleMonth`, which nets one category's overspend against
+   *  another's unused budget before anything carries. */
+  previous?:
+    | { entry: BudgetEntry | null; spentPaise: number; leftoverPaise?: number }
+    | undefined;
   daysElapsed: number;
   daysInMonth: number;
 }): BudgetStatus {
@@ -88,7 +93,7 @@ export function monthlyBudgetStatus(args: {
   // One month of carry, not compounding: a bad March doesn't haunt June.
   const carry =
     entry.rollover && previous?.entry && previous.entry.period === "month"
-      ? previous.entry.amountPaise - previous.spentPaise
+      ? (previous.leftoverPaise ?? previous.entry.amountPaise - previous.spentPaise)
       : 0;
   const planned = Math.max(0, entry.amountPaise + carry);
   const elapsedRatio = Math.min(1, Math.max(0, args.daysElapsed / args.daysInMonth));
@@ -144,5 +149,53 @@ export function budgetHistory(
       over: m.spentPaise > e.amountPaise,
     });
   }
+  return out;
+}
+
+/**
+ * What each category really has left at the end of a month, once unused
+ * budget has covered overspending elsewhere. Money is shared: ₹2,000 left
+ * in Lifestyle while Food ran ₹2,500 over means the month as a whole is
+ * ₹500 over, so Lifestyle has nothing left to carry and Food only carries
+ * −₹500.
+ *
+ * Every monthly budget in force that month takes part, with or without
+ * rollover, because its unused money was spent all the same. Whatever
+ * cover there is comes off the surpluses and the overspends in proportion
+ * to their size. In paise; the results always sum to the month's net.
+ */
+export function settleMonth(
+  categories: { categoryId: string; budgetPaise: number; spentPaise: number }[],
+): Map<string, number> {
+  const diff = categories.map((c) => ({ id: c.categoryId, d: c.budgetPaise - c.spentPaise }));
+  const surplus = diff.reduce((s, x) => s + Math.max(0, x.d), 0);
+  const deficit = diff.reduce((s, x) => s + Math.max(0, -x.d), 0);
+  const cover = Math.min(surplus, deficit);
+  const out = new Map<string, number>();
+  if (cover === 0) {
+    for (const x of diff) out.set(x.id, x.d);
+    return out;
+  }
+  // Share the cover out by size, handing rounding leftovers to the
+  // largest amounts so each side loses exactly `cover`.
+  const share = (items: { id: string; v: number }[], total: number) => {
+    const res = items.map((it) => ({ id: it.id, v: it.v, cut: Math.floor((it.v * cover) / total) }));
+    let rest = cover - res.reduce((s, r) => s + r.cut, 0);
+    for (const r of [...res].sort((a, b) => b.v - a.v)) {
+      if (rest <= 0) break;
+      if (r.cut < r.v) {
+        r.cut += 1;
+        rest -= 1;
+      }
+    }
+    return res;
+  };
+  for (const r of share(diff.filter((x) => x.d > 0).map((x) => ({ id: x.id, v: x.d })), surplus)) {
+    out.set(r.id, r.v - r.cut);
+  }
+  for (const r of share(diff.filter((x) => x.d < 0).map((x) => ({ id: x.id, v: -x.d })), deficit)) {
+    out.set(r.id, r.cut - r.v);
+  }
+  for (const x of diff) if (x.d === 0) out.set(x.id, 0);
   return out;
 }
