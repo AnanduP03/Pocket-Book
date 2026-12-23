@@ -546,9 +546,10 @@ export function VariableListView({
         }}
         categories={categories}
         defaultCurrency={defaultCurrency}
+        defaultLocale={defaultLocale}
+        expense={editing ?? undefined}
         recentForPrediction={items}
         timeZone={timeZone}
-        {...(editing ? { expense: editing } : {})}
       />
 
       <ConfirmDialog

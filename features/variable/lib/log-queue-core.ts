@@ -12,6 +12,8 @@ export type LogPayload = {
   currency: string;
   categoryId: string;
   note: string | null;
+  /** Absent on logs parked before tags could be set from Quick log. */
+  tags?: string[] | undefined;
   /**
    * Owner of the log. Items are only ever replayed for this user; a log
    * parked before this field existed has none and is adopted by whoever

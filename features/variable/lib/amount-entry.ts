@@ -46,3 +46,14 @@ export function formatEntry(
   const head = formatInt(int === "" ? 0 : Number(int));
   return frac === undefined ? head : `${head}.${frac}`;
 }
+
+/** The typed string for an existing amount, so editing starts from it:
+ *  12000 → "120", 12050 → "120.5", 12005 → "120.05", 0 → "". */
+export function paiseToEntry(paise: number): string {
+  if (!Number.isFinite(paise) || paise <= 0) return "";
+  const rupees = Math.floor(paise / 100);
+  const rest = paise % 100;
+  if (rest === 0) return String(rupees);
+  const frac = String(rest).padStart(2, "0").replace(/0$/, "");
+  return `${rupees}.${frac}`;
+}
