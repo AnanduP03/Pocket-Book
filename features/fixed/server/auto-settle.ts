@@ -1,6 +1,7 @@
 import "server-only";
 import { listFixed } from "@/db/repositories/fixed";
 import { bulkRecordPayments } from "@/db/repositories/payments";
+import { todayInTimeZone } from "@/lib/format/date";
 import { autoDebitsToSettle } from "../lib/auto-settle";
 
 export const AUTO_SETTLE_NOTE = "Auto-debit";
@@ -15,11 +16,13 @@ export const AUTO_SETTLE_NOTE = "Auto-debit";
 export async function settleDueAutoDebits(
   userId: string,
   today: Date,
+  timeZone: string,
 ): Promise<number> {
   try {
     const items = autoDebitsToSettle(
       await listFixed(userId, { activeOnly: true }),
       today,
+      (f) => todayInTimeZone(timeZone, new Date(f.createdAt)),
     );
     if (items.length === 0) return 0;
     // One write per due date so each payment is dated on its own cycle.

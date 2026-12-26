@@ -2,6 +2,9 @@ import { fetchReportMonths, REPORT_MAX_MONTHS } from "@/features/reports/queries
 import { buildReport } from "@/features/reports/lib/report";
 import { ReportView } from "@/features/reports/components/ReportView";
 import type { BudgetEntry } from "@/features/budgets/lib/budget";
+import { getSettings } from "@/db/repositories/settings";
+import { requireUser } from "@/lib/auth/server";
+import { todayInTimeZone } from "@/lib/format/date";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +21,9 @@ export default async function ReportsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const now = new Date();
+  // The user's day: early on 1 January it is still last year in UTC.
+  const user = await requireUser();
+  const now = todayInTimeZone((await getSettings(user.id)).timeZone);
   let from = parse(sp.from) ?? new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
   let to = parse(sp.to) ?? now;
   if (from > to) [from, to] = [to, from];

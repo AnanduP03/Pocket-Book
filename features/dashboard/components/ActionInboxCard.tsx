@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarCheck,
+  CalendarClock,
   HandCoins,
   Zap,
 } from "lucide-react";
@@ -35,6 +36,8 @@ type Props = {
   locale: string;
   statusCounts: FixedStatusCounts;
   overdueFixedPaise: number;
+  /** Earlier payments never recorded: ask before last month is swept. */
+  missedPayments: { count: number; totalPaise: number };
   pendingSweep: PendingSweep | null;
   shortfallHint: ShortfallHint | null;
   autoDebitNeedsConfirm: PlainFixedExpense[];
@@ -60,6 +63,7 @@ export function ActionInboxCard({
   locale,
   statusCounts,
   overdueFixedPaise,
+  missedPayments,
   pendingSweep,
   shortfallHint,
   autoDebitNeedsConfirm,
@@ -185,6 +189,23 @@ export function ActionInboxCard({
           }
         >
           {autoDebitMutation.isPending ? "Confirming…" : "Confirm all"}
+        </Button>
+      ),
+    });
+  }
+
+  if (missedPayments.count > 0) {
+    items.push({
+      key: "missed",
+      tone: "warning",
+      icon: CalendarClock,
+      title: `${missedPayments.count} ${missedPayments.count === 1 ? "payment" : "payments"} not recorded`,
+      detail: `${formatCurrency(missedPayments.totalPaise, currency, locale)} from earlier due dates`,
+      action: (
+        <Button asChild size="sm" variant="outline">
+          <Link href="/fixed">
+            Review <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
         </Button>
       ),
     });

@@ -105,6 +105,9 @@ export async function createWithdrawalAction(
       "goal",
     );
     if (!res.ok) {
+      if (res.reason === "UNKNOWN_GOAL") {
+        return fail("VALIDATION", "Unknown savings goal.", "goalId");
+      }
       return fail(
         "INSUFFICIENT_BALANCE",
         parsed.data.goalId

@@ -46,7 +46,7 @@ const TYPE_OPTIONS: Option<string>[] = [
   {
     value: "full",
     label: "Everything",
-    description: "A full backup in one file"
+    description: "All your data in one file. It can't be imported back yet"
   },
   {
     value: "selected",
@@ -57,7 +57,7 @@ const TYPE_OPTIONS: Option<string>[] = [
 
 const FORMAT_OPTIONS: Option<string>[] = [
   { value: "csv", label: "Spreadsheet (CSV)", description: "One file for each kind of data, amounts in rupees and paise" },
-  { value: "json", label: "JSON", description: "One file, for backups and other apps" },
+  { value: "json", label: "JSON", description: "One file, for other apps" },
 ];
 
 type Range = { start: Date | null; end: Date | null };
@@ -148,7 +148,7 @@ export function ExportScreen() {
       await deliverExportFiles([
         { filename: res.data.filename, text: res.data.json, mime: "application/json" },
       ]);
-      toast.success("Backup downloaded");
+      toast.success("Export downloaded");
       return;
     }
 
@@ -205,7 +205,7 @@ export function ExportScreen() {
 
   const exportDisabled = busy || (isSelected && chosenDomains.length === 0);
   const exportLabel = !isSelected
-    ? "Download backup"
+    ? "Download everything"
     : chosenDomains.length === 0
       ? "Pick something to export"
       : format === "csv"

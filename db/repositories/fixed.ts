@@ -22,6 +22,8 @@ export type PlainFixedExpense = {
   skippedCycles: Date[];
   /** Cycles the user un-paid on an auto-debit bill (auto-settle skips). */
   heldCycles?: Date[];
+  /** Earliest day a missed cycle may end on (after a pause / reschedule). */
+  missedFrom?: Date | null;
   note: string | null;
   /** Charged to this card; null = paid from the bank. */
   cardId?: string | null;
@@ -49,6 +51,7 @@ function toPlain(d: Lean): PlainFixedExpense {
     lastPaidDate: d.lastPaidDate,
     skippedCycles: Array.isArray(d.skippedCycles) ? [...d.skippedCycles] : [],
     heldCycles: Array.isArray(d.heldCycles) ? [...d.heldCycles] : [],
+    missedFrom: d.missedFrom ?? null,
     note: d.note,
     cardId: d.cardId ? d.cardId.toString() : null,
     createdAt: d.createdAt,

@@ -8,6 +8,8 @@ import {
 import { Recovery } from "@/db/models/Recovery";
 import { connectDb } from "@/db/client";
 import { lockKey, runInTransaction } from "@/db/transaction";
+import { getSettings, liveGoalIds } from "@/db/repositories/settings";
+import { foldDeletedGoals } from "@/features/savings/lib/goal-balances";
 import { isObjectId } from "@/lib/action-result";
 import type { ClientSession } from "mongoose";
 
@@ -63,8 +65,8 @@ export async function getSavingsBalance(userId: string): Promise<number> {
 
 /**
  * Per-goal balance breakdown. Returns a map keyed by `goalId`, with a
- * special `null` key for entries that have no goalId set (legacy /
- * pre-named-goals contributions). Useful for the dashboard's stacked
+ * special `null` key for money in no goal: entries without a goalId, and
+ * entries whose goal has since been deleted. Useful for the dashboard's stacked
  * progress strip and the goal-detail page.
  */
 export async function getSavingsBalanceByGoal(
@@ -75,9 +77,11 @@ export async function getSavingsBalanceByGoal(
     { $match: { userId: toObjectId(userId) } },
     { $group: { _id: "$goalId", total: { $sum: "$amountPaise" } } },
   ]).exec();
-  const map = new Map<string | null, number>();
-  for (const r of rows) map.set(r._id ?? null, r.total ?? 0);
-  return map;
+  const { savingsGoals } = await getSettings(userId);
+  return foldDeletedGoals(
+    rows.map((r) => [r._id ?? null, r.total ?? 0] as const),
+    savingsGoals.map((g) => g.id),
+  );
 }
 
 /**
@@ -141,9 +145,12 @@ async function balanceIn(
   userId: string,
   session: ClientSession,
   goalId?: string | null,
+  liveGoals: string[] = [],
 ): Promise<number> {
   const match: Record<string, unknown> = { userId: toObjectId(userId) };
-  if (goalId !== undefined) match.goalId = goalId;
+  // Unallocated also holds the money of goals that were deleted.
+  if (goalId === null) match.goalId = { $nin: liveGoals };
+  else if (goalId !== undefined) match.goalId = goalId;
   const [row] = await SavingsEntry.aggregate<{ total: number }>([
     { $match: match },
     { $group: { _id: null, total: { $sum: "$amountPaise" } } },
@@ -156,14 +163,16 @@ async function balanceIn(
 export type BalanceCheckedResult =
   | { ok: true; entry: PlainSavingsEntry }
   | { ok: false; reason: "INSUFFICIENT_BALANCE"; balancePaise: number }
-  | { ok: false; reason: "ALREADY_RECORDED" };
+  | { ok: false; reason: "ALREADY_RECORDED" }
+  | { ok: false; reason: "UNKNOWN_GOAL" };
 
 /**
  * Insert a debit only if the balance still covers it, atomically: the
  * per-user lock makes concurrent withdrawals / covers serialize, so two
  * requests can't both pass the check and overdraw.
  *
- * `scope: "goal"` checks the entry's own goal bucket (null = unallocated);
+ * `scope: "goal"` checks the entry's own goal bucket (null = unallocated,
+ * deleted goals' money included);
  * `scope: "total"` checks the overall balance. With `period`, the entry is
  * also recorded at most once per (kind, month) — legacy rows included —
  * backed by the partial unique index on SavingsEntry.
@@ -183,10 +192,16 @@ export async function createDebitIfCovered(
       ).session(session);
       if (dupe) return { ok: false, reason: "ALREADY_RECORDED" } as const;
     }
+    const goalId = input.goalId ?? null;
+    const goals = scope === "goal" ? await liveGoalIds(userId, session) : [];
+    if (scope === "goal" && goalId !== null && !goals.includes(goalId)) {
+      return { ok: false, reason: "UNKNOWN_GOAL" } as const;
+    }
     const balance = await balanceIn(
       userId,
       session,
-      scope === "goal" ? (input.goalId ?? null) : undefined,
+      scope === "goal" ? goalId : undefined,
+      goals,
     );
     if (balance + input.amountPaise < 0) {
       return {

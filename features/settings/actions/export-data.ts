@@ -17,6 +17,9 @@ import {
 } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
 import { listCardPayments, listCards, type PlainCard, type PlainCardPayment } from "@/db/repositories/cards";
+import { listBudgets, type PlainBudget } from "@/db/repositories/budgets";
+import { listReceivables, type PlainReceivable } from "@/db/repositories/receivables";
+import { listAllRecoveries, type PlainRecovery } from "@/db/repositories/recoveries";
 import { requireUser } from "@/lib/auth/server";
 import { fromDateInputValue } from "@/lib/format/date";
 import { rowsToCsv } from "@/lib/api/csv";
@@ -41,7 +44,7 @@ export type ExportRange = { start: string | null; end: string | null };
 
 type AllUserData = {
   exportedAt: string;
-  schema: "1.1";
+  schema: "1.2";
   range: { start: string | null; end: string | null } | null;
   /** Money that came in: regular payments recorded as received or
    *  skipped, and one-offs. */
@@ -57,6 +60,10 @@ type AllUserData = {
   /** Credit cards (names and statement days only) and statement-paid marks. */
   cards: PlainCard[];
   cardPayments: PlainCardPayment[];
+  budgets: PlainBudget[];
+  /** Owed to you, and the money that came back. */
+  receivables: PlainReceivable[];
+  recoveries: PlainRecovery[];
   settings: Awaited<ReturnType<typeof getSettings>>;
 };
 
@@ -89,7 +96,7 @@ async function gather(
 
   const wideStart = new Date(Date.UTC(2000, 0, 1));
   const wideEnd = new Date(Date.UTC(2200, 0, 1));
-  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings, cards, cardPayments] =
+  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings, cards, cardPayments, budgets, receivables, recoveries] =
     await Promise.all([
       listIncomeSources(userId),
       listIncomeReceipts(userId, "2000-01", "2200-12"),
@@ -106,6 +113,9 @@ async function gather(
       getSettings(userId),
       listCards(userId, { includeArchived: true }),
       listCardPayments(userId, wideStart),
+      listBudgets(userId),
+      listReceivables(userId),
+      listAllRecoveries(userId),
     ]);
   const sourceName = new Map(sources.map((s) => [s.id, s.name] as const));
   const income: IncomeExportRow[] = receipts.map((r) => ({
@@ -124,7 +134,7 @@ async function gather(
     (!start || p >= start.toISOString().slice(0, 7)) && (!end || p <= end.toISOString().slice(0, 7));
   return {
     exportedAt: new Date().toISOString(),
-    schema: "1.1",
+    schema: "1.2",
     range: hasRange
       ? { start: range?.start ?? null, end: range?.end ?? null }
       : null,
@@ -144,6 +154,11 @@ async function gather(
     categories,
     cards,
     cardPayments: hasRange ? cardPayments.filter((p) => inRange(p.closesOn, start, end)) : cardPayments,
+    budgets,
+    receivables,
+    recoveries: hasRange
+      ? recoveries.filter((r) => inRange(r.recoveredDate, start, end))
+      : recoveries,
     settings,
   };
 }
@@ -165,8 +180,8 @@ export async function exportAllJsonAction(
         range: data.range,
       };
       for (const d of domains) picked[d] = data[d];
-      // Expenses and bills name cards by id: bring the cards along.
-      if (domains.includes("variable") || domains.includes("fixed")) {
+      // Expenses, bills and payments name cards by id: bring the cards along.
+      if (domains.some((d) => d === "variable" || d === "fixed" || d === "payments")) {
         picked.cards = data.cards;
         picked.cardPayments = data.cardPayments;
       }
@@ -241,9 +256,11 @@ const COLUMNS: Record<ExportDomain, string[]> = {
     "id",
     "fixedExpenseId",
     "paidDate",
+    "cycleStart",
     "amountPaise",
     "note",
     "usedThisCycle",
+    "cardId",
     "createdAt",
     "updatedAt",
   ],

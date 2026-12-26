@@ -3,6 +3,7 @@
 import {
   CheckCircle2,
   History,
+  IndianRupee,
   MoreVertical,
   Pause,
   Pencil,
@@ -33,6 +34,7 @@ export type BillCardActions = {
   onEdit: (f: PlainFixedExpense) => void;
   onHistory: (f: PlainFixedExpense) => void;
   onMarkPaid: (f: PlainFixedExpense) => void;
+  onPayOther: (f: PlainFixedExpense) => void;
   onUnmarkPaid: (f: PlainFixedExpense) => void;
   onSkip: (f: PlainFixedExpense) => void;
   onUnskip: (f: PlainFixedExpense) => void;
@@ -59,6 +61,7 @@ export function BillCardMenu({
   onEdit,
   onHistory,
   onMarkPaid,
+  onPayOther,
   onUnmarkPaid,
   onSkip,
   onUnskip,
@@ -87,6 +90,10 @@ export function BillCardMenu({
             <DropdownMenuItem onSelect={() => onMarkPaid(f)}>
               <CheckCircle2 className="h-4 w-4 text-(--muted)" aria-hidden />
               Mark paid
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onPayOther(f)}>
+              <IndianRupee className="h-4 w-4 text-(--muted)" aria-hidden />
+              Paid another amount
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onSkip(f)}>
               <SkipForward className="h-4 w-4 text-(--muted)" aria-hidden />

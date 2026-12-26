@@ -22,6 +22,9 @@ import { FixedHistorySheet } from "./FixedHistorySheet";
 import { MonthlySummary } from "./MonthlySummary";
 import { AutoDebitBanner } from "./AutoDebitBanner";
 import { AutoDebitReviewSheet } from "./AutoDebitReviewSheet";
+import { MissedPaymentsCard } from "./MissedPaymentsCard";
+import { RecordPaymentSheet, type RecordPaymentTarget } from "./RecordPaymentSheet";
+import type { MissedPayment } from "../lib/missed-cycles";
 import { FilterBar, type FixedFiltersState } from "./FilterBar";
 import {
   confirmAutoDebitAction,
@@ -29,6 +32,7 @@ import {
   fetchAutoDebitNeedsConfirm,
   fetchFixed,
   fetchFixedMonthPayments,
+  fetchMissedPayments,
   markPaidAction,
   setActiveAction,
   skipCycleAction,
@@ -56,6 +60,7 @@ type Props = {
   initial: PlainFixedExpense[];
   initialAutoDebit: PlainFixedExpense[];
   initialMonthPayments: PlainPayment[];
+  initialMissed: MissedPayment[];
   categories: PlainCategory[];
   defaultCurrency: string;
   defaultLocale: string;
@@ -83,6 +88,7 @@ export function FixedListView({
   initial,
   initialAutoDebit,
   initialMonthPayments,
+  initialMissed,
   categories,
   defaultCurrency,
   defaultLocale,
@@ -92,6 +98,7 @@ export function FixedListView({
   const queryClient = useQueryClient();
   const [history, setHistory] = useState<PlainFixedExpense | null>(null);
   const [autoDebitReviewOpen, setAutoDebitReviewOpen] = useState(false);
+  const [recording, setRecording] = useState<RecordPaymentTarget | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const pathname = usePathname();
@@ -143,6 +150,12 @@ export function FixedListView({
     queryKey: qk.fixed.autoDebit,
     queryFn: fetchAutoDebitNeedsConfirm,
     initialData: initialAutoDebit,
+  });
+
+  const { data: missed = initialMissed } = useQuery<MissedPayment[]>({
+    queryKey: qk.fixed.missed,
+    queryFn: fetchMissedPayments,
+    initialData: initialMissed,
   });
 
   // The ids are part of the key, so adding / deleting a bill refetches the
@@ -229,7 +242,7 @@ export function FixedListView({
 
   const markPaidMutation = useFixedOptimisticMutation(
     {
-      mutationFn: markPaidAction,
+      mutationFn: (id: string) => markPaidAction(id),
       busyId: (id: string) => id,
       patch: (_id, f) => ({ ...f, lastPaidDate: todayInTimeZone(timeZone) }),
       successMessage: "Marked paid",
@@ -311,6 +324,14 @@ export function FixedListView({
     onEdit: (f: PlainFixedExpense) => setFormState({ mode: "edit", fixed: f }),
     onHistory: (f: PlainFixedExpense) => setHistory(f),
     onMarkPaid: (f: PlainFixedExpense) => markPaidMutation.mutate(f.id),
+    onPayOther: (f: PlainFixedExpense) =>
+      setRecording({
+        fixedExpenseId: f.id,
+        name: f.name,
+        amountPaise: f.amountPaise,
+        missedCycleStart: null,
+        cardName: null,
+      }),
     onUnmarkPaid: (f: PlainFixedExpense) => unmarkPaidMutation.mutate(f.id),
     onSkip: (f: PlainFixedExpense) => skipCycleMutation.mutate(f.id),
     onUnskip: (f: PlainFixedExpense) => unskipCycleMutation.mutate(f.id),
@@ -383,6 +404,17 @@ export function FixedListView({
               confirmAutoDebitMutation.mutate(pendingAutoDebit.map((f) => f.id))
             }
             onReview={() => setAutoDebitReviewOpen(true)}
+            currency={defaultCurrency}
+            locale={defaultLocale}
+          />
+        </div>
+      ) : null}
+
+      {missed.length > 0 ? (
+        <div className="rise-in" style={{ animationDelay: "75ms" }}>
+          <MissedPaymentsCard
+            missed={missed}
+            onRecord={(m) => setRecording({ ...m, missedCycleStart: m.cycleStart })}
             currency={defaultCurrency}
             locale={defaultLocale}
           />
@@ -478,6 +510,18 @@ export function FixedListView({
         currency={defaultCurrency}
         locale={defaultLocale}
       />
+
+      {recording ? (
+        <RecordPaymentSheet
+          key={`${recording.fixedExpenseId}:${String(recording.missedCycleStart)}`}
+          target={recording}
+          onOpenChange={(open) => {
+            if (!open) setRecording(null);
+          }}
+          currency={defaultCurrency}
+          locale={defaultLocale}
+        />
+      ) : null}
 
       <AutoDebitReviewSheet
         open={autoDebitReviewOpen}

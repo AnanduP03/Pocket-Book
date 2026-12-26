@@ -16,11 +16,14 @@ export type PlainPayment = {
   amountPaise: number;
   note: string | null;
   usedThisCycle: boolean | null;
+  /** The card it was charged to when recorded; null = the bank. */
+  cardId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-type Lean = Omit<ExpensePaymentDoc, "_id" | "fixedExpenseId"> & {
+type Lean = Omit<ExpensePaymentDoc, "_id" | "fixedExpenseId" | "cardId"> & {
+  cardId?: { toString(): string } | null;
   _id: { toString(): string };
   fixedExpenseId: { toString(): string };
 };
@@ -34,6 +37,7 @@ function toPlain(p: Lean): PlainPayment {
     amountPaise: p.amountPaise,
     note: p.note,
     usedThisCycle: p.usedThisCycle ?? null,
+    cardId: p.cardId ? p.cardId.toString() : null,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };
@@ -223,6 +227,12 @@ export async function getMostRecentPaymentFor(
   return doc ? toPlain(doc) : null;
 }
 
+/** `deleted` is the payment that was removed, or null when there was none. */
+export type RemovedPayment = {
+  deleted: PlainPayment | null;
+  nextPaidDate: Date | null;
+};
+
 /**
  * Atomically delete the most recent payment for a fixed expense and
  * resync `lastPaidDate` on the parent. Replaces a delete-then-read
@@ -232,13 +242,14 @@ export async function getMostRecentPaymentFor(
 export async function unmarkLatestPayment(
   userId: string,
   fixedExpenseId: string,
-): Promise<{ deleted: boolean; nextPaidDate: Date | null }> {
+): Promise<RemovedPayment> {
   await connectDb();
   const session = await ExpensePayment.startSession();
   try {
-    let deleted = false;
+    let deleted: PlainPayment | null = null;
     let nextPaidDate: Date | null = null;
     await session.withTransaction(async () => {
+      deleted = null;
       const top = await ExpensePayment.find({ userId, fixedExpenseId })
         .sort({ paidDate: -1, createdAt: -1 })
         .limit(2)
@@ -253,7 +264,7 @@ export async function unmarkLatestPayment(
         { session },
       ).exec();
       if (delRes.deletedCount !== 1) return;
-      deleted = true;
+      deleted = toPlain(latest);
       nextPaidDate = second?.paidDate ?? null;
       await FixedExpense.updateOne(
         { _id: fixedExpenseId, userId },
@@ -276,19 +287,22 @@ export async function removePaymentAndResync(
   userId: string,
   paymentId: string,
   fixedExpenseId: string,
-): Promise<{ deleted: boolean; nextPaidDate: Date | null }> {
+): Promise<RemovedPayment> {
   await connectDb();
   const session = await ExpensePayment.startSession();
   try {
-    let deleted = false;
+    let deleted: PlainPayment | null = null;
     let nextPaidDate: Date | null = null;
     await session.withTransaction(async () => {
-      const delRes = await ExpensePayment.deleteOne(
-        { _id: paymentId, userId },
+      deleted = null;
+      const removed = await ExpensePayment.findOneAndDelete(
+        { _id: paymentId, userId, fixedExpenseId },
         { session },
-      ).exec();
-      if (delRes.deletedCount !== 1) return;
-      deleted = true;
+      )
+        .lean<Lean | null>()
+        .exec();
+      if (!removed) return;
+      deleted = toPlain(removed);
       const next = await ExpensePayment.findOne({ userId, fixedExpenseId })
         .sort({ paidDate: -1, createdAt: -1 })
         .session(session)
