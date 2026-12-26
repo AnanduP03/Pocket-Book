@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
 import type { PlainNamedSavingsGoal } from "@/db/repositories/settings";
-import { KIND_LABEL } from "./SavingsList";
+import { KIND_LABEL } from "../lib/labels";
 
 type Props = {
   goal: PlainNamedSavingsGoal;

@@ -67,7 +67,9 @@ export function FilterToolbar({ leading, leadingGrows, search, filterCount, onOp
             if (search.value.length === 0) setSearchOpen(false);
           }}
           placeholder={search.placeholder}
-          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm text-(--text) outline-none placeholder:text-(--muted) [&::-webkit-search-cancel-button]:hidden"
+          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-base text-(--text) pointer-fine:text-sm outline-none placeholder:text-(--muted) [&::-webkit-search-cancel-button]:hidden"
+          // The pill shows the focus ring; the global outline would draw a box in it.
+          style={{ outline: "none" }}
         />
         {search.value ? (
           <button

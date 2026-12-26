@@ -144,6 +144,23 @@ body {
 * {
   -webkit-touch-callout: none;
 }
+/* Tapping quickly is not a double-tap zoom: without this, phones can hold
+   back or drop the second of two fast taps. Scrolling and pinch zoom still
+   work. */
+a,
+button,
+label,
+input,
+select,
+textarea,
+summary,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="switch"],
+[role="radio"] {
+  touch-action: manipulation;
+}
 a,
 button,
 [role="button"],

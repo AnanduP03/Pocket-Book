@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatCurrency } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import type { PlainSavingsEntry } from "@/db/repositories/savings";
-import type { SavingsEntryKind } from "@/db/models/SavingsEntry";
+import { KIND_LABEL } from "../lib/labels";
 
 type Props = {
   entries: PlainSavingsEntry[];
@@ -25,13 +25,6 @@ type Props = {
   busyId?: string | null;
   /** Goal names by id, so split sweeps say where each part went. */
   goalNames?: Record<string, string>;
-};
-
-export const KIND_LABEL: Record<SavingsEntryKind, string> = {
-  manual_deposit: "Deposit",
-  manual_withdrawal: "Withdrawal",
-  month_surplus: "Month-end sweep",
-  month_cover: "Shortfall cover",
 };
 
 const KIND_ICON = {
