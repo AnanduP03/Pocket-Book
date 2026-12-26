@@ -389,7 +389,8 @@ function AmountBound({
           const paise = parseAmountToMinor(next);
           if (paise !== null) onChange(paise);
         }}
-        className="h-full min-w-0 flex-1 bg-transparent text-sm pb-num text-(--text) outline-none placeholder:text-(--muted)"
+        className="h-full min-w-0 flex-1 bg-transparent text-base pb-num text-(--text) pointer-fine:text-sm outline-none placeholder:text-(--muted)"
+        style={{ outline: "none" }}
       />
     </label>
   );

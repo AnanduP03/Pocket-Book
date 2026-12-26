@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addRupeeColumns, paiseToRupeesCell, parseCsv } from "./export-download";
+import { paiseToRupeesCell } from "./export-download";
 import { crc32, createZip } from "./zip";
-
-describe("parseCsv", () => {
-  it("handles quotes, commas and newlines inside cells", () => {
-    expect(parseCsv('a,b\n"x, ""y""","line1\nline2"\n')).toEqual([
-      ["a", "b"],
-      ['x, "y"', "line1\nline2"],
-    ]);
-  });
-});
 
 describe("paiseToRupeesCell", () => {
   it("formats integer paise exactly", () => {
@@ -17,19 +8,6 @@ describe("paiseToRupeesCell", () => {
     expect(paiseToRupeesCell("5")).toBe("0.05");
     expect(paiseToRupeesCell("-250")).toBe("-2.50");
     expect(paiseToRupeesCell("")).toBe("");
-  });
-});
-
-describe("addRupeeColumns", () => {
-  it("adds a Rupees column after each Paise column", () => {
-    const csv = 'id,amountPaise,note\n1,10050,"a, b"\n2,,\n';
-    expect(addRupeeColumns(csv)).toBe(
-      'id,amountPaise,amountRupees,note\n1,10050,100.50,"a, b"\n2,,,\n',
-    );
-  });
-  it("leaves CSVs without money columns unchanged", () => {
-    const csv = "id,name\n1,Food\n";
-    expect(addRupeeColumns(csv)).toBe(csv);
   });
 });
 

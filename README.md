@@ -403,7 +403,7 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
 
   10.2 Import/export
 
-  - ExportPanel — full JSON archive of all user data + per-domain CSV export (Income, Fixed, Variable, Payments, Savings, Categories) with row counts. Money exported as paise integers.
+  - ExportScreen (/settings/export) — pick kinds of data, dates and a file type: readable spreadsheets (names instead of ids, amounts in rupees; features/settings/lib/export-tables.ts) or one JSON file. "Full copy" downloads everything as JSON, amounts in paise.
   - ImportPanel — pick domain + upload CSV → validates against per-domain Zod schemas (csv-schema.ts) with row-numbered errors → ImportPreviewModal shows adds / updates / unchanged diff → CategoryResolverDialog
   auto-creates missing category stubs → confirm applies via import-apply.ts. Repositories expose bulkUpsertX for idempotent inserts.
 

@@ -1,64 +1,17 @@
 /**
  * Client-side delivery for data exports (Settings → Export).
  *
- *  - `addRupeeColumns(csv)`: after every `*Paise` column, insert a matching
- *    `*Rupees` column (paise / 100, two decimals) so spreadsheets show
- *    readable amounts while the exact integer column is kept.
+ *  - `paiseToRupeesCell(cell)`: integer paise as rupees with two decimals.
  *  - `deliverExportFiles(files)`: one file → plain download; several →
  *    the native share sheet with all files (mobile, where multiple
  *    programmatic downloads are blocked), else one .zip download.
  *
- * Parsing/zip logic is pure; only `deliverExportFiles` / `downloadBlob`
+ * Everything else is pure; only `deliverExportFiles` / `downloadBlob`
  * touch the DOM.
  */
 import { createZip } from "./zip";
 
 export type ExportFile = { filename: string; text: string; mime: string };
-
-/** RFC 4180 parse (quoted cells, doubled quotes, CRLF/LF). */
-export function parseCsv(csv: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < csv.length; i++) {
-    const ch = csv[i]!;
-    if (quoted) {
-      if (ch === '"') {
-        if (csv[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else quoted = false;
-      } else cell += ch;
-      continue;
-    }
-    if (ch === '"') quoted = true;
-    else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && csv[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += ch;
-  }
-  if (cell !== "" || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
-
-function quote(cell: string): string {
-  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
-}
-
-/** Re-serialise already-neutralised cells (formula guards are preserved). */
-export function serializeCsv(rows: string[][]): string {
-  return rows.map((r) => r.map(quote).join(",")).join("\n") + "\n";
-}
 
 export function paiseToRupeesCell(cell: string): string {
   if (!/^-?\d+$/.test(cell)) return "";
@@ -69,29 +22,6 @@ export function paiseToRupeesCell(cell: string): string {
   const rupees = abs / hundred;
   const paise = (abs % hundred).toString().padStart(2, "0");
   return `${neg ? "-" : ""}${rupees.toString()}.${paise}`;
-}
-
-export function addRupeeColumns(csv: string): string {
-  const rows = parseCsv(csv);
-  const header = rows[0];
-  if (!header) return csv;
-  const paiseCols = header
-    .map((h, i) => (h.endsWith("Paise") ? i : -1))
-    .filter((i) => i >= 0);
-  if (paiseCols.length === 0) return csv;
-  const out = rows.map((r, rowIdx) => {
-    const next: string[] = [];
-    r.forEach((cell, i) => {
-      next.push(cell);
-      if (paiseCols.includes(i)) {
-        next.push(
-          rowIdx === 0 ? cell.replace(/Paise$/, "Rupees") : paiseToRupeesCell(cell),
-        );
-      }
-    });
-    return next;
-  });
-  return serializeCsv(out);
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {

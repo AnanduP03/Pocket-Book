@@ -5,6 +5,7 @@ import {
   listIncomeSources,
   listLegacyIncomeEntries,
   type PlainIncomeEntry,
+  type PlainIncomeReceipt,
   type PlainIncomeSource,
 } from "@/db/repositories/income";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
@@ -21,26 +22,18 @@ import { listBudgets, type PlainBudget } from "@/db/repositories/budgets";
 import { listReceivables, type PlainReceivable } from "@/db/repositories/receivables";
 import { listAllRecoveries, type PlainRecovery } from "@/db/repositories/recoveries";
 import { requireUser } from "@/lib/auth/server";
-import { fromDateInputValue } from "@/lib/format/date";
-import { rowsToCsv } from "@/lib/api/csv";
+import { fromDateInputValue, toDateInputValue, todayInTimeZone } from "@/lib/format/date";
 import { fail, type ActionResult } from "@/lib/action-result";
+import { z } from "zod";
+import type { ExportFile } from "../lib/export-download";
+import { EXPORT_KINDS, type ExportKind, type ExportRange } from "../lib/export-kinds";
+import { buildExportTables } from "../lib/export-tables";
 
 /** Never echo raw driver/Mongo messages to the client; log them instead. */
 function fromUnknown(err: unknown) {
   console.error("[export] failed", err);
   return fail("EXPORT_FAILED", "Export failed. Please try again.");
 }
-
-export type ExportDomain =
-  | "income"
-  | "fixed"
-  | "variable"
-  | "payments"
-  | "savings"
-  | "categories";
-
-/** ISO date strings (YYYY-MM-DD); a null bound means open-ended on that side. */
-export type ExportRange = { start: string | null; end: string | null };
 
 type AllUserData = {
   exportedAt: string;
@@ -70,7 +63,7 @@ type AllUserData = {
 type IncomeExportRow = {
   id: string;
   source: string | null;
-  kind: string | null;
+  kind: PlainIncomeReceipt["kind"];
   period: string;
   status: "received" | "skipped";
   amountPaise: number;
@@ -89,7 +82,7 @@ function inRange(d: Date, start: Date | null, end: Date | null): boolean {
 async function gather(
   userId: string,
   range?: ExportRange,
-): Promise<AllUserData> {
+): Promise<{ data: AllUserData; allRecoveries: PlainRecovery[] }> {
   const start = range?.start ? fromDateInputValue(range.start) : null;
   const end = range?.end ? fromDateInputValue(range.end) : null;
   const hasRange = Boolean(start || end);
@@ -132,7 +125,7 @@ async function gather(
   // A month-level row is in range when its month overlaps the range.
   const periodInRange = (p: string) =>
     (!start || p >= start.toISOString().slice(0, 7)) && (!end || p <= end.toISOString().slice(0, 7));
-  return {
+  const data: AllUserData = {
     exportedAt: new Date().toISOString(),
     schema: "1.2",
     range: hasRange
@@ -161,134 +154,111 @@ async function gather(
       : recoveries,
     settings,
   };
+  return { data, allRecoveries: recoveries };
 }
 
-export async function exportAllJsonAction(
-  range?: ExportRange,
-  domains?: ExportDomain[],
-): Promise<ActionResult<{ filename: string; json: string }>> {
-  const user = await requireUser();
-  try {
-    const data = await gather(user.id, range);
-    let payload: Record<string, unknown> = data;
-    // When specific domains are requested, keep only those (plus metadata) so
-    // the archive contains exactly what the user selected.
-    if (domains && domains.length > 0) {
-      const picked: Record<string, unknown> = {
-        exportedAt: data.exportedAt,
-        schema: data.schema,
-        range: data.range,
-      };
-      for (const d of domains) picked[d] = data[d];
-      // Expenses, bills and payments name cards by id: bring the cards along.
-      if (domains.some((d) => d === "variable" || d === "fixed" || d === "payments")) {
-        picked.cards = data.cards;
-        picked.cardPayments = data.cardPayments;
-      }
-      if (domains.includes("income")) {
-        picked.incomeSources = data.incomeSources;
-        picked.incomeLegacy = data.incomeLegacy;
-      }
-      payload = picked;
-    }
-    const filename = `pocketbook-export-${rangeSuffix(range)}.json`;
-    return {
-      ok: true,
-      data: { filename, json: JSON.stringify(payload, null, 2) },
-    };
-  } catch (err) {
-    return fromUnknown(err);
-  }
-}
+const isoDay = z.string().refine((v) => fromDateInputValue(v) !== null).nullable();
+const inputSchema = z.object({
+  kinds: z.array(z.enum(EXPORT_KINDS)).min(1),
+  range: z.object({ start: isoDay, end: isoDay }),
+  format: z.enum(["csv", "json"]),
+});
 
-/** Filename suffix: the range when filtered, otherwise today's date. */
-function rangeSuffix(range?: ExportRange): string {
-  if (range?.start || range?.end) {
-    const start = range.start ?? "start";
-    const end = range.end ?? "end";
-    return `${start}_${end}`;
-  }
-  return new Date().toISOString().slice(0, 10);
-}
-
-const COLUMNS: Record<ExportDomain, string[]> = {
-  income: [
-    "id",
-    "source",
-    "kind",
-    "period",
-    "status",
-    "amountPaise",
-    "receivedDate",
-    "note",
-    "createdAt",
-  ],
-  fixed: [
-    "id",
-    "name",
-    "amountPaise",
-    "categoryId",
-    "isActive",
-    "isAutoDebit",
-    "startDate",
-    "intervalValue",
-    "intervalUnit",
-    "endDate",
-    "lastPaidDate",
-    "note",
-    "cardId",
-    "createdAt",
-    "updatedAt",
-  ],
-  variable: [
-    "id",
-    "amountPaise",
-    "currency",
-    "categoryId",
-    "date",
-    "note",
-    "tags",
-    "cardId",
-    "createdAt",
-    "updatedAt",
-  ],
-  payments: [
-    "id",
-    "fixedExpenseId",
-    "paidDate",
-    "cycleStart",
-    "amountPaise",
-    "note",
-    "usedThisCycle",
-    "cardId",
-    "createdAt",
-    "updatedAt",
-  ],
-  savings: [
-    "id",
-    "amountPaise",
-    "effectiveDate",
-    "kind",
-    "goalId",
-    "note",
-    "createdAt",
-    "updatedAt",
-  ],
-  categories: ["id", "name", "type", "icon", "color", "createdAt", "updatedAt"],
+export type ExportResult = {
+  files: ExportFile[];
+  /** Picked, but with nothing in it for these dates. */
+  empty: ExportKind[];
 };
 
-export async function exportDomainCsvAction(
-  domain: ExportDomain,
-  range?: ExportRange,
-): Promise<ActionResult<{ filename: string; csv: string; rowCount: number }>> {
+/** What each kind is called in the JSON file, with the lists its ids point to. */
+const JSON_KEYS: Record<ExportKind, (keyof AllUserData)[]> = {
+  spending: ["variable", "categories", "cards"],
+  income: ["income", "incomeSources", "incomeLegacy"],
+  bills: ["fixed", "categories", "cards"],
+  billPayments: ["payments", "fixed", "cards"],
+  savings: ["savings"],
+  budgets: ["budgets", "categories"],
+  owed: ["receivables", "recoveries"],
+  cardBills: ["cardPayments", "cards"],
+  categories: ["categories"],
+};
+
+function jsonFile(payload: object, suffix: string): ExportFile {
+  return {
+    filename: `pocketbook-export-${suffix}.json`,
+    text: JSON.stringify(payload, null, 2),
+    mime: "application/json",
+  };
+}
+
+/** Everything stored for the user, in one JSON file. */
+export async function exportEverythingAction(): Promise<ActionResult<ExportResult>> {
   const user = await requireUser();
   try {
-    const data = await gather(user.id, range);
-    const rows = data[domain] as unknown as Record<string, unknown>[];
-    const csv = rowsToCsv(rows, COLUMNS[domain]);
-    const filename = `pocketbook-${domain}-${rangeSuffix(range)}.csv`;
-    return { ok: true, data: { filename, csv, rowCount: rows.length } };
+    const { data } = await gather(user.id);
+    return { ok: true, data: { files: [jsonFile(data, fileSuffix(data))], empty: [] } };
   } catch (err) {
     return fromUnknown(err);
   }
+}
+
+/** The picked kinds of data, all in one read: every file or none. */
+export async function exportSelectedAction(input: {
+  kinds: ExportKind[];
+  range: ExportRange;
+  format: "csv" | "json";
+}): Promise<ActionResult<ExportResult>> {
+  const user = await requireUser();
+  const parsed = inputSchema.safeParse(input);
+  if (!parsed.success) return fail("INVALID_INPUT", "Pick what to export and try again.");
+  const { kinds, range, format } = parsed.data;
+  try {
+    const { data, allRecoveries } = await gather(user.id, range);
+    const suffix = fileSuffix(data);
+    const built = kinds.map((kind) => ({
+      kind,
+      tables: buildExportTables(kind, {
+        spending: data.variable,
+        income: data.income,
+        bills: data.fixed,
+        billPayments: data.payments,
+        savings: data.savings,
+        budgets: data.budgets,
+        receivables: data.receivables,
+        recoveries: data.recoveries,
+        allRecoveries,
+        cardPayments: data.cardPayments,
+        categories: data.categories,
+        cards: data.cards,
+        goals: data.settings.savingsGoals,
+      }).filter((t) => t.rowCount > 0),
+    }));
+    const empty = built.filter((b) => b.tables.length === 0).map((b) => b.kind);
+    if (empty.length === kinds.length) return { ok: true, data: { files: [], empty } };
+
+    if (format === "json") {
+      const keys = new Set<keyof AllUserData>(["exportedAt", "schema", "range"]);
+      for (const kind of kinds) for (const key of JSON_KEYS[kind]) keys.add(key);
+      const picked: Record<string, unknown> = Object.fromEntries([...keys].map((key) => [key, data[key]]));
+      if (kinds.includes("savings")) picked.savingsGoals = data.settings.savingsGoals;
+      return { ok: true, data: { files: [jsonFile(picked, suffix)], empty } };
+    }
+    const files = built.flatMap((b) =>
+      b.tables.map((t) => ({
+        filename: `pocketbook-${t.slug}-${suffix}.csv`,
+        // The byte order mark makes Excel read names and notes as UTF-8.
+        text: `\ufeff${t.csv}`,
+        mime: "text/csv",
+      })),
+    );
+    return { ok: true, data: { files, empty } };
+  } catch (err) {
+    return fromUnknown(err);
+  }
+}
+
+/** Filename suffix: the range when filtered, otherwise the user's day. */
+function fileSuffix({ range, settings }: AllUserData): string {
+  if (range) return `${range.start ?? "start"}_${range.end ?? "end"}`;
+  return toDateInputValue(todayInTimeZone(settings.timeZone));
 }

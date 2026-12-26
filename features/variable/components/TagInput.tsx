@@ -88,7 +88,7 @@ export function TagInput({
           onBlur={() => draft && addTag(draft)}
           placeholder={value.length >= max ? `Max ${max}` : placeholder}
           disabled={value.length >= max}
-          className="min-w-[6rem] flex-1 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
+          className="min-w-[6rem] flex-1 border-0 bg-transparent p-0 text-base pointer-fine:text-sm shadow-none focus-visible:ring-0"
         />
       </div>
       {fresh.length > 0 ? (

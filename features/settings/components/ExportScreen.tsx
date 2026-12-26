@@ -1,332 +1,229 @@
 "use client";
 
-import {
-  addRupeeColumns,
-  deliverExportFiles,
-  type ExportFile,
-} from "@/features/settings/lib/export-download";
-
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, Check } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DatePicker } from "@/features/shared/components/DatePicker";
+import type { ActionResult } from "@/lib/action-result";
+import { toDateInputValue, todayInTimeZone } from "@/lib/format/date";
+import {
+  exportEverythingAction,
+  exportSelectedAction,
+  type ExportResult,
+} from "../actions/export-data";
+import { deliverExportFiles } from "../lib/export-download";
+import {
+  EXPORT_KINDS,
+  KIND_LABELS,
+  PERIOD_OPTIONS,
+  listLabels,
+  periodRange,
+  undatedKinds,
+  type ExportKind,
+  type ExportPeriod,
+} from "../lib/export-kinds";
 import { SettingsGroupTitle } from "./SettingsSection";
 import { SettingsScreen } from "./SettingsScreen";
-import { OptionList, type Option } from "./OptionList";
-import {
-  daysAgoUtc,
-  endOfMonthUtc,
-  formatDate,
-  startOfMonthUtc,
-  todayUtc,
-  toDateInputValue,
-} from "@/lib/format/date";
-import {
-  exportAllJsonAction,
-  exportDomainCsvAction,
-  type ExportDomain,
-  type ExportRange,
-} from "../actions/export-data";
-import { cn } from "@/lib/utils";
 
-const DOMAINS: { key: ExportDomain; label: string }[] = [
-  { key: "income", label: "Income" },
-  { key: "fixed", label: "Bills" },
-  { key: "variable", label: "Spending" },
-  { key: "payments", label: "Bill payments" },
-  { key: "savings", label: "Savings" },
-  { key: "categories", label: "Categories" },
+type Format = "csv" | "json";
+
+const FORMAT_OPTIONS: { value: Format; label: string }[] = [
+  { value: "csv", label: "Spreadsheet" },
+  { value: "json", label: "JSON" },
 ];
 
-const TYPE_OPTIONS: Option<string>[] = [
-  {
-    value: "full",
-    label: "Everything",
-    description: "All your data in one file. It can't be imported back yet"
-  },
-  {
-    value: "selected",
-    label: "Choose what to export",
-    description: "Pick the data, the dates and the file type"
-  },
-];
+export function ExportScreen({ timeZone }: { timeZone: string }) {
+  const [picked, setPicked] = useState<ReadonlySet<ExportKind>>(() => new Set(EXPORT_KINDS));
+  const [period, setPeriod] = useState<ExportPeriod>("all");
+  const [from, setFrom] = useState<Date | null>(null);
+  const [to, setTo] = useState<Date | null>(null);
+  const [format, setFormat] = useState<Format>("csv");
+  const [busy, setBusy] = useState<"picked" | "everything" | null>(null);
 
-const FORMAT_OPTIONS: Option<string>[] = [
-  { value: "csv", label: "Spreadsheet (CSV)", description: "One file for each kind of data, amounts in rupees and paise" },
-  { value: "json", label: "JSON", description: "One file, for other apps" },
-];
+  const kinds = EXPORT_KINDS.filter((k) => picked.has(k));
+  const allPicked = kinds.length === EXPORT_KINDS.length;
+  const datesReversed = period === "custom" && from !== null && to !== null && from > to;
+  const undated = period === "all" ? [] : undatedKinds(kinds);
 
-type Range = { start: Date | null; end: Date | null };
-
-type Preset = {
-  id: "this-month" | "last-month" | "last-90" | "all";
-  label: string;
-  range: () => Range;
-};
-
-const PRESETS: Preset[] = [
-  {
-    id: "this-month",
-    label: "This month",
-    range: () => ({ start: startOfMonthUtc(), end: endOfMonthUtc() }),
-  },
-  {
-    id: "last-month",
-    label: "Last month",
-    range: () => {
-      const now = new Date();
-      const prev = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
-      );
-      return { start: startOfMonthUtc(prev), end: endOfMonthUtc(prev) };
-    },
-  },
-  {
-    id: "last-90",
-    label: "90 days",
-    range: () => ({ start: daysAgoUtc(90), end: todayUtc() }),
-  },
-  { id: "all", label: "All time", range: () => ({ start: null, end: null }) },
-];
-
-function rangesEqual(a: Range, b: Range): boolean {
-  return (
-    (a.start?.getTime() ?? null) === (b.start?.getTime() ?? null) &&
-    (a.end?.getTime() ?? null) === (b.end?.getTime() ?? null)
-  );
-}
-
-function toExportRange(range: Range): ExportRange {
-  return {
-    start: range.start ? toDateInputValue(range.start) : null,
-    end: range.end ? toDateInputValue(range.end) : null,
-  };
-}
-
-export function ExportScreen() {
-  const [type, setType] = useState<string>("full");
-  const [selected, setSelected] = useState<Set<ExportDomain>>(
-    new Set(DOMAINS.map((d) => d.key)),
-  );
-  const [format, setFormat] = useState<string>("csv");
-  const [range, setRange] = useState<Range>({ start: null, end: null });
-  const [busy, setBusy] = useState(false);
-
-  const isSelected = type === "selected";
-  const activePreset = PRESETS.find((p) => rangesEqual(p.range(), range));
-  const isFiltered = Boolean(range.start || range.end);
-  const rangeLabel = !isFiltered
-    ? "All time"
-    : activePreset && activePreset.id !== "all"
-      ? activePreset.label
-      : `${range.start ? formatDate(range.start) : "the start"} – ${range.end ? formatDate(range.end) : "now"}`;
-
-  const chosenDomains = DOMAINS.filter((d) => selected.has(d.key)).map(
-    (d) => d.key,
-  );
-
-  function toggleDomain(key: ExportDomain) {
-    setSelected((prev) => {
+  function setKind(kind: ExportKind, on: boolean) {
+    setPicked((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (on) next.add(kind);
+      else next.delete(kind);
       return next;
     });
   }
 
-  async function runExport() {
-    if (!isSelected) {
-      const res = await exportAllJsonAction();
-      if (!res.ok) {
-        toast.error(res.error.message);
-        return;
-      }
-      await deliverExportFiles([
-        { filename: res.data.filename, text: res.data.json, mime: "application/json" },
-      ]);
-      toast.success("Export downloaded");
-      return;
-    }
-
-    if (chosenDomains.length === 0) {
-      toast.error("Pick at least one data type");
-      return;
-    }
-    const exportRange = toExportRange(range);
-
-    if (format === "json") {
-      const res = await exportAllJsonAction(exportRange, chosenDomains);
-      if (!res.ok) {
-        toast.error(res.error.message);
-        return;
-      }
-      await deliverExportFiles([
-        { filename: res.data.filename, text: res.data.json, mime: "application/json" },
-      ]);
-      toast.success("File downloaded");
-      return;
-    }
-
-    // CSV: one file per selected domain, delivered together (share sheet /
-    // zip when several) with a rupees column next to every paise column.
-    const files: ExportFile[] = [];
-    for (const domain of chosenDomains) {
-      const res = await exportDomainCsvAction(domain, exportRange);
-      if (!res.ok) {
-        toast.error(res.error.message);
-        continue;
-      }
-      files.push({
-        filename: res.data.filename,
-        text: addRupeeColumns(res.data.csv),
-        mime: "text/csv",
-      });
-    }
-    if (files.length > 0) {
-      await deliverExportFiles(files);
-      toast.success(
-        `Downloaded ${files.length} ${files.length === 1 ? "file" : "files"}`,
-      );
-    }
-  }
-
-  async function onExport() {
-    setBusy(true);
+  async function run(which: "picked" | "everything", load: () => Promise<ActionResult<ExportResult>>) {
+    setBusy(which);
     try {
-      await runExport();
+      const res = await load();
+      if (!res.ok) {
+        toast.error(res.error.message);
+        return;
+      }
+      const { files, empty } = res.data;
+      if (files.length === 0) {
+        toast.info("Nothing to export for these dates");
+        return;
+      }
+      const result = await deliverExportFiles(files);
+      if (result === "cancelled") return;
+      const count = `${files.length} ${files.length === 1 ? "file" : "files"}`;
+      toast.success(
+        result === "shared" ? `Shared ${count}` : `Downloaded ${count}`,
+        empty.length > 0 ? { description: `Nothing to export for ${listLabels(empty)}.` } : undefined,
+      );
+    } catch {
+      toast.error("Export failed. Check your connection and try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const exportDisabled = busy || (isSelected && chosenDomains.length === 0);
-  const exportLabel = !isSelected
-    ? "Download everything"
-    : chosenDomains.length === 0
-      ? "Pick something to export"
-      : format === "csv"
-        ? `Download ${chosenDomains.length} ${chosenDomains.length === 1 ? "file" : "files"}`
-        : "Download file";
+  function exportPicked() {
+    const range =
+      period === "custom"
+        ? { start: from ? toDateInputValue(from) : null, end: to ? toDateInputValue(to) : null }
+        : periodRange(period, todayInTimeZone(timeZone));
+    return run("picked", () => exportSelectedAction({ kinds, range, format }));
+  }
 
   return (
     <SettingsScreen
       title="Export data"
-      description="Download a copy of your data to keep or open in a spreadsheet."
+      description="Download your data to keep, or to open in a spreadsheet."
     >
-      <div className="flex flex-col gap-2">
-        <SettingsGroupTitle>What to export</SettingsGroupTitle>
-        <OptionList
-          options={TYPE_OPTIONS}
-          value={type}
-          onChange={setType}
-          ariaLabel="Export type"
-        />
-      </div>
-
-      {isSelected ? (
-        <>
-          <div className="flex flex-col gap-2">
-            <SettingsGroupTitle>Data</SettingsGroupTitle>
-            <div className="divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)">
-              {DOMAINS.map((d) => {
-                const on = selected.has(d.key);
-                return (
-                  <button
-                    key={d.key}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => toggleDomain(d.key)}
-                    className="flex min-h-[44px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--surface-2) active:bg-(--surface-2) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-inset"
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "flex h-5 w-5 shrink-0 items-center justify-center rounded-xs border transition-colors",
-                        on
-                          ? "border-(--accent) bg-(--accent) text-(--on-accent)"
-                          : "border-(--border) bg-(--surface)",
-                      )}
-                    >
-                      {on ? <Check className="h-3.5 w-3.5" /> : null}
-                    </span>
-                    <span className="flex-1 text-sm font-medium text-(--text)">
-                      {d.label}
-                    </span>
-                  </button>
-                );
-              })}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex flex-col gap-6">
+          <section aria-labelledby="export-kinds" className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <div id="export-kinds">
+                <SettingsGroupTitle>What to include</SettingsGroupTitle>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setPicked(new Set(allPicked ? [] : EXPORT_KINDS))}
+              >
+                {allPicked ? "Clear all" : "Select all"}
+              </Button>
             </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <SettingsGroupTitle>Dates</SettingsGroupTitle>
-            <Card padding="md" className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {PRESETS.map((p) => {
-                  const active = activePreset?.id === p.id;
-                  return (
-                    <Chip
-                      key={p.id}
-                      selected={active}
-                      aria-pressed={active}
-                      onClick={() => setRange(p.range())}
-                    >
-                      {p.label}
-                    </Chip>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-start">From</Label>
-                  <DatePicker
-                    id="export-start"
-                    value={range.start}
-                    onChange={(d) => setRange((r) => ({ ...r, start: d }))}
-                    {...(range.end ? { max: range.end } : {})}
+            <Card padding="none" className="grid grid-cols-2 p-1.5 sm:grid-cols-3">
+              {EXPORT_KINDS.map((kind) => (
+                // A real checkbox in its label: the browser keeps the tick in
+                // step with every tap, however fast.
+                <label
+                  key={kind}
+                  className="flex min-h-12 cursor-pointer select-none items-center gap-3 rounded-input px-2.5 text-sm font-medium text-(--text) hover:bg-(--surface-2)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={picked.has(kind)}
+                    onChange={(e) => setKind(kind, e.target.checked)}
+                    className="h-5 w-5 shrink-0 cursor-pointer"
                   />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="export-end">To</Label>
-                  <DatePicker
-                    id="export-end"
-                    value={range.end}
-                    onChange={(d) => setRange((r) => ({ ...r, end: d }))}
-                    {...(range.start ? { min: range.start } : {})}
-                  />
-                </div>
-              </div>
-              <p className="text-xs text-(--muted)">
-                Exporting{" "}
-                <span className="font-medium text-(--text)">{rangeLabel}</span>.
-                Dates apply to income, spending, bill payments and savings.
-                Your bills and categories always export in full.
-              </p>
+                  {KIND_LABELS[kind]}
+                </label>
+              ))}
             </Card>
-          </div>
+          </section>
 
-          <div className="flex flex-col gap-2">
-            <SettingsGroupTitle>File type</SettingsGroupTitle>
-            <OptionList
+          <section aria-labelledby="export-dates" className="flex flex-col gap-2">
+            <div id="export-dates">
+              <SettingsGroupTitle>Dates</SettingsGroupTitle>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {PERIOD_OPTIONS.map((p) => (
+                <Chip
+                  key={p.id}
+                  selected={period === p.id}
+                  aria-pressed={period === p.id}
+                  onClick={() => setPeriod(p.id)}
+                >
+                  {p.label}
+                </Chip>
+              ))}
+            </div>
+            {period === "custom" ? (
+              <div className="mt-1 grid grid-cols-2 gap-3 sm:max-w-sm">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="export-from">From</Label>
+                  <DatePicker id="export-from" value={from} onChange={setFrom} ariaInvalid={datesReversed} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="export-to">To</Label>
+                  <DatePicker id="export-to" value={to} onChange={setTo} ariaInvalid={datesReversed} />
+                </div>
+              </div>
+            ) : null}
+            {datesReversed ? (
+              <p role="alert" className="px-1 text-xs text-(--danger)">
+                The From date is after the To date.
+              </p>
+            ) : undated.length > 0 ? (
+              <p className="px-1 text-xs text-(--muted)">
+                {listLabels(undated)} {undated.length === 1 && undated[0] === "owed" ? "is" : "are"}{" "}
+                included in full, whatever the dates.
+              </p>
+            ) : null}
+          </section>
+
+          <section aria-labelledby="export-format" className="flex flex-col gap-2">
+            <div id="export-format">
+              <SettingsGroupTitle>File type</SettingsGroupTitle>
+            </div>
+            <SegmentedControl
               options={FORMAT_OPTIONS}
               value={format}
               onChange={setFormat}
-              ariaLabel="Format"
+              ariaLabel="File type"
+              fullWidth
+              className="sm:max-w-sm"
             />
-          </div>
-        </>
-      ) : null}
+            <p className="px-1 text-xs text-(--muted)">
+              {format === "csv"
+                ? "A CSV file for each kind of data. Opens in Excel, Google Sheets or Numbers."
+                : "One file with every detail, for other apps."}
+            </p>
+          </section>
 
-      <div className="flex flex-col gap-2 pb-20 sm:flex-row sm:items-center">
-        <Button type="button" size="lg" className="w-full sm:w-auto" onClick={onExport} disabled={exportDisabled}>
-          <Download className="h-4 w-4" aria-hidden />
-          {busy ? "Preparing…" : exportLabel}
-        </Button>
+          <Button
+            size="lg"
+            className="w-full sm:w-auto sm:self-start"
+            onClick={exportPicked}
+            disabled={busy !== null || kinds.length === 0 || datesReversed}
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            {busy === "picked"
+              ? "Preparing…"
+              : kinds.length === 0
+                ? "Pick something to export"
+                : "Download"}
+          </Button>
+        </div>
+
+        <Card padding="md" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-sm font-semibold text-(--text)">Full copy</h2>
+            <p className="text-sm text-(--muted)">
+              Everything you&apos;ve added, settings included, in one JSON file. It can&apos;t be
+              imported back yet.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => run("everything", exportEverythingAction)}
+            disabled={busy !== null}
+          >
+            {busy === "everything" ? "Preparing…" : "Download everything"}
+          </Button>
+        </Card>
       </div>
     </SettingsScreen>
   );
