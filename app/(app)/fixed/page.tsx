@@ -7,6 +7,7 @@ import { fetchAutoDebitNeedsConfirm } from "@/features/fixed/actions";
 import { FixedListView } from "@/features/fixed/components/FixedListView";
 import { AutoSettledToast } from "@/features/fixed/components/AutoSettledToast";
 import { settleDueAutoDebits } from "@/features/fixed/server/auto-settle";
+import { loadMissedPayments } from "@/features/fixed/server/missed";
 import { requireUser } from "@/lib/auth/server";
 import {
   startOfMonthUtc,
@@ -23,7 +24,7 @@ export default async function FixedPage() {
   // paid (and drop out of the confirm prompt) on this very load.
   const autoSettledP = settingsP.then((s) =>
     s.autoSettleAutoDebits
-      ? settleDueAutoDebits(user.id, todayInTimeZone(s.timeZone))
+      ? settleDueAutoDebits(user.id, todayInTimeZone(s.timeZone), s.timeZone)
       : 0,
   );
   const itemsP = autoSettledP.then(() => listFixed(user.id));
@@ -42,7 +43,10 @@ export default async function FixedPage() {
       ).then((rows) => rows.filter((p) => ids.has(p.fixedExpenseId)));
     },
   );
-  const [items, autoDebit, categories, settings, monthPayments, autoSettled] =
+  const missedP = Promise.all([itemsP, settingsP]).then(([items, s]) =>
+    loadMissedPayments(user.id, items, s.timeZone),
+  );
+  const [items, autoDebit, categories, settings, monthPayments, autoSettled, missed] =
     await Promise.all([
       itemsP,
       autoSettledP.then(() => fetchAutoDebitNeedsConfirm()),
@@ -50,6 +54,7 @@ export default async function FixedPage() {
       settingsP,
       paymentsP,
       autoSettledP,
+      missedP,
     ]);
 
   return (
@@ -64,6 +69,7 @@ export default async function FixedPage() {
         initial={items}
         initialAutoDebit={autoDebit}
         initialMonthPayments={monthPayments}
+        initialMissed={missed}
         categories={categories}
         defaultCurrency={settings.defaultCurrency}
         defaultLocale={settings.locale}

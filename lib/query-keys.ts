@@ -19,6 +19,7 @@ export const qk = {
     all: ["fixed"] as const,
     list: ["fixed", "list"] as const,
     autoDebit: ["fixed", "auto-debit"] as const,
+    missed: ["fixed", "missed"] as const,
     /** Payments for a set of expenses in a month (ids are part of the key). */
     payments: (monthIso: string, ids: readonly string[]) =>
       ["fixed", "payments", monthIso, [...ids].sort().join(",")] as const,

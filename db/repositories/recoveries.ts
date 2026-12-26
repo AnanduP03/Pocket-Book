@@ -57,6 +57,16 @@ export async function listRecoveriesFor(
   return docs.map(toPlain);
 }
 
+/** Every repayment, newest first (for the export). */
+export async function listAllRecoveries(userId: string): Promise<PlainRecovery[]> {
+  await connectDb();
+  const docs = await Recovery.find({ userId })
+    .sort({ recoveredDate: -1, createdAt: -1 })
+    .lean<Lean[]>()
+    .exec();
+  return docs.map(toPlain);
+}
+
 export type RecordRecoveryInput = {
   /** Paise to record, or "outstanding" to settle whatever is left. */
   amountPaise: number | "outstanding";

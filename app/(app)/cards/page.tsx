@@ -11,7 +11,9 @@ export default async function CardsPage() {
   const user = await requireUser();
   // Bills charged to a card land on its statement once they're recorded,
   // so record today's first (as Home and Bills do).
-  const { timeZone } = await getSettings(user.id);
-  await settleDueAutoDebits(user.id, todayInTimeZone(timeZone));
+  const { timeZone, autoSettleAutoDebits } = await getSettings(user.id);
+  if (autoSettleAutoDebits) {
+    await settleDueAutoDebits(user.id, todayInTimeZone(timeZone), timeZone);
+  }
   return <CardsView data={await fetchCards(user.id)} />;
 }

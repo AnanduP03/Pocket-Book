@@ -1,5 +1,6 @@
 import "server-only";
 import { settleDueAutoDebits } from "@/features/fixed/server/auto-settle";
+import { loadMissedPayments } from "@/features/fixed/server/missed";
 import { upcomingBills, type UpcomingBill } from "./lib/upcoming-bills";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
@@ -169,6 +170,8 @@ export type HomeSummaryData = Omit<
 > & {
   /** Next few renewals of active bills (the "Coming up" list). */
   upcomingBills: UpcomingBill[];
+  /** Payments from earlier cycles that were never recorded. */
+  missedPayments: { count: number; totalPaise: number };
   /** Auto-debit payments recorded on this load (for a one-off toast). */
   autoSettled: number;
   /** Six months, oldest first; the last one is the current month so far. */
@@ -341,12 +344,13 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const { settings, today } = await userToday(user.id);
   // Settle due auto-debits first so everything below reads them as paid.
   const autoSettled = settings.autoSettleAutoDebits
-    ? await settleDueAutoDebits(user.id, today)
+    ? await settleDueAutoDebits(user.id, today, settings.timeZone)
     : 0;
   const windows = sixMonthWindows(today);
   const first = windows[0]!;
   const current = windows[windows.length - 1]!;
   const previous = windows[windows.length - 2]!;
+  const sixMonths = loadSixMonths(user.id, settings, today);
 
   const [
     data,
@@ -359,8 +363,9 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     todaySpendPaise,
     recentSpends,
     categories,
+    missed,
   ] = await Promise.all([
-    loadSixMonths(user.id, settings, today),
+    sixMonths,
     // All six months: the cash-flow card shows each month's free cash.
     loadIncomeLedger(user.id, first.start, current.nextStart),
     getSavingsBalance(user.id),
@@ -371,6 +376,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     sumVariableInRange(user.id, today, today),
     listVariable(user.id, { limit: 5 }),
     listCategories(user.id),
+    sixMonths.then((d) => loadMissedPayments(user.id, d.fixedItems, settings.timeZone)),
   ]);
 
   const savingsBalanceByGoal: Record<string, number> = {};
@@ -477,6 +483,10 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     todaySpendPaise,
     upcomingBills: upcomingBills(data.fixedItems, today),
     autoSettled,
+    missedPayments: {
+      count: missed.length,
+      totalPaise: missed.reduce((s, m) => s + m.amountPaise, 0),
+    },
     monthlyTotals: toMonthlyTotals(buckets, incomes),
     projectedFreeCashPaise: projectedEndOfMonthFreeCashPaise,
     recentSpends,

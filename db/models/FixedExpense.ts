@@ -19,6 +19,9 @@ export interface FixedExpenseDoc {
   /** Cycles (by start date) the user un-paid on an auto-debit bill, so
    *  auto-settle leaves them due instead of re-recording them. */
   heldCycles: Date[];
+  /** Cycles that ended before this day are never offered as missed: the
+   *  bill was paused, or on another schedule, until then. */
+  missedFrom?: Date | null;
   note: string | null;
   /** Charged to this card; null/absent = paid from the bank. */
   cardId?: Types.ObjectId | null;
@@ -60,6 +63,7 @@ const fixedExpenseSchema = new Schema<FixedExpenseDoc>(
     lastPaidDate: { type: Date, default: null },
     skippedCycles: { type: [Date], default: [] },
     heldCycles: { type: [Date], default: [] },
+    missedFrom: { type: Date, default: null },
     note: { type: String, default: null, maxlength: 280 },
     cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
   },

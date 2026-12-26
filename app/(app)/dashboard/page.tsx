@@ -40,9 +40,12 @@ export default async function DashboardPage() {
     daysElapsed: data.daysElapsed,
   });
 
+  // The user's day, not the server's: past midnight in India it is still
+  // yesterday (and maybe last month) in UTC.
   const monthName = new Intl.DateTimeFormat(data.locale, {
     month: "long",
-  }).format(new Date());
+    timeZone: "UTC",
+  }).format(data.today);
 
   return (
     <div className="dashboard-pull flex flex-col gap-5">
@@ -54,7 +57,7 @@ export default async function DashboardPage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-(--muted)">
-            {formatDate(new Date(), data.locale)} &middot; {hero.daysLeft}{" "}
+            {formatDate(data.today, data.locale)} &middot; {hero.daysLeft}{" "}
             {hero.daysLeft === 1 ? "day" : "days"} left
           </p>
           <h1 className="font-display text-3xl tracking-tight text-(--text)">
@@ -110,6 +113,7 @@ export default async function DashboardPage() {
               locale={data.locale}
               statusCounts={data.statusCounts}
               overdueFixedPaise={data.overdueFixedPaise}
+              missedPayments={data.missedPayments}
               pendingSweep={data.pendingSweep}
               shortfallHint={data.shortfallHint}
               autoDebitNeedsConfirm={data.autoDebitNeedsConfirm}

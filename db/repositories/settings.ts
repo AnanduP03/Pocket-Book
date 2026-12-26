@@ -10,6 +10,7 @@ import {
 } from "@/db/models/Settings";
 import { connectDb } from "@/db/client";
 import { cache } from "react";
+import type { ClientSession } from "mongoose";
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from "@/lib/format/date";
 
 /**
@@ -141,6 +142,18 @@ export const getSettings = cache(
     return toPlain(doc);
   },
 );
+
+/** Ids of the goals that exist right now, read inside a transaction. */
+export async function liveGoalIds(
+  userId: string,
+  session: ClientSession,
+): Promise<string[]> {
+  const doc = await Settings.findOne({ userId })
+    .session(session)
+    .lean<SettingsDoc | null>()
+    .exec();
+  return doc ? migrateGoals(doc).map((g) => g.id) : [];
+}
 
 export type SettingsPatch = Partial<Omit<PlainSettings, "updatedAt">>;
 

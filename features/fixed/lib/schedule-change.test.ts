@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rule } from "./billing";
-import { reconcileScheduleChange, ruleChanged } from "./schedule-change";
+import { dueDatesChanged, reconcileScheduleChange, ruleChanged } from "./schedule-change";
 
 const utc = (y: number, m: number, d: number) =>
   new Date(Date.UTC(y, m - 1, d));
@@ -86,5 +86,46 @@ describe("reconcileScheduleChange", () => {
       today: utc(2026, 6, 10),
     });
     expect(iso(ended.lastPaidDate)).toBe("2026-06-01");
+  });
+});
+
+describe("holdCycle: a period already paid isn't paid again", () => {
+  const change = (newRule: Rule, lastPaidDate: Date | null) =>
+    iso(
+      reconcileScheduleChange({
+        oldRule: monthly(utc(2026, 1, 5)),
+        newRule,
+        skippedCycles: [],
+        lastPaidDate,
+        today: utc(2026, 12, 26),
+      }).holdCycle,
+    );
+  const paid = utc(2026, 12, 5);
+
+  it("holds the new cycle when the due date moves later", () => {
+    expect(change(monthly(utc(2026, 1, 10)), paid)).toBe("2026-12-10");
+    // Moving the start date itself clears lastPaidDate; still held.
+    expect(change(monthly(utc(2026, 12, 10)), paid)).toBe("2026-12-10");
+  });
+
+  it("needs no hold when the new cycle contains the payment", () => {
+    expect(change(monthly(utc(2026, 1, 3)), paid)).toBeNull();
+    expect(change(monthly(utc(2026, 1, 5), utc(2027, 3, 5)), paid)).toBeNull();
+  });
+
+  it("holds after an interval change", () => {
+    const weekly: Rule = { ...monthly(utc(2026, 12, 5)), intervalUnit: "week" };
+    expect(change(weekly, paid)).toBe("2026-12-26");
+  });
+
+  it("doesn't hold a cycle that was never paid", () => {
+    expect(change(monthly(utc(2026, 1, 10)), utc(2026, 11, 5))).toBeNull();
+    expect(change(monthly(utc(2026, 1, 10)), null)).toBeNull();
+  });
+
+  it("dueDatesChanged ignores the end date", () => {
+    const a = monthly(utc(2026, 1, 5));
+    expect(dueDatesChanged(a, { ...a, endDate: utc(2027, 1, 5) })).toBe(false);
+    expect(dueDatesChanged(a, monthly(utc(2026, 1, 6)))).toBe(true);
   });
 });

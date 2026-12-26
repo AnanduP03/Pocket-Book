@@ -11,8 +11,9 @@
  *    payments, not skips).
  *  - `lastPaidDate` before the new startDate, or after a new endDate, can't
  *    belong to any cycle of the new rule and is cleared / clamped.
+ *  - A period already paid under the old rule is held, not paid again.
  */
-import { cycleBoundsAt, utcStartOfDay, type Rule } from "./billing";
+import { cycleBoundsAt, isPaidThisCycle, utcStartOfDay, type Rule } from "./billing";
 
 export function ruleChanged(a: Rule, b: Rule): boolean {
   const t = (d: Date | null) => (d ? utcStartOfDay(d).getTime() : null);
@@ -24,9 +25,18 @@ export function ruleChanged(a: Rule, b: Rule): boolean {
   );
 }
 
+/** True when the due dates themselves moved (not just the end date). */
+export function dueDatesChanged(a: Rule, b: Rule): boolean {
+  return ruleChanged({ ...a, endDate: null }, { ...b, endDate: null });
+}
+
 export type ScheduleReconcileResult = {
   skippedCycles: Date[];
   lastPaidDate: Date | null;
+  /** The new current cycle, when this period was already paid under the old
+   *  schedule but the new cycle doesn't see that payment. Auto-settle must
+   *  not pay it a second time; it shows as due and the user decides. */
+  holdCycle: Date | null;
 };
 
 export function reconcileScheduleChange(args: {
@@ -73,5 +83,13 @@ export function reconcileScheduleChange(args: {
     if (lastPaidDate.getTime() > end.getTime()) lastPaidDate = end;
   }
 
-  return { skippedCycles, lastPaidDate };
+  const newCurrent = cycleBoundsAt(newRule, todayDay);
+  const holdCycle =
+    newCurrent &&
+    isPaidThisCycle(oldRule, args.lastPaidDate, todayDay) &&
+    !isPaidThisCycle(newRule, lastPaidDate, todayDay)
+      ? newCurrent.start
+      : null;
+
+  return { skippedCycles, lastPaidDate, holdCycle };
 }
