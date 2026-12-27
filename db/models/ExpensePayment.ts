@@ -18,6 +18,9 @@ export interface ExpensePaymentDoc {
   /** The card the bill was charged to when this was recorded, so moving the
    *  bill to another card later doesn't move past charges. */
   cardId?: Types.ObjectId | null;
+  /** The group the bill was in when this was recorded, so moving the bill
+   *  later doesn't move past payments. */
+  groupId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +46,7 @@ const expensePaymentSchema = new Schema<ExpensePaymentDoc>(
     note: { type: String, default: null, maxlength: 280 },
     usedThisCycle: { type: Boolean, default: null },
     cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
+    groupId: { type: Schema.Types.ObjectId, ref: "Group", default: null },
   },
   { timestamps: true, collection: "expense_payments" },
 );
@@ -52,6 +56,7 @@ expensePaymentSchema.index({ userId: 1, paidDate: 1 });
 // Month attribution (listPaymentsAttributedToRange): its $or needs an index
 // per branch; the cycleStart branch otherwise scans every user payment.
 expensePaymentSchema.index({ userId: 1, cycleStart: 1 });
+expensePaymentSchema.index({ userId: 1, groupId: 1 });
 // Partial: legacy rows without a cycleStart are not constrained.
 expensePaymentSchema.index(
   { userId: 1, fixedExpenseId: 1, cycleStart: 1 },

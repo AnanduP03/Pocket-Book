@@ -12,6 +12,7 @@ import { CardPayment } from "@/db/models/CardPayment";
 import { Category } from "@/db/models/Category";
 import { ExpensePayment } from "@/db/models/ExpensePayment";
 import { FixedExpense } from "@/db/models/FixedExpense";
+import { Group } from "@/db/models/Group";
 import { IncomeEntry } from "@/db/models/IncomeEntry";
 import { IncomeReceipt } from "@/db/models/IncomeReceipt";
 import { IncomeSource } from "@/db/models/IncomeSource";
@@ -34,6 +35,7 @@ const MODELS: Model<never>[] = [
   VariableExpense,
   Card,
   CardPayment,
+  Group,
   IncomeEntry,
   IncomeSource,
   IncomeReceipt,

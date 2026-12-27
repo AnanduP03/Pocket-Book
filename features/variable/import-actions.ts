@@ -7,10 +7,11 @@ import {
   listVariableForImport,
   recentVariableNotes,
 } from "@/db/repositories/variable";
+import { ownGroupOrNull } from "@/db/repositories/groups";
 import { getSettings } from "@/db/repositories/settings";
 import { requireUser } from "@/lib/auth/server";
 import { refreshDashboard } from "@/lib/revalidate";
-import { fromUnknown, fromValidation, ok, type ActionResult } from "@/lib/action-result";
+import { fromUnknown, fromValidation, isObjectId, ok, type ActionResult } from "@/lib/action-result";
 import { checkCategory } from "@/features/shared/server/category-guard";
 import { calendarDateSchema } from "@/features/shared/date-schema";
 import { objectIdSchema } from "./schema";
@@ -81,6 +82,8 @@ const importSchema = z
 
 export async function importVariableAction(
   raw: unknown,
+  /** Every imported payment goes in this group. */
+  inGroup: string | null = null,
 ): Promise<ActionResult<{ added: number; skipped: number }>> {
   const user = await requireUser();
   const parsed = importSchema.safeParse(raw);
@@ -90,13 +93,17 @@ export async function importVariableAction(
       const bad = await checkCategory(user.id, categoryId, "Variable");
       if (bad) return bad;
     }
-    const settings = await getSettings(user.id);
+    const [settings, groupId] = await Promise.all([
+      getSettings(user.id),
+      ownGroupOrNull(user.id, isObjectId(inGroup) ? inGroup : null),
+    ]);
     const result = await insertImportedVariables(
       user.id,
       parsed.data.map((r) => ({
         ...r,
         note: r.note && r.note.length > 0 ? r.note : null,
         currency: settings.defaultCurrency,
+        groupId,
       })),
     );
     if (result.added > 0) {

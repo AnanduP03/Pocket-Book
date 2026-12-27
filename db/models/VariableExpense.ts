@@ -13,6 +13,8 @@ export interface VariableExpenseDoc {
   tags: string[];
   /** The card it was paid with; null/absent = UPI, cash or bank. */
   cardId?: Types.ObjectId | null;
+  /** What it was for (a trip, the bike); null/absent = no group. */
+  groupId?: Types.ObjectId | null;
   /** Client-generated idempotency key. Lets an offline-queued or retried
    *  log be replayed without creating a duplicate. */
   clientId?: string | undefined;
@@ -37,6 +39,7 @@ const variableSchema = new Schema<VariableExpenseDoc>(
     note: { type: String, default: null, maxlength: 280 },
     clientId: { type: String, maxlength: 64 },
     cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
+    groupId: { type: Schema.Types.ObjectId, ref: "Group", default: null },
     tags: {
       type: [String],
       default: [],
@@ -66,6 +69,7 @@ variableSchema.index({ userId: 1, date: -1, _id: -1 });
 // Category-filtered lists / usage counts, sorted by date.
 variableSchema.index({ userId: 1, categoryId: 1, date: -1 });
 variableSchema.index({ userId: 1, tags: 1 });
+variableSchema.index({ userId: 1, groupId: 1, date: -1 });
 
 export const VariableExpense: Model<VariableExpenseDoc> =
   (models.VariableExpense as Model<VariableExpenseDoc> | undefined) ??

@@ -25,6 +25,7 @@ import {
   type VariableCursor,
 } from "@/features/variable/lib/cursor";
 import { MAX_BULK_IDS } from "@/features/variable/schema";
+import { groupIdsOutsideBudgets } from "@/db/repositories/groups";
 import { rangeProgress, type Comparison } from "@/features/variable/lib/comparison";
 
 
@@ -63,6 +64,8 @@ export type PlainVariable = {
   tags: string[];
   /** Paid with this card; null = UPI, cash or bank. */
   cardId?: string | null;
+  /** What it was for (features/groups); null = no group. */
+  groupId?: string | null;
   /** A "Lent" entry kept in step with an Owed-to-you item: change it there. */
   linked: boolean;
   createdAt: Date;
@@ -84,6 +87,7 @@ function toPlain(d: Lean): PlainVariable {
     note: d.note,
     tags: Array.isArray(d.tags) ? [...d.tags] : [],
     cardId: d.cardId ? d.cardId.toString() : null,
+    groupId: d.groupId ? d.groupId.toString() : null,
     linked: typeof d.clientId === "string" && d.clientId.startsWith("rcv:"),
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
@@ -102,6 +106,9 @@ export type ListVariableOptions = {
   /** Exclusive upper bound (`$lt`); wins over `end` when both are set. */
   endExclusive?: Date | undefined;
   categoryIds?: string[];
+  /** Only this group's expenses. */
+  groupId?: string;
+  /** Matches the note or a tag. */
   text?: string;
   limit?: number;
   skip?: number;
@@ -166,8 +173,13 @@ function buildFilter(
   if (opts.categoryIds?.length) {
     filter.categoryId = { $in: cleanIds(opts.categoryIds) };
   }
+  if (opts.groupId) {
+    filter.groupId = { $in: cleanIds([opts.groupId]) };
+  }
   if (typeof opts.text === "string" && opts.text.length > 0) {
-    filter.note = { $regex: escapeRegex(opts.text.slice(0, 200)), $options: "i" };
+    const match = { $regex: escapeRegex(opts.text.slice(0, 200)), $options: "i" };
+    // $and: the keyset cursor below uses the top-level $or.
+    filter.$and = [{ $or: [{ note: match }, { tags: match }] }];
   }
   const min = Number.isSafeInteger(opts.minAmountPaise) ? opts.minAmountPaise! : null;
   const max = Number.isSafeInteger(opts.maxAmountPaise) ? opts.maxAmountPaise! : null;
@@ -290,18 +302,34 @@ export function variableTotalsByMonthCategory(
   start: Date,
   end: Date,
 ): Promise<VariableMonthCategoryTotal[]> {
-  return totalsByMonthCategoryCached(userId, start.getTime(), end.getTime());
+  return totalsByMonthCategoryCached(userId, start.getTime(), end.getTime(), "");
+}
+
+/** The same totals as budgets see them: without the groups kept out. */
+export async function budgetedTotalsByMonthCategory(
+  userId: string,
+  start: Date,
+  end: Date,
+): Promise<VariableMonthCategoryTotal[]> {
+  const outside = await groupIdsOutsideBudgets(userId);
+  return totalsByMonthCategoryCached(userId, start.getTime(), end.getTime(), outside.sort().join(","));
 }
 
 const totalsByMonthCategoryCached = cache(
-  (userId: string, startMs: number, endMs: number) =>
-    totalsByMonthCategory(userId, new Date(startMs), new Date(endMs)),
+  (userId: string, startMs: number, endMs: number, withoutGroups: string) =>
+    totalsByMonthCategory(
+      userId,
+      new Date(startMs),
+      new Date(endMs),
+      withoutGroups ? withoutGroups.split(",") : [],
+    ),
 );
 
 async function totalsByMonthCategory(
   userId: string,
   start: Date,
   end: Date,
+  withoutGroups: string[],
 ): Promise<VariableMonthCategoryTotal[]> {
   await connectDb();
   const rows = await VariableExpense.aggregate<{
@@ -312,6 +340,7 @@ async function totalsByMonthCategory(
       $match: {
         userId: userObjectId(userId),
         date: { $gte: start, $lt: exclusiveEndOfDay(end) },
+        ...(withoutGroups.length > 0 ? { groupId: { $nin: cleanIds(withoutGroups) } } : {}),
       },
     },
     {
@@ -370,8 +399,12 @@ export async function getVariableById(
 
 export type NewVariableInput = Omit<
   PlainVariable,
-  "id" | "createdAt" | "updatedAt" | "linked" | "cardId"
-> & { clientId?: string | undefined; cardId?: string | null | undefined };
+  "id" | "createdAt" | "updatedAt" | "linked" | "cardId" | "groupId"
+> & {
+  clientId?: string | undefined;
+  cardId?: string | null | undefined;
+  groupId?: string | null | undefined;
+};
 
 export type CreateVariableResult = {
   item: PlainVariable;
@@ -403,6 +436,13 @@ function pickFields(input: Partial<NewVariableInput>): Record<string, unknown> {
       if (!card) throw Object.assign(new Error("Invalid cardId"), { name: "CastError" });
       out.cardId = card;
     }
+  }
+  if (input.groupId !== undefined) {
+    const group = input.groupId === null ? null : toObjectId(input.groupId);
+    if (input.groupId !== null && !group) {
+      throw Object.assign(new Error("Invalid groupId"), { name: "CastError" });
+    }
+    out.groupId = group;
   }
   return out;
 }
@@ -548,6 +588,23 @@ export async function bulkSetCategory(
   return res.modifiedCount ?? 0;
 }
 
+/** Puts up to MAX_BULK_IDS rows in a group (null takes them out). */
+export async function bulkSetGroup(
+  userId: string,
+  ids: string[],
+  groupId: string | null,
+): Promise<number> {
+  const oids = cleanIds(ids);
+  const group = groupId === null ? null : toObjectId(groupId);
+  if (oids.length === 0 || (groupId !== null && !group)) return 0;
+  await connectDb();
+  const res = await VariableExpense.updateMany(
+    { userId: userObjectId(userId), _id: { $in: oids }, ...NOT_LINKED },
+    { $set: { groupId: group } },
+  ).exec();
+  return res.matchedCount ?? 0;
+}
+
 export type VariableSummary = {
   monthTotalPaise: number;
   todayTotalPaise: number;
@@ -631,7 +688,13 @@ export type VariableRangeSummary = {
   /** Days of the range gone by, for a per-day average (≥ 1). */
   elapsedDays: number;
   /** Spend per category in the range, largest first. */
-  byCategory: { categoryId: string; totalPaise: number; count: number }[];
+  byCategory: {
+    categoryId: string;
+    totalPaise: number;
+    count: number;
+    /** The part that counts in budgets: without groups kept out of them. */
+    budgetedPaise: number;
+  }[];
 };
 
 /**
@@ -734,6 +797,8 @@ export async function variableRangeSummary(
           .then((rows) => rows[0] ?? { total: 0 })
       : Promise.resolve(null);
 
+  const outsideBudgets = cleanIds(await groupIdsOutsideBudgets(userId));
+
   const currentPromise = VariableExpense.aggregate<{
     _id: null | { totalsRow?: true; bucketStart?: Date };
     total?: number;
@@ -758,6 +823,9 @@ export async function variableRangeSummary(
             $group: {
               _id: "$categoryId",
               total: { $sum: "$amountPaise" },
+              budgeted: {
+                $sum: { $cond: [{ $in: ["$groupId", outsideBudgets] }, 0, "$amountPaise"] },
+              },
               count: { $sum: 1 },
             },
           },
@@ -793,7 +861,7 @@ export async function variableRangeSummary(
   const facet = (currentRows[0] ?? {}) as unknown as {
     totals?: Array<{ total: number; count: number }>;
     buckets?: Array<{ _id: Date; paise: number; count: number }>;
-    byCategory?: Array<{ _id: { toString(): string }; total: number; count: number }>;
+    byCategory?: Array<{ _id: { toString(): string }; total: number; budgeted: number; count: number }>;
   };
   const totalPaise = facet.totals?.[0]?.total ?? 0;
   const count = facet.totals?.[0]?.count ?? 0;
@@ -825,6 +893,7 @@ export async function variableRangeSummary(
       categoryId: c._id.toString(),
       totalPaise: c.total,
       count: c.count,
+      budgetedPaise: c.budgeted,
     })),
   };
 }
@@ -927,6 +996,7 @@ export type ImportRow = {
   currency: string;
   categoryId: string;
   note: string | null;
+  groupId?: string | null;
 };
 
 /**

@@ -23,6 +23,8 @@ import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/features/shared/components/DatePicker";
 import { currencySymbol, parseAmountToMinor } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
+import { GroupPills } from "@/features/groups/components/GroupPills";
+import { useGroups } from "@/features/groups/components/GroupsContext";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type { VariableSort } from "../lib/sort";
 import {
@@ -78,6 +80,8 @@ export function SpendingFilters({
   const variableCats = useMemo(() => categories.filter((c) => c.type === "Variable"), [categories]);
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
+  const groups = useGroups();
+
   const view = describeRange(filters.start, filters.end, today);
   const set = (patch: Partial<VariableFiltersState>) => onChange({ ...filters, ...patch });
   const wholeMoney = useMemo(
@@ -100,6 +104,13 @@ export function SpendingFilters({
       label: catById.get(id)?.name ?? "Category",
       onRemove: () => set({ categoryIds: filters.categoryIds.filter((c) => c !== id) }),
     })),
+    ...(filters.groupId
+      ? [{
+          key: "group",
+          label: groups.find((g) => g.id === filters.groupId)?.name ?? "Group",
+          onRemove: () => set({ groupId: null }),
+        }]
+      : []),
     ...(amountLabel
       ? [{ key: "amount", label: amountLabel, onRemove: () => set({ minAmountPaise: null, maxAmountPaise: null }) }]
       : []),
@@ -113,7 +124,7 @@ export function SpendingFilters({
   ];
 
   const clearRefinements = () =>
-    set({ categoryIds: [], minAmountPaise: null, maxAmountPaise: null, sort: DEFAULT_SORT });
+    set({ categoryIds: [], groupId: null, minAmountPaise: null, maxAmountPaise: null, sort: DEFAULT_SORT });
   const isDefaultRange =
     filters.start?.getTime() === defaultRange.start.getTime() &&
     filters.end?.getTime() === defaultRange.end.getTime();
@@ -260,7 +271,7 @@ export function SpendingFilters({
         title="Filter spending"
         resultLabel={resultLabel}
         canReset={active.length > 0 || !isDefaultRange}
-        onReset={() => onChange({ ...filters, ...defaultRange, categoryIds: [], minAmountPaise: null, maxAmountPaise: null, sort: DEFAULT_SORT })}
+        onReset={() => onChange({ ...filters, ...defaultRange, categoryIds: [], groupId: null, minAmountPaise: null, maxAmountPaise: null, sort: DEFAULT_SORT })}
       >
         <FilterSection title="Sort by">
           <SegmentedControl
@@ -320,6 +331,12 @@ export function SpendingFilters({
             </p>
           ) : null}
         </FilterSection>
+
+        {groups.length > 0 ? (
+          <FilterSection title="Group">
+            <GroupPills groups={groups} value={filters.groupId} onChange={(groupId) => set({ groupId })} wrap />
+          </FilterSection>
+        ) : null}
 
         {variableCats.length > 0 ? (
           <FilterSection

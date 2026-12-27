@@ -13,6 +13,7 @@ export function filtersFromSearch(sp: URLSearchParams): VariableFiltersInput {
     start: sp.get("start"),
     end: sp.get("end"),
     ...(cats ? { categoryIds: cats.split(",").filter(Boolean) } : {}),
+    ...(sp.get("group") ? { groupId: sp.get("group")! } : {}),
     ...(sp.get("q") ? { text: sp.get("q")! } : {}),
     ...(page ? { page } : {}),
     ...(pageSize ? { pageSize } : {}),

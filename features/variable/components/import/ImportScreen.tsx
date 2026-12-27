@@ -11,6 +11,9 @@ import { SettingsGroupTitle } from "@/features/settings/components/SettingsSecti
 import type { PlainCategory } from "@/db/repositories/categories";
 import { todayInTimeZone } from "@/lib/format/date";
 import { invalidateFor } from "@/lib/query-keys";
+import { GroupPills } from "@/features/groups/components/GroupPills";
+import { useGroups } from "@/features/groups/components/GroupsContext";
+import { pickableGroups } from "@/features/groups/lib/options";
 import { fetchImportContext, importVariableAction } from "../../import-actions";
 import { blockingIssue, buildReview, dateSpan, type ReviewRow, type Section } from "../../lib/import/review";
 import type { ReadProgress, ReadRow, Reader } from "../../lib/import/ocr";
@@ -119,6 +122,8 @@ export function ImportScreen({ categories, currency, locale, timeZone }: Props) 
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }, []);
 
+  const groupChoices = pickableGroups(useGroups(), null);
+  const [groupId, setGroupId] = useState<string | null>(null);
   const chosen = rows.filter((r) => r.selected);
   const issue = stage.kind === "review" ? blockingIssue(rows) : null;
 
@@ -132,6 +137,7 @@ export function ImportScreen({ categories, currency, locale, timeZone }: Props) 
         categoryId: r.categoryId,
         note: r.payee,
       })),
+      groupId,
     );
     if (!result.ok) {
       toast.error(result.error.message);
@@ -173,6 +179,12 @@ export function ImportScreen({ categories, currency, locale, timeZone }: Props) 
           <p className="px-1 text-sm text-(--text)">
             {summaryLine(rows.length, counts, repeats)}
           </p>
+          {groupChoices.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <SettingsGroupTitle>Put them all in a group</SettingsGroupTitle>
+              <GroupPills groups={groupChoices} value={groupId} onChange={setGroupId} wrap disabled={stage.kind === "saving"} />
+            </section>
+          ) : null}
           {sections.map(({ section, rows: rs }) => (
             <section key={section} className="flex flex-col gap-2">
               <SettingsGroupTitle>{SECTION_COPY[section].title}</SettingsGroupTitle>

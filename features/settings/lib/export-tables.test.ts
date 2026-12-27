@@ -7,12 +7,12 @@ const at = { createdAt: d("2026-12-01"), updatedAt: d("2026-12-01") };
 
 const empty: ExportTablesInput = {
   spending: [], income: [], bills: [], billPayments: [], savings: [], budgets: [],
-  receivables: [], recoveries: [], allRecoveries: [], cardPayments: [], cards: [], goals: [],
+  receivables: [], recoveries: [], allRecoveries: [], cardPayments: [], cards: [], goals: [], groups: [],
   categories: [{ id: "c1", name: "Food, home", type: "Variable", icon: "x", color: "y", ...at }],
 };
 const spend = {
   id: "s1", date: d("2026-12-05"), amountPaise: 10050, currency: "INR", categoryId: "c1",
-  note: "=1+1", tags: ["a", "b"], cardId: "k1", linked: false, ...at,
+  note: "=1+1", tags: ["a", "b"], cardId: "k1", groupId: "g1", linked: false, ...at,
 };
 
 describe("buildExportTables", () => {
@@ -20,12 +20,13 @@ describe("buildExportTables", () => {
     const [t] = buildExportTables("spending", {
       ...empty,
       cards: [{ id: "k1", name: "Blue", statementDay: 1, dueDays: 20, archived: true, createdAt: d("2026-01-01") }],
+      groups: [{ id: "g1", name: "Kashmir trip" }],
       spending: [spend],
     });
     expect(t).toEqual({
       slug: "spending",
       rowCount: 1,
-      csv: 'Date,Category,Amount,Currency,Card,Tags,Note\n2026-12-05,"Food, home",100.50,INR,Blue,"a, b",\'=1+1\n',
+      csv: 'Date,Category,Amount,Currency,Card,Group,Tags,Note\n2026-12-05,"Food, home",100.50,INR,Blue,Kashmir trip,"a, b",\'=1+1\n',
     });
   });
 

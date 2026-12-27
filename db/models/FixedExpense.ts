@@ -25,6 +25,8 @@ export interface FixedExpenseDoc {
   note: string | null;
   /** Charged to this card; null/absent = paid from the bank. */
   cardId?: Types.ObjectId | null;
+  /** Payments recorded from now on count towards this group. */
+  groupId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +68,7 @@ const fixedExpenseSchema = new Schema<FixedExpenseDoc>(
     missedFrom: { type: Date, default: null },
     note: { type: String, default: null, maxlength: 280 },
     cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
+    groupId: { type: Schema.Types.ObjectId, ref: "Group", default: null },
   },
   { timestamps: true, collection: "fixed_expenses" },
 );

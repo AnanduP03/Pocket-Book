@@ -6,6 +6,7 @@ import {
 } from "@/db/repositories/variable";
 import { getSettings } from "@/db/repositories/settings";
 import { VariableListView } from "@/features/variable/components/VariableListView";
+import { fetchGroups } from "@/features/groups/queries";
 import { requireUser } from "@/lib/auth/server";
 import { fetchBudgets } from "@/features/budgets/queries";
 import type { MonthBudget } from "@/features/variable/components/SpendingSummary";
@@ -28,7 +29,7 @@ export default async function VariablePage() {
   const monthStart = startOfMonthUtc(today);
   const monthEnd = endOfMonthUtc(today);
 
-  const [categories, page, summary, budgetData] = await Promise.all([
+  const [categories, page, summary, budgetData, groups] = await Promise.all([
     listCategories(user.id),
     listVariableWithCount(user.id, {
       start: monthStart,
@@ -38,6 +39,7 @@ export default async function VariablePage() {
     }),
     variableRangeSummary(user.id, { start: monthStart, end: monthEnd }, today),
     fetchBudgets(user.id),
+    fetchGroups(user.id),
   ]);
   // Monthly budgets only: a yearly one doesn't fit a month's breakdown.
   const budgets: Record<string, MonthBudget> = {};
@@ -70,6 +72,7 @@ export default async function VariablePage() {
       defaultLocale={settings.locale}
       timeZone={settings.timeZone}
       budgets={budgets}
+      groupRows={groups.rows}
     />
   );
 }

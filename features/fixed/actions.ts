@@ -43,6 +43,7 @@ import {
   todayInTimeZone,
 } from "@/lib/format/date";
 import { isActiveCard } from "@/db/repositories/cards";
+import { ownGroupOrNull } from "@/db/repositories/groups";
 import { requireUser } from "@/lib/auth/server";
 import { refreshDashboard } from "@/lib/revalidate";
 
@@ -105,6 +106,7 @@ export async function createFixedAction(
     const created = await createFixed(user.id, {
       ...parsed.data,
       cardId: parsed.data.cardId ?? null,
+      groupId: await ownGroupOrNull(user.id, parsed.data.groupId),
       lastPaidDate: null,
     });
     refreshDashboard();
@@ -134,7 +136,15 @@ export async function updateFixedAction(
     ) {
       return fail("NOT_FOUND", "That card isn't in use any more", "cardId");
     }
-    const patch: FixedPatch = { ...parsed.data, cardId: parsed.data.cardId ?? null };
+    const patch: FixedPatch = {
+      ...parsed.data,
+      cardId: parsed.data.cardId ?? null,
+      // Absent (a page loaded before groups existed) leaves it alone.
+      groupId:
+        parsed.data.groupId === undefined
+          ? (existing.groupId ?? null)
+          : await ownGroupOrNull(user.id, parsed.data.groupId),
+    };
     const oldRule = ruleOf(existing);
     const newRule = ruleOf({ ...existing, ...patch });
     if (ruleChanged(oldRule, newRule)) {

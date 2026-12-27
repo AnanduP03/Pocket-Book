@@ -115,7 +115,7 @@ export function SpendingSummary({
               const b = budgets?.[row.categoryId];
               const selected = selectedCategoryIds.includes(row.categoryId);
               const share = summary.totalPaise > 0 ? Math.round((row.totalPaise / summary.totalPaise) * 100) : 0;
-              const state = b ? budgetState(row.totalPaise, b.plannedPaise, b.elapsedRatio) : null;
+              const state = b ? budgetState(row.budgetedPaise, b.plannedPaise, b.elapsedRatio) : null;
               return (
                 <li key={row.categoryId}>
                   <button
@@ -136,7 +136,7 @@ export function SpendingSummary({
                       {b && state ? (
                         <>
                           <BudgetBar
-                            usedRatio={b.plannedPaise > 0 ? row.totalPaise / b.plannedPaise : null}
+                            usedRatio={b.plannedPaise > 0 ? row.budgetedPaise / b.plannedPaise : null}
                             elapsedRatio={b.elapsedRatio}
                             state={state}
                             className="h-1.5"
@@ -147,9 +147,12 @@ export function SpendingSummary({
                               state === "over" ? "text-(--danger-text)" : state === "watch" ? "text-(--warning-text)" : "text-(--muted)",
                             )}
                           >
-                            {budgetCaption(b.plannedPaise - row.totalPaise, state, money)}
+                            {budgetCaption(b.plannedPaise - row.budgetedPaise, state, money)}
                             {state === "over" ? " · budget " : " of "}
                             {money(b.plannedPaise)}
+                            {row.budgetedPaise < row.totalPaise
+                              ? `, without ${money(row.totalPaise - row.budgetedPaise)} in groups`
+                              : null}
                           </span>
                         </>
                       ) : (

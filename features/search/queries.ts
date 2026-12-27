@@ -3,6 +3,7 @@ import { listBudgets } from "@/db/repositories/budgets";
 import { listCategories } from "@/db/repositories/categories";
 import { listFixed } from "@/db/repositories/fixed";
 import { listReceivables } from "@/db/repositories/receivables";
+import { listGroups } from "@/db/repositories/groups";
 import { getSettings } from "@/db/repositories/settings";
 import { listVariable } from "@/db/repositories/variable";
 import { frequencyLabel } from "@/features/fixed/lib/frequency";
@@ -26,12 +27,13 @@ export async function searchAll(userId: string, raw: string): Promise<SearchResu
   if (q.length < 2 && parseAmountQuery(q) === null) return { query: q, groups: [] };
   const amount = parseAmountQuery(q);
 
-  const [settings, categories, bills, receivables, budgets, byNote, byAmount] = await Promise.all([
+  const [settings, categories, bills, receivables, budgets, groupList, byNote, byAmount] = await Promise.all([
     getSettings(userId),
     listCategories(userId),
     listFixed(userId),
     listReceivables(userId),
     listBudgets(userId),
+    listGroups(userId),
     listVariable(userId, { text: q, limit: PER_GROUP }),
     amount !== null
       ? listVariable(userId, { minAmountPaise: amount, maxAmountPaise: amount, limit: PER_GROUP })
@@ -100,8 +102,17 @@ export async function searchAll(userId: string, raw: string): Promise<SearchResu
     href: `/savings/goals/${g.id}`,
   }));
 
+  const groupItems: SearchItem[] = topMatches(groupList, q, (g) => [g.name], PER_GROUP).map((g) => ({
+    id: g.id,
+    kind: "group",
+    title: g.name,
+    subtitle: g.finished ? "Group, finished" : "Group",
+    href: `/groups/${g.id}`,
+  }));
+
   const groups: SearchGroup[] = [
     { kind: "spend" as const, label: "Spending", items: spends },
+    { kind: "group" as const, label: "Groups", items: groupItems },
     { kind: "bill" as const, label: "Bills", items: billItems },
     { kind: "category" as const, label: "Categories", items: catItems },
     { kind: "budget" as const, label: "Budgets", items: budgetItems },

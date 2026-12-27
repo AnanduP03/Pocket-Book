@@ -4,8 +4,11 @@ import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CreditCard, Repeat, SlidersHorizontal, Zap } from "lucide-react";
+import { ChevronRight, CreditCard, Layers, Repeat, SlidersHorizontal, Zap } from "lucide-react";
 import { useCards } from "@/features/cards/components/CardsContext";
+import { GroupPills } from "@/features/groups/components/GroupPills";
+import { useGroups } from "@/features/groups/components/GroupsContext";
+import { pickableGroups } from "@/features/groups/lib/options";
 import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
@@ -66,6 +69,7 @@ function defaultsFor(
       endDate: fixed.endDate ? new Date(fixed.endDate) : null,
       note: fixed.note,
       cardId: fixed.cardId ?? null,
+      groupId: fixed.groupId ?? null,
     };
   }
   const firstCategoryId = categories.find((c) => c.type === "Fixed")?.id ?? "";
@@ -81,6 +85,7 @@ function defaultsFor(
     endDate: null,
     note: null,
     cardId: null,
+    groupId: null,
   };
 }
 
@@ -110,7 +115,7 @@ export function FixedForm({
   });
 
   const cards = useCards();
-  const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note, cardId] =
+  const [isAutoDebit, intervalUnit, intervalValue, startDate, endDate, note, cardId, groupId] =
     useWatch({
       control: form.control,
       name: [
@@ -121,8 +126,10 @@ export function FixedForm({
         "endDate",
         "note",
         "cardId",
+        "groupId",
       ],
     });
+  const groupChoices = pickableGroups(useGroups(), groupId);
   // A card removed since still shows on a bill that was charged to it.
   const cardChoices = [
     ...cards,
@@ -365,6 +372,28 @@ export function FixedForm({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+            ) : null}
+
+            {groupChoices.length > 0 ? (
+              <div className="flex flex-col gap-2 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <Layers className="h-4 w-4 shrink-0 text-(--muted)" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-(--text)">Group</p>
+                    <p className="text-xs text-(--muted)">
+                      Payments from now on count in it. Earlier ones stay as they are.
+                    </p>
+                  </div>
+                </div>
+                <div className="pl-7">
+                  <GroupPills
+                    groups={groupChoices}
+                    value={groupId ?? null}
+                    onChange={(id) => form.setValue("groupId", id, { shouldDirty: true })}
+                    wrap
+                  />
                 </div>
               </div>
             ) : null}
