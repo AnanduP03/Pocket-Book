@@ -19,6 +19,10 @@ import type { PlainVariable } from "@/db/repositories/variable";
 import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
 import { useCards } from "@/features/cards/components/CardsContext";
 import { useGroups } from "@/features/groups/components/GroupsContext";
+import { noteGroupUse } from "@/features/groups/lib/use-recent-groups";
+
+/** What the sheet needs of an expense (a group's page has no more). */
+export type EditableExpense = Omit<PlainVariable, "createdAt" | "updatedAt">;
 
 type Props = {
   open: boolean;
@@ -27,9 +31,9 @@ type Props = {
   defaultCurrency: string;
   defaultLocale: string;
   /** The expense to edit. New expenses are logged from Quick log. */
-  expense: PlainVariable | undefined;
+  expense: EditableExpense | undefined;
   /** Recent expenses, for tag suggestions. */
-  recentForPrediction?: PlainVariable[];
+  recentForPrediction?: { tags: string[] }[];
   /** Settings time zone: "today" is the user's date. */
   timeZone?: string | undefined;
 };
@@ -81,11 +85,12 @@ export function VariableForm({
         cardId: d.cardId,
         groupId: d.groupId,
       }),
-    onSuccess: async (res) => {
+    onSuccess: async (res, d) => {
       if (!res.ok) {
         setError(res.error.message);
         return;
       }
+      if (d.groupId !== (shown?.groupId ?? null)) noteGroupUse(d.groupId);
       await invalidateFor(queryClient, "variable");
       toast.success("Expense updated");
       setDirty(false);
@@ -105,7 +110,7 @@ export function VariableForm({
       <SheetContent dirty={dirty} className={EXPENSE_SHEET_CLASS}>
         <SheetHeader>
           <SheetTitle>Edit expense</SheetTitle>
-          <SheetDescription>Change what you spent, when, or where it goes.</SheetDescription>
+          <SheetDescription className="sr-only">Change what you spent, when, or where it goes.</SheetDescription>
         </SheetHeader>
         {shown ? (
           <ExpenseEditor

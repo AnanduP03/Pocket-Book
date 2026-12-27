@@ -12,8 +12,7 @@ import type { PlainCategory } from "@/db/repositories/categories";
 import { todayInTimeZone } from "@/lib/format/date";
 import { invalidateFor } from "@/lib/query-keys";
 import { GroupPills } from "@/features/groups/components/GroupPills";
-import { useGroups } from "@/features/groups/components/GroupsContext";
-import { pickableGroups } from "@/features/groups/lib/options";
+import { usePickableGroups } from "@/features/groups/lib/use-recent-groups";
 import { fetchImportContext, importVariableAction } from "../../import-actions";
 import { blockingIssue, buildReview, dateSpan, type ReviewRow, type Section } from "../../lib/import/review";
 import type { ReadProgress, ReadRow, Reader } from "../../lib/import/ocr";
@@ -122,7 +121,7 @@ export function ImportScreen({ categories, currency, locale, timeZone }: Props) 
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }, []);
 
-  const groupChoices = pickableGroups(useGroups(), null);
+  const groupChoices = usePickableGroups(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const chosen = rows.filter((r) => r.selected);
   const issue = stage.kind === "review" ? blockingIssue(rows) : null;

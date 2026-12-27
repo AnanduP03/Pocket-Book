@@ -1,31 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Pencil, Receipt, Wallet } from "lucide-react";
+import { CreditCard, ListPlus, Pencil, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { NavHeader } from "@/components/layout/BackLink";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
+import type { EditableExpense } from "@/features/variable/components/VariableForm";
 import { emitAppEvent } from "@/lib/events";
 import { formatCurrency } from "@/lib/format/money";
 import { setGroupFinishedAction } from "../actions";
 import { datesLabel, phaseLabel } from "../lib/labels";
 import type { GroupPageData } from "../queries";
+import { AddExpensesSheet } from "./AddExpensesSheet";
 import { GroupForm } from "./GroupForm";
 import { PlanBar } from "./PlanBar";
 
-const PAGE = 10;
+// Closed on first paint, and the same sheet Spending uses: its own chunk.
+const VariableForm = dynamic(() => import("@/features/variable/components/VariableForm").then((m) => m.VariableForm), {
+  ssr: false,
+});
+
+const PAGE = 5;
+const entryRow =
+  "flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--surface-2)/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)";
 const heading = "px-1 text-sm font-semibold text-(--muted)";
 const list = "divide-y divide-(--border) overflow-hidden rounded-card border border-(--border) bg-(--surface)";
 
 export function GroupDetailView({ data }: { data: GroupPageData }) {
-  const { group, phase, detail, entries, categories, cardNames, billNames, currency, locale, today } = data;
+  const { group, phase, detail, entries, categories, cardNames, billNames, currency, locale, today, timeZone } = data;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [expense, setExpense] = useState<EditableExpense | null>(null);
   const [order, setOrder] = useState<"newest" | "biggest">("newest");
   const [shown, setShown] = useState(PAGE);
   const [pending, startTransition] = useTransition();
@@ -37,10 +49,40 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
     [entries, order],
   );
 
+  const tagged = useMemo(() => entries.flatMap((e) => (e.expense ? [e.expense] : [])), [entries]);
+
   const { trip } = detail;
   const about = [phaseLabel(phase, group, today), datesLabel(group, locale, today)].filter(Boolean).join(", ");
+  // Before and after only when there's something in them.
+  const figures = trip
+    ? [
+        ...(trip.beforePaise > 0 ? [{ label: "Before", value: money(trip.beforePaise) }] : []),
+        { label: "During", value: money(trip.duringPaise) },
+        ...(trip.afterPaise > 0 ? [{ label: "After", value: money(trip.afterPaise) }] : []),
+        {
+          label: trip.elapsedDays < trip.days && trip.elapsedDays > 0 ? "A day so far" : "A day",
+          value: trip.perDayPaise === null ? "Not started" : money(trip.perDayPaise),
+        },
+      ]
+    : [];
   const left = group.plannedPaise ? group.plannedPaise - detail.totalPaise : null;
   const spendingLink = `/variable?group=${group.id}&range=all`;
+
+  function openEntry(e: GroupPageData["entries"][number]) {
+    if (!e.expense) return;
+    // Lent money is changed from Owed to you, as in Spending.
+    if (e.expense.linked) return router.push("/receivables");
+    setExpense({
+      id: e.id,
+      date: e.date,
+      amountPaise: e.amountPaise,
+      categoryId: e.categoryId,
+      note: e.title,
+      cardId: e.cardId,
+      groupId: group.id,
+      ...e.expense,
+    });
+  }
 
   function setFinished(finished: boolean) {
     startTransition(async () => {
@@ -100,31 +142,109 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
         <EmptyState
           icon={<Receipt />}
           title="Nothing in it yet"
-          description="Pick this group when you log an expense. To add ones you already have, tap Select in Spending."
+          description={
+            group.finished
+              ? "It's finished, so new expenses don't go in it. You can still add ones you logged earlier."
+              : "Pick this group when you log an expense. Or add ones you logged earlier."
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" onClick={() => emitAppEvent("pocketbook:open-quick-log")}>
-                Log an expense
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/variable">Go to Spending</Link>
+              {group.finished ? null : (
+                <Button type="button" onClick={() => emitAppEvent("pocketbook:open-quick-log")}>
+                  Log an expense
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+                Add earlier expenses
               </Button>
             </div>
           }
         />
       ) : (
         <>
-          {trip ? (
-            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-(--border) bg-(--border) sm:grid-cols-4">
-              <Figure label="Before" value={money(trip.beforePaise)} />
-              <Figure label="During" value={money(trip.duringPaise)} />
-              <Figure label="After" value={money(trip.afterPaise)} />
-              <Figure
-                label={trip.elapsedDays < trip.days && trip.elapsedDays > 0 ? "A day so far" : "A day"}
-                value={trip.perDayPaise === null ? "Not started" : money(trip.perDayPaise)}
-              />
+          {figures.length > 0 ? (
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-(--border) bg-(--border) sm:grid-flow-col sm:auto-cols-fr sm:grid-cols-none">
+              {figures.map((f) => (
+                <Figure key={f.label} label={f.label} value={f.value} />
+              ))}
             </dl>
           ) : null}
+
+          <section className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className={heading}>
+                {detail.count} {detail.count === 1 ? "payment" : "payments"}
+              </h2>
+              <SegmentedControl
+                ariaLabel="Order"
+                size="sm"
+                value={order}
+                onChange={setOrder}
+                options={[
+                  { value: "newest", label: "Newest" },
+                  { value: "biggest", label: "Biggest" },
+                ]}
+              />
+            </div>
+            <Button type="button" variant="outline" className="self-start" onClick={() => setAdding(true)}>
+              <ListPlus className="h-4 w-4" aria-hidden /> Add earlier expenses
+            </Button>
+            <ul className={list}>
+              {sorted.slice(0, shown).map((e) => {
+                const c = catById.get(e.categoryId);
+                const name = c?.name ?? "Unknown";
+                const row = (
+                  <>
+                    {c ? <CategoryIcon name={c.icon} color={c.color} /> : null}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-(--text)">{e.title || name}</span>
+                      <span className="block truncate text-xs text-(--muted)">
+                        {dayFmt.format(new Date(e.date))}
+                        {e.kind === "bill" ? ", bill" : e.title ? `, ${name}` : ""}
+                      </span>
+                    </span>
+                    <span className="pb-amount pb-num shrink-0 text-sm font-semibold text-(--text)">
+                      {money(e.amountPaise)}
+                    </span>
+                  </>
+                );
+                // A bill's payment is changed on Bills, an expense right here.
+                return (
+                  <li key={e.id}>
+                    {e.expense ? (
+                      <button
+                        type="button"
+                        onClick={() => openEntry(e)}
+                        aria-label={`${e.expense.linked ? "Open in Owed to you" : "Edit"} ${e.title || name} ${money(e.amountPaise)}`}
+                        className={entryRow}
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <Link href={`/fixed?q=${encodeURIComponent(e.title ?? "")}`} className={entryRow}>
+                        {row}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {entries.length > shown ? (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShown((n) => n + 50)}>
+                  Show more ({entries.length - shown} left)
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Link
+                href={spendingLink}
+                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-(--accent-text) hover:underline"
+              >
+                See these in Spending
+              </Link>
+            </div>
+          </section>
 
           <Bars detail={detail} locale={locale} money={money} />
 
@@ -168,60 +288,6 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
               </ul>
             </section>
           </div>
-
-          <section className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className={heading}>
-                {detail.count} {detail.count === 1 ? "payment" : "payments"}
-              </h2>
-              <SegmentedControl
-                ariaLabel="Order"
-                size="sm"
-                value={order}
-                onChange={setOrder}
-                options={[
-                  { value: "newest", label: "Newest" },
-                  { value: "biggest", label: "Biggest" },
-                ]}
-              />
-            </div>
-            <ul className={list}>
-              {sorted.slice(0, shown).map((e) => {
-                const c = catById.get(e.categoryId);
-                const name = c?.name ?? "Unknown";
-                return (
-                  <li key={e.id} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
-                    {c ? <CategoryIcon name={c.icon} color={c.color} /> : null}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-(--text)">{e.title || name}</span>
-                      <span className="block truncate text-xs text-(--muted)">
-                        {dayFmt.format(new Date(e.date))}
-                        {e.kind === "bill" ? ", bill" : e.title ? `, ${name}` : ""}
-                      </span>
-                    </span>
-                    <span className="pb-amount pb-num shrink-0 text-sm font-semibold text-(--text)">
-                      {money(e.amountPaise)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {entries.length > shown ? (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setShown((n) => n + 50)}>
-                  Show more ({entries.length - shown} left)
-                </Button>
-              ) : (
-                <span />
-              )}
-              <Link
-                href={spendingLink}
-                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-(--accent-text) hover:underline"
-              >
-                Change these in Spending
-              </Link>
-            </div>
-          </section>
         </>
       )}
 
@@ -236,6 +302,28 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
         </p>
       </div>
 
+      {adding ? (
+        <AddExpensesSheet
+          onClose={() => setAdding(false)}
+          group={group}
+          categories={categories}
+          currency={currency}
+          locale={locale}
+          today={today}
+        />
+      ) : null}
+      <VariableForm
+        open={expense !== null}
+        onOpenChange={(open) => {
+          if (!open) setExpense(null);
+        }}
+        categories={categories}
+        defaultCurrency={currency}
+        defaultLocale={locale}
+        expense={expense ?? undefined}
+        recentForPrediction={tagged}
+        timeZone={timeZone}
+      />
       {editing ? (
         <GroupForm open onOpenChange={setEditing} group={group} currency={currency} locale={locale} />
       ) : null}
@@ -245,7 +333,7 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5 bg-(--surface) px-4 py-3">
+    <div className="flex flex-col gap-0.5 bg-(--surface) px-4 py-3 max-sm:last:odd:col-span-2">
       <dt className="text-xs text-(--muted)">{label}</dt>
       <dd className="pb-amount pb-num text-base font-semibold text-(--text)">{value}</dd>
     </div>
@@ -292,7 +380,7 @@ function Bars({ detail, locale, money }: { detail: GroupPageData["detail"]; loca
       <h2 className={heading}>{unit === "day" ? "Day by day" : "Month by month"}</h2>
       <div className="flex flex-col gap-3 rounded-card border border-(--border) bg-(--surface) p-4">
         <p className="text-sm text-(--muted)">
-          Most on {label(top)}: <span className="pb-amount pb-num text-(--text)">{money(max)}</span>
+          Most {unit === "day" ? "on" : "in"} {label(top)}: <span className="pb-amount pb-num text-(--text)">{money(max)}</span>
         </p>
         <ol className="flex h-28 items-end gap-0.5">
           {items.map((b) => (

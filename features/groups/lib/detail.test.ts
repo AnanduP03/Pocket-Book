@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGroupDetail, groupPhase, type Entry } from "./detail";
-import { groupForDay, pickableGroups, type GroupOption } from "./options";
+import { groupForDay, groupsForExpense, inUseFirst, pickableGroups, type GroupOption } from "./options";
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const entry = (id: string, date: string, amountPaise: number, categoryId = "food", cardId: string | null = null): Entry => ({
@@ -105,5 +105,40 @@ describe("groupForDay", () => {
     const all = [g("a", null, null), g("b", null, null, true)];
     expect(pickableGroups(all, null).map((x) => x.id)).toEqual(["a"]);
     expect(pickableGroups(all, "b").map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("groupsForExpense", () => {
+  const g = (id: string, start: string | null, end: string | null, finished = false): GroupOption => ({
+    id, name: id, startDate: start ? d(start) : null, endDate: end ? d(end) : null, finished,
+  });
+  const all = [
+    g("wedding", null, null), g("goa", "2027-04-01", "2027-04-05"), g("trip", "2027-02-10", "2027-02-15"),
+    g("old", "2026-08-01", "2026-08-05"), g("done", null, null, true), g("bike", null, null),
+  ];
+  const ids = (o: Parameters<typeof groupsForExpense>[1]) => groupsForExpense(all, o).map((x) => x.id);
+
+  it("leads with the running trip, then groups used lately, then the rest", () => {
+    expect(ids({ day: d("2027-02-12"), first: "trip", recent: ["bike", "trip"] })).toEqual(["trip", "bike", "wedding", "goa"]);
+  });
+  it("offers a trip that's over only for days within it, on its page, or once chosen", () => {
+    expect(ids({ day: d("2027-02-16"), first: null })).not.toContain("trip");
+    expect(ids({ day: d("2027-02-15"), first: null })).toContain("trip");
+    expect(ids({ day: d("2027-02-16"), first: "trip" })[0]).toBe("trip");
+    expect(ids({ day: d("2027-02-16"), first: null, keep: ["done"] })).toContain("done");
+  });
+  it("ignores remembered groups that are gone or finished", () => {
+    expect(ids({ day: d("2027-02-16"), first: null, recent: ["deleted", "done", "bike"] })).toEqual(["bike", "wedding", "goa"]);
+  });
+});
+
+describe("inUseFirst", () => {
+  it("shows the running trip, then the group spent on last, empty ones after", () => {
+    const row = (id: string, phase: string, lastUsed: string | null) => ({ id, phase, lastUsed: lastUsed ? d(lastUsed) : null });
+    const rows = [
+      row("goa", "upcoming", null), row("flat", "open", "2027-01-02"), row("bike", "open", "2027-02-01"),
+      row("trip", "running", null), row("old", "past", "2027-02-02"), row("done", "finished", "2027-02-03"),
+    ];
+    expect(inUseFirst(rows).map((r) => r.id)).toEqual(["trip", "bike", "flat", "goa"]);
   });
 });

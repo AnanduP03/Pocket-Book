@@ -12,6 +12,7 @@ import { MobileTabBar } from "./MobileTabBar";
 import { OfflineBanner } from "./OfflineBanner";
 import { SwUpdateToast } from "./SwUpdateToast";
 import { LogQueueSync } from "./LogQueueSync";
+import { ScrollToTop } from "@/components/layout/ScrollToTop";
 import { StatusBarShield } from "./StatusBarShield";
 import { IosInstallHint } from "./IosInstallHint";
 import { UserMenu } from "./UserMenu";
@@ -39,6 +40,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
       <GroupsProvider groups={groupOptions}>
         <div className="min-h-screen min-h-dvh overflow-x-clip bg-(--bg)">
           <PreferencesRoot />
+          <ScrollToTop />
           <KeyboardShortcuts />
           {user ? <GlobalSearch /> : null}
           {user ? <ShortcutsHelp /> : null}

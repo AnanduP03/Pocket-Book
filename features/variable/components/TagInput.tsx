@@ -13,6 +13,7 @@ type Props = {
   suggestions?: string[];
   placeholder?: string;
   max?: number;
+  autoFocus?: boolean;
 };
 
 const MAX_LEN = 24;
@@ -28,6 +29,7 @@ export function TagInput({
   suggestions = [],
   placeholder = "Add a tag…",
   max = 6,
+  autoFocus = false,
 }: Props) {
   const [draft, setDraft] = useState("");
 
@@ -82,6 +84,7 @@ export function TagInput({
         ))}
         <Input
           id={id}
+          autoFocus={autoFocus}
           value={draft}
           onChange={(e) => setDraft(e.target.value.slice(0, MAX_LEN))}
           onKeyDown={onKeyDown}

@@ -120,6 +120,8 @@ export type GroupEntry = {
   /** The expense's note, or the bill's name. */
   title: string | null;
   cardId: string | null;
+  /** An expense's other fields, so it can be edited here; null for a bill. */
+  expense: { currency: string; tags: string[]; linked: boolean } | null;
 };
 
 type Ref = { toString(): string };
@@ -133,8 +135,8 @@ export async function listGroupEntries(
   const where = { userId: oid(userId), groupId: groupId ? oid(groupId) : { $ne: null } };
   const [spends, payments] = await Promise.all([
     VariableExpense.find(where)
-      .select({ date: 1, amountPaise: 1, categoryId: 1, note: 1, cardId: 1, groupId: 1 })
-      .lean<{ _id: Ref; date: Date; amountPaise: number; categoryId: Ref; note: string | null; cardId?: Ref | null; groupId: Ref }[]>()
+      .select({ date: 1, amountPaise: 1, categoryId: 1, note: 1, cardId: 1, groupId: 1, currency: 1, tags: 1, clientId: 1 })
+      .lean<{ _id: Ref; date: Date; amountPaise: number; categoryId: Ref; note: string | null; cardId?: Ref | null; groupId: Ref; currency: string; tags?: string[]; clientId?: string }[]>()
       .exec(),
     ExpensePayment.find(where)
       .select({ fixedExpenseId: 1, paidDate: 1, cycleStart: 1, amountPaise: 1, cardId: 1, groupId: 1 })
@@ -156,6 +158,7 @@ export async function listGroupEntries(
     categoryId: s.categoryId.toString(),
     title: s.note ?? null,
     cardId: s.cardId ? s.cardId.toString() : null,
+    expense: { currency: s.currency, tags: [...(s.tags ?? [])], linked: s.clientId?.startsWith("rcv:") ?? false },
     groupId: s.groupId.toString(),
   }));
   for (const p of payments) {
@@ -170,6 +173,7 @@ export async function listGroupEntries(
       categoryId: bill.categoryId.toString(),
       title: bill.name,
       cardId: p.cardId ? p.cardId.toString() : null,
+      expense: null,
       groupId: p.groupId.toString(),
     });
   }
