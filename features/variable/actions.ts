@@ -81,7 +81,7 @@ const variableFiltersSchema = z.object({
   start: dateLike.optional().nullable(),
   end: dateLike.optional().nullable(),
   categoryIds: z.array(objectIdSchema).max(50).optional(),
-  groupId: objectIdSchema.optional(),
+  groupId: z.union([objectIdSchema, z.literal("none")]).optional(),
   text: z.string().max(200).optional(),
   page: z.number().int().min(1).max(10_000).optional(),
   pageSize: z.number().int().min(1).max(200).optional(),

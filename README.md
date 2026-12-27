@@ -219,9 +219,9 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
 
   5.2 Expense entry — ExpenseEditor (Quick log and Edit expense)
 
-  One editor for logging and editing, so both work the same way. Amount (₹ display + 4×3 numpad on phone, typed amount on desktop), Today /
-  Yesterday / Other date, a label, category chips (top 3 by recent use plus the chosen one, "All categories" expands a grid) and optional tags.
-  Numpad and button stay pinned. Quick log adds one-tap presets (Settings) and starts on the last-used category
+  One editor for logging and editing, so both work the same way. Amount (₹ display + 4×3 numpad on phone, typed amount on desktop), category
+  chips (top 3 by recent use plus the chosen one, "All categories" expands a grid), one row of menus for the day, card and group (DetailMenu), a label and optional tags.
+  Numpad and button stay pinned. Quick log adds one-tap presets (Settings), shown until an amount is typed, and starts on the last-used category
   (pocketbook:last-variable-category); logs go through the offline queue. Edit expense saves with updateVariableAction.
 
   5.4 Filters — VariableFilterPill and VariableFilters
@@ -380,7 +380,7 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
   9.4 /cards — credit cards (CardsView)
 
   Cards are stored by nickname only (no numbers): a statement day (1–31, clamped to the month's end) and days to pay (default 20). Spending still counts in the month it happens; a card only says when the money leaves the bank.
-  - "Paid with" row in ExpenseEditor (Quick log + Edit expense): UPI or cash, or a card. Logging remembers each category's last choice (pocketbook:card-by-category); presets use it too. A hint names the card giving the longest time to pay for that date.
+  - "Paid with" menu in ExpenseEditor (Quick log + Edit expense): UPI or cash, or a card. Logging remembers each category's last choice (pocketbook:card-by-category); presets use it too. A hint names the card giving the longest time to pay for that date.
   - Bills: "Charged to" on FixedForm. Picking a card turns on auto-debit, so each due date records a payment that lands on that card's statement (by cycle start, not the mark-paid day).
   - Page: "To pay now" (closed, unpaid bills) and "Not billed yet"; one list of cards, each with what's on it so far, its latest bill, and older bills with something on them (up to three back). A bill with nothing logged says "Enter amount" (BillAmountSheet): the bank's total replaces the logged total for what's owed and reminders, and never adds spending. 0 means nothing to pay. "Mark paid" records the amount and date (CardPayment, one per statement); "Change" edits it or marks it unpaid. Paying a card is never an expense, so nothing counts twice.
   - Money page has a Cards section; notifications say when a statement is out, when it's due within the bill lead time, and when it's overdue.
@@ -391,7 +391,9 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
   9.5 /groups — trips and projects (GroupsView, GroupDetailView)
 
   One total for anything that cuts across categories: a trip, the bike. An expense or bill is in at most one group (groupId). Only the name is required; first and last day and a planned amount are optional.
-  - Quick log and Edit expense: while a group's dates cover the expense's day it starts selected, and one tap removes it. Open-ended groups are never assumed. Spending can add selected rows to a group, and an import can go into one.
+  - Quick log and Edit expense: while a group's dates cover the expense's day it starts selected; the Group menu changes or removes it. Open-ended groups are never assumed. Spending can add selected rows to a group, and an import can go into one.
+  - Quick log opened on a group's own page starts in that group. The group shows on its button and in the "Logged" message. Groups used lately (on this device) come first; a trip that's over is offered only for days within it.
+  - A group's page: tap an expense to edit it, a bill payment to open the bill. "Add earlier expenses" lists the ones without a group, starting with the group's dates.
   - Bills: payments recorded while a bill is in a group count towards it. Earlier payments aren't changed.
   - "Count in budgets" off keeps the group's spending out of category budgets, past months included; it still lowers free cash.
   - Finishing a group stops it being offered. Deleting one keeps its expenses and payments, without a group.

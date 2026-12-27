@@ -23,6 +23,8 @@ export type LogArgs = {
   cardId?: string | null | undefined;
   /** In this group; null or absent = none. */
   groupId?: string | null | undefined;
+  /** Its name, so the message says where the expense went. */
+  groupName?: string | undefined;
 };
 
 function reconcile(queryClient: QueryClient): Promise<void> {
@@ -34,7 +36,7 @@ async function runLog(
   args: LogArgs,
   payload: LogPayload,
 ): Promise<void> {
-  const where = args.categoryName ? ` · ${args.categoryName}` : "";
+  const where = [args.categoryName ? ` · ${args.categoryName}` : "", args.groupName ? `, in ${args.groupName}` : ""].join("");
   const id = toast.loading("Logging…");
   const outcome = await sendLog(payload);
 

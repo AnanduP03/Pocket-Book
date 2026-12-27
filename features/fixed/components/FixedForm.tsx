@@ -7,8 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CreditCard, Layers, Repeat, SlidersHorizontal, Zap } from "lucide-react";
 import { useCards } from "@/features/cards/components/CardsContext";
 import { GroupPills } from "@/features/groups/components/GroupPills";
-import { useGroups } from "@/features/groups/components/GroupsContext";
-import { pickableGroups } from "@/features/groups/lib/options";
+import { usePickableGroups } from "@/features/groups/lib/use-recent-groups";
 import { invalidateFor } from "@/lib/query-keys";
 import { toast } from "sonner";
 import {
@@ -129,7 +128,7 @@ export function FixedForm({
         "groupId",
       ],
     });
-  const groupChoices = pickableGroups(useGroups(), groupId);
+  const groupChoices = usePickableGroups(groupId);
   // A card removed since still shows on a bill that was charged to it.
   const cardChoices = [
     ...cards,

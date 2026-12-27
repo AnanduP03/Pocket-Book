@@ -15,6 +15,8 @@ export type GroupRow = {
   totalPaise: number;
   count: number;
   perDayPaise: number | null;
+  /** Day of its newest expense or payment. */
+  lastUsed: Date | null;
 };
 
 const ORDER: GroupPhase[] = ["running", "upcoming", "open", "past", "finished"];
@@ -34,13 +36,15 @@ export async function fetchGroups(userId: string): Promise<Money & { rows: Group
     else byGroup.set(e.groupId, [e]);
   }
   const rows = groups.map((group) => {
-    const d = buildGroupDetail(byGroup.get(group.id) ?? [], group, today);
+    const own = byGroup.get(group.id) ?? [];
+    const d = buildGroupDetail(own, group, today);
     return {
       group,
       phase: groupPhase(group, today),
       totalPaise: d.totalPaise,
       count: d.count,
       perDayPaise: d.trip?.perDayPaise ?? null,
+      lastUsed: own[0]?.date ?? null,
     };
   });
   rows.sort((a, b) => ORDER.indexOf(a.phase) - ORDER.indexOf(b.phase));
@@ -48,6 +52,7 @@ export async function fetchGroups(userId: string): Promise<Money & { rows: Group
 }
 
 export type GroupPageData = Money & {
+  timeZone: string;
   group: PlainGroup;
   phase: GroupPhase;
   detail: GroupDetail;
@@ -73,6 +78,7 @@ export async function fetchGroup(userId: string, id: string): Promise<GroupPageD
     currency: settings.defaultCurrency,
     locale: settings.locale,
     today,
+    timeZone: settings.timeZone,
     group,
     phase: groupPhase(group, today),
     detail: buildGroupDetail(entries, group, today),

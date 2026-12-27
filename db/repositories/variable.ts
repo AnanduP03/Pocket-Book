@@ -106,7 +106,7 @@ export type ListVariableOptions = {
   /** Exclusive upper bound (`$lt`); wins over `end` when both are set. */
   endExclusive?: Date | undefined;
   categoryIds?: string[];
-  /** Only this group's expenses. */
+  /** Only this group's expenses, or "none": those that could go in one. */
   groupId?: string;
   /** Matches the note or a tag. */
   text?: string;
@@ -173,7 +173,9 @@ function buildFilter(
   if (opts.categoryIds?.length) {
     filter.categoryId = { $in: cleanIds(opts.categoryIds) };
   }
-  if (opts.groupId) {
+  if (opts.groupId === "none") {
+    Object.assign(filter, { groupId: null }, NOT_LINKED);
+  } else if (opts.groupId) {
     filter.groupId = { $in: cleanIds([opts.groupId]) };
   }
   if (typeof opts.text === "string" && opts.text.length > 0) {

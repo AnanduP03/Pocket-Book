@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { ChevronRight, Layers } from "lucide-react";
 import type { GroupRow } from "../queries";
+import { inUseFirst } from "../lib/options";
 import { GroupRows } from "./GroupRows";
 
 const SHOWN = 2;
 
 /** On Spending: the groups in use, or a quiet way in when there are none. */
 export function GroupsStrip({ rows, currency, locale, today }: { rows: GroupRow[]; currency: string; locale: string; today: Date }) {
-  const current = rows.filter((r) => r.phase !== "past" && r.phase !== "finished");
+  const current = inUseFirst(rows);
   if (current.length === 0) {
     return (
       <Link

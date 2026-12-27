@@ -13,7 +13,8 @@ export function GroupRows({ rows, currency, locale, today }: { rows: GroupRow[];
       {rows.map(({ group, phase, totalPaise, count, perDayPaise }) => {
         const detail = [
           phaseLabel(phase, group, today),
-          datesLabel(group, locale, today),
+          // "Day 3 of 8" already says when; the dates are on its page.
+          phase === "running" ? null : datesLabel(group, locale, today),
           perDayPaise ? `${money(perDayPaise)} a day` : null,
         ].filter(Boolean);
         return (
@@ -28,7 +29,7 @@ export function GroupRows({ rows, currency, locale, today }: { rows: GroupRow[];
                   <span className="pb-amount pb-num shrink-0 text-sm font-semibold text-(--text)">{money(totalPaise)}</span>
                 </span>
                 <span className="flex items-baseline justify-between gap-3 text-xs text-(--muted)">
-                  <span className="truncate">
+                  <span>
                     {detail.length > 0
                       ? detail.join(", ")
                       : count === 0

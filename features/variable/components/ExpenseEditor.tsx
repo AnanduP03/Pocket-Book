@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CreditCard, Delete, Wallet, Zap } from "lucide-react";
+import { Check, Delete, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,11 +12,12 @@ import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { useLocalStorageRaw, useMediaQuery, writeLocal } from "@/lib/hooks/use-local-storage";
 import { bestCardToday } from "@/features/cards/lib/statement";
 import type { CardOption } from "@/features/cards/lib/view";
-import { GroupPills } from "@/features/groups/components/GroupPills";
-import { groupForDay, pickableGroups, type GroupOption } from "@/features/groups/lib/options";
+import { groupForDay, groupsForExpense, type GroupOption } from "@/features/groups/lib/options";
+import { useRecentGroups } from "@/features/groups/lib/use-recent-groups";
 import { addUtcDays, todayInTimeZone } from "@/lib/format/date";
 import { currencySymbol, formatCurrency, fractionDigitsFor } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
+import { DetailMenu } from "./DetailMenu";
 import { TagInput } from "./TagInput";
 import { StarterCategoriesEmpty } from "./StarterCategoriesEmpty";
 import { entryToPaise, formatEntry, paiseToEntry, pressEntryKey, type EntryKey } from "../lib/amount-entry";
@@ -57,6 +58,8 @@ type Props = {
   cards?: CardOption[] | undefined;
   /** The user's groups; the row shows only when there's one to pick. */
   groups?: GroupOption[] | undefined;
+  /** The group whose page this was opened from: a new log starts in it. */
+  pageGroupId?: string | null | undefined;
   submitLabel: string;
   pending?: boolean | undefined;
   error?: string | undefined;
@@ -68,6 +71,7 @@ type Props = {
 
 const ROW_KEYS: Array<Exclude<EntryKey, ".">> = [1, 2, 3, 4, 5, 6, 7, 8, 9, "00", 0, "back"];
 const TOP_CATEGORIES = 3;
+const NO_GROUP = "none";
 
 const pill = (active: boolean) =>
   cn(
@@ -80,8 +84,9 @@ const pill = (active: boolean) =>
 /**
  * The one way to enter an expense, used by Quick log and by editing an
  * expense on Spending, so both look and behave the same: amount (numpad on
- * phones, typed on wider screens), date, label, category and tags. The
- * numpad and the button stay pinned; everything above them scrolls.
+ * phones, typed on wider screens), category, then the details that are
+ * usually right already (day, paid with, group) as one row of menus, and a
+ * label. The numpad and the button stay pinned; the rest scrolls.
  */
 export function ExpenseEditor({
   categories,
@@ -95,6 +100,7 @@ export function ExpenseEditor({
   tagSuggestions = [],
   cards = [],
   groups = [],
+  pageGroupId = null,
   submitLabel,
   pending = false,
   error,
@@ -146,11 +152,13 @@ export function ExpenseEditor({
   const best = bestCardToday(cards, date);
 
   // Group: a tap wins; when editing, what it was; when logging, the one
-  // whose dates cover the expense's day.
-  const wantedGroup =
-    pickedGroup !== undefined ? pickedGroup : editing ? (initial?.groupId ?? null) : groupForDay(groups, date);
+  // being looked at, then the one whose dates cover the expense's day.
+  const startGroup = editing ? (initial?.groupId ?? null) : (pageGroupId ?? groupForDay(groups, date));
+  const wantedGroup = pickedGroup !== undefined ? pickedGroup : startGroup;
   const groupId = groups.some((g) => g.id === wantedGroup) ? (wantedGroup ?? null) : null;
-  const groupChoices = pickableGroups(groups, groupId);
+  const recentGroups = useRecentGroups();
+  const groupChoices = groupsForExpense(groups, { day: date, first: startGroup, keep: [groupId], recent: recentGroups });
+  const groupName = groups.find((g) => g.id === groupId)?.name;
 
   const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags, cardId, groupId };
   const [start] = useState(() => JSON.stringify({ ...draft }));
@@ -178,6 +186,11 @@ export function ExpenseEditor({
   const symbol = currencySymbol(currency, locale);
   const intFormat = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
+  const dateFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
+    [locale],
+  );
+
   function submit() {
     if (amountPaise <= 0 || !categoryId || pending) return;
     if (!editing && cards.length > 0) {
@@ -203,7 +216,7 @@ export function ExpenseEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain [&>*]:shrink-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto overscroll-contain [&>*]:shrink-0">
         {isDesktop ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="expense-amount">Amount</Label>
@@ -243,40 +256,6 @@ export function ExpenseEditor({
             ) : null}
           </div>
         )}
-
-        <div className="flex flex-col gap-2">
-          <div role="radiogroup" aria-label="Date" className={cn("flex gap-1.5", !isDesktop && "justify-center")}>
-            {(
-              [
-                ["today", "Today", today],
-                ["yesterday", "Yesterday", yesterday],
-                ["other", "Other date", null],
-              ] as const
-            ).map(([kind, text, d]) => (
-              <button
-                key={kind}
-                type="button"
-                role="radio"
-                aria-checked={dateKind === kind}
-                onClick={() => {
-                  if (d) {
-                    setDate(d);
-                    setPickingDate(false);
-                  } else {
-                    setPickingDate(true);
-                  }
-                }}
-                className={pill(dateKind === kind)}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-          {dateKind === "other" ? (
-            <DatePicker id="expense-date" value={date} onChange={(d) => setDate(d ?? today)} max={today} />
-          ) : null}
-        </div>
-
 
         {!showAll ? (
           <div
@@ -345,103 +324,107 @@ export function ExpenseEditor({
           </div>
         )}
 
-
-        {cards.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
-            <div
-              role="radiogroup"
-              aria-label="Paid with"
-              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={cardId === null}
-                onClick={() => setPickedCard(null)}
-                className={pill(cardId === null)}
-              >
-                <Wallet className="h-4 w-4" aria-hidden />
-                UPI or cash
-              </button>
-              {[
-                ...cards,
+        {/* Usually right already: one button each, showing what's picked. */}
+        <div className="flex gap-1.5">
+          <DetailMenu
+            name="Day"
+            className="shrink-0"
+            value={dateKind}
+            text={sameDay(date, today) ? "Today" : sameDay(date, yesterday) ? "Yesterday" : dateFmt.format(date)}
+            options={[
+              { value: "today", label: "Today" },
+              { value: "yesterday", label: "Yesterday" },
+              { value: "other", label: "Other date" },
+            ]}
+            onChange={(kind) => {
+              setPickingDate(kind === "other");
+              if (kind !== "other") setDate(kind === "today" ? today : yesterday);
+            }}
+          />
+          {cards.length > 0 || cardId ? (
+            <DetailMenu
+              name="Paid with"
+              value={cardId ?? NO_CARD}
+              text={cardId ? (cards.find((c) => c.id === cardId)?.name ?? "Removed card") : "UPI or cash"}
+              options={[
+                { value: NO_CARD, label: "UPI or cash" },
+                ...cards.map((c) => ({ value: c.id, label: c.name })),
                 // An old expense on a card that's since been removed.
-                ...(cardId && !cards.some((c) => c.id === cardId) ? [{ id: cardId, name: "Removed card" }] : []),
-              ].map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={cardId === c.id}
-                  onClick={() => setPickedCard(c.id)}
-                  className={pill(cardId === c.id)}
-                >
-                  <CreditCard className="h-4 w-4" aria-hidden />
-                  {c.name}
-                </button>
-              ))}
-            </div>
-            {best ? (
-              <p className="text-xs text-(--muted)">
-                {best.card.name} gives you the longest to pay for this: {best.days} days.
-              </p>
-            ) : null}
-          </div>
+                ...(cardId && !cards.some((c) => c.id === cardId) ? [{ value: cardId, label: "Removed card" }] : []),
+              ]}
+              onChange={(v) => setPickedCard(v === NO_CARD ? null : v)}
+              hint={best ? `${best.card.name} gives you the longest to pay for this: ${best.days} days.` : null}
+            />
+          ) : null}
+          {groupChoices.length > 0 ? (
+            <DetailMenu
+              name="Group"
+              value={groupId ?? NO_GROUP}
+              text={groupName ?? "No group"}
+              empty={groupId === null}
+              options={[
+                { value: NO_GROUP, label: "No group" },
+                ...groupChoices.map((g) => ({ value: g.id, label: g.name })),
+              ]}
+              onChange={(v) => setPickedGroup(v === NO_GROUP ? null : v)}
+            />
+          ) : null}
+        </div>
+        {dateKind === "other" ? (
+          <DatePicker id="expense-date" value={date} onChange={(d) => setDate(d ?? today)} max={today} />
         ) : null}
 
-        {groupChoices.length > 0 ? (
-          <GroupPills groups={groupChoices} value={groupId} onChange={setPickedGroup} />
-        ) : null}
+        <div className="flex gap-2">
+          <Input
+            id="expense-label"
+            type="text"
+            autoComplete="off"
+            maxLength={280}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={onEnter}
+            placeholder="Label, like Lunch or Petrol"
+            aria-label="Label (optional)"
+            className="min-w-0 flex-1 sm:h-11"
+          />
+          {showTags ? null : (
+            <button
+              type="button"
+              onClick={() => setShowTags(true)}
+              aria-label="Add tags"
+              title="Add tags"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-input border border-(--border) text-(--muted) transition-colors hover:text-(--text) active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              <Tag className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+        </div>
+        {showTags ? <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} /> : null}
 
-        <Input
-          id="expense-label"
-          type="text"
-          autoComplete="off"
-          maxLength={280}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={onEnter}
-          placeholder="Label, like Lunch or Petrol (optional)"
-          aria-label="Label"
-        />
-
-        {validPresets.length > 0 && onPreset ? (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5 text-sm font-medium text-(--muted)">
-              <Zap className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden /> Presets
-            </div>
-            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-              {validPresets.map((p) => {
-                const cat = categoryById.get(p.categoryId);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onPreset(p)}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 py-2 text-sm font-medium text-(--text) transition-transform active:scale-[0.97]"
-                  >
-                    {cat ? <CategoryIcon name={cat.icon} color={cat.color} size="sm" /> : null}
-                    <span>{p.label}</span>
-                    <span className="pb-num text-(--muted)">{formatCurrency(p.amountPaise, currency, locale)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-
-        {showTags ? (
-          <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setShowTags(true)}
-            className="min-h-11 self-start px-1 text-sm text-(--muted) underline-offset-2 hover:text-(--text) hover:underline"
+        {/* Last, so nothing above moves when typing an amount hides them. */}
+        {validPresets.length > 0 && onPreset && amountPaise === 0 ? (
+          <div
+            role="group"
+            aria-label="Presets"
+            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
           >
-            Add tags
-          </button>
-        )}
-
+            {validPresets.map((p) => {
+              const cat = categoryById.get(p.categoryId);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onPreset(p)}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-(--border) bg-(--surface-2)/60 px-3 text-sm font-medium text-(--text) transition-transform active:scale-[0.97]"
+                >
+                  {cat ? <CategoryIcon name={cat.icon} color={cat.color} size="sm" /> : null}
+                  <span>{p.label}</span>
+                  <span className="pb-num text-(--muted)">{formatCurrency(p.amountPaise, currency, locale)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         <FormError message={error} />
       </div>

@@ -58,7 +58,7 @@ import {
 } from "../actions";
 import { useGroups } from "@/features/groups/components/GroupsContext";
 import { GroupsStrip } from "@/features/groups/components/GroupsStrip";
-import { pickableGroups } from "@/features/groups/lib/options";
+import { noteGroupUse, usePickableGroups } from "@/features/groups/lib/use-recent-groups";
 import type { GroupRow } from "@/features/groups/queries";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type {
@@ -128,6 +128,7 @@ export function VariableListView({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const groups = useGroups();
+  const groupChoices = usePickableGroups(null);
 
   const [filters, setFilters] = useState<VariableFiltersState>(() => {
     const cat = searchParams.get("cat");
@@ -391,6 +392,7 @@ export function VariableListView({
       return;
     }
     const what = `${res.data.updated} ${res.data.updated === 1 ? "expense" : "expenses"}`;
+    noteGroupUse(groupId);
     toast.success(groupId ? `Added ${what} to ${name}` : `Took ${what} out of their group`);
     exitSelectMode();
     await invalidateFor(queryClient, "variable");
@@ -666,7 +668,7 @@ export function VariableListView({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-[12rem]">
-                    {pickableGroups(groups, null).map((g) => (
+                    {groupChoices.map((g) => (
                       <DropdownMenuItem key={g.id} onSelect={() => void runBulkSetGroup(g.id, g.name)}>
                         <Layers className="h-4 w-4 text-(--muted)" aria-hidden />
                         {g.name}
