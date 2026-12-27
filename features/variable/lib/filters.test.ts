@@ -71,6 +71,7 @@ describe("activeFilterCount", () => {
     start: null,
     end: null,
     categoryIds: [],
+    groupId: null,
     text: "",
     sort: DEFAULT_SORT,
     minAmountPaise: null,

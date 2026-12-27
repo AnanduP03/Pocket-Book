@@ -26,6 +26,7 @@ import {
   Trash2,
   X,
   ImageUp,
+  Layers,
   ListChecks,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,6 +36,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
@@ -49,10 +51,15 @@ import { VARIABLE_SORTS, type VariableSort } from "../lib/sort";
 import {
   bulkDeleteVariableAction,
   bulkSetCategoryAction,
+  bulkSetGroupAction,
   createVariableAction,
   deleteVariableAction,
   type VariablePage,
 } from "../actions";
+import { useGroups } from "@/features/groups/components/GroupsContext";
+import { GroupsStrip } from "@/features/groups/components/GroupsStrip";
+import { pickableGroups } from "@/features/groups/lib/options";
+import type { GroupRow } from "@/features/groups/queries";
 import type { PlainCategory } from "@/db/repositories/categories";
 import type {
   PlainVariable,
@@ -100,6 +107,8 @@ type Props = {
   headerAction?: React.ReactNode;
   /** Monthly budgets in force this month, by category. */
   budgets: Record<string, MonthBudget>;
+  /** Groups with their totals, for the strip under the summary. */
+  groupRows: GroupRow[];
 };
 
 export function VariableListView({
@@ -113,10 +122,12 @@ export function VariableListView({
   timeZone,
   headerAction,
   budgets,
+  groupRows,
 }: Props) {
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const groups = useGroups();
 
   const [filters, setFilters] = useState<VariableFiltersState>(() => {
     const cat = searchParams.get("cat");
@@ -124,14 +135,16 @@ export function VariableListView({
     const start = searchParams.get("start");
     const end = searchParams.get("end");
     const sort = searchParams.get("sort");
+    const allTime = searchParams.get("range") === "all";
     const bound = (k: string) => {
       const v = searchParams.get(k);
       return v && /^\d+$/.test(v) ? Number(v) : null;
     };
     return {
-      start: start ? new Date(`${start}T00:00:00.000Z`) : initialFilterStart,
-      end: end ? new Date(`${end}T00:00:00.000Z`) : initialFilterEnd,
+      start: allTime ? null : start ? new Date(`${start}T00:00:00.000Z`) : initialFilterStart,
+      end: allTime ? null : end ? new Date(`${end}T00:00:00.000Z`) : initialFilterEnd,
       categoryIds: cat ? cat.split(",").filter(Boolean) : [],
+      groupId: searchParams.get("group"),
       text: q ?? "",
       sort: (VARIABLE_SORTS as readonly string[]).includes(sort ?? "")
         ? (sort as VariableSort)
@@ -142,6 +155,7 @@ export function VariableListView({
   });
   const narrowed =
     filters.categoryIds.length > 0 ||
+    filters.groupId !== null ||
     filters.text.trim() !== "" ||
     filters.minAmountPaise !== null ||
     filters.maxAmountPaise !== null ||
@@ -159,6 +173,7 @@ export function VariableListView({
     start: filters.start?.toISOString() ?? null,
     end: filters.end?.toISOString() ?? null,
     cat: filters.categoryIds,
+    group: filters.groupId,
     q: searchText,
     sort: filters.sort === DEFAULT_SORT ? null : filters.sort,
     min: filters.minAmountPaise,
@@ -169,6 +184,7 @@ export function VariableListView({
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
     filters.categoryIds.length === 0 &&
+    filters.groupId === null &&
     searchText === "" &&
     filters.minAmountPaise === null &&
     filters.maxAmountPaise === null;
@@ -185,6 +201,7 @@ export function VariableListView({
       start: listParams.start,
       end: listParams.end,
       categoryIds: filters.categoryIds,
+      groupId: filters.groupId,
       text: searchText,
       sort: filters.sort,
       min: filters.minAmountPaise,
@@ -239,6 +256,7 @@ export function VariableListView({
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
     filters.categoryIds.length === 0 &&
+    filters.groupId === null &&
     searchText === "" &&
     filters.minAmountPaise === null &&
     filters.maxAmountPaise === null;
@@ -249,6 +267,7 @@ export function VariableListView({
         start: filters.start?.toISOString() ?? null,
         end: filters.end?.toISOString() ?? null,
         categoryIds: filters.categoryIds,
+        groupId: filters.groupId,
         text: searchText,
         min: filters.minAmountPaise,
         max: filters.maxAmountPaise,
@@ -259,6 +278,7 @@ export function VariableListView({
             start: filters.start?.toISOString() ?? null,
             end: filters.end?.toISOString() ?? null,
             cat: filters.categoryIds,
+            group: filters.groupId,
             q: searchText,
             min: filters.minAmountPaise,
             max: filters.maxAmountPaise,
@@ -285,6 +305,7 @@ export function VariableListView({
         note: e.note,
         tags: e.tags,
         cardId: e.cardId ?? null,
+        groupId: e.groupId ?? null,
         clientId: crypto.randomUUID(),
       }),
     label: () => "Expense deleted",
@@ -297,6 +318,8 @@ export function VariableListView({
     const params = new URLSearchParams();
     if (next.categoryIds.length > 0)
       params.set("cat", next.categoryIds.join(","));
+    if (next.groupId) params.set("group", next.groupId);
+    if (!next.start && !next.end) params.set("range", "all");
     if (next.text) params.set("q", next.text);
     if (next.sort !== DEFAULT_SORT) params.set("sort", next.sort);
     if (next.minAmountPaise !== null)
@@ -359,6 +382,20 @@ export function VariableListView({
     await invalidateFor(queryClient, "variable");
   }
 
+  async function runBulkSetGroup(groupId: string | null, name?: string) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    const res = await bulkSetGroupAction(ids, groupId).catch(() => null);
+    if (!res?.ok) {
+      toast.error(res ? res.error.message : "Couldn't reach the server. Try again.");
+      return;
+    }
+    const what = `${res.data.updated} ${res.data.updated === 1 ? "expense" : "expenses"}`;
+    toast.success(groupId ? `Added ${what} to ${name}` : `Took ${what} out of their group`);
+    exitSelectMode();
+    await invalidateFor(queryClient, "variable");
+  }
+
   const variableCategories = useMemo(
     () => categories.filter((c) => c.type === "Variable"),
     [categories],
@@ -371,6 +408,7 @@ export function VariableListView({
     filters.start?.getTime() === initialFilterStart.getTime() &&
     filters.end?.getTime() === initialFilterEnd.getTime() &&
     searchText === "" &&
+    filters.groupId === null &&
     filters.minAmountPaise === null &&
     filters.maxAmountPaise === null
       ? budgets
@@ -411,6 +449,10 @@ export function VariableListView({
         today={today}
         isFetching={isSummaryFetching}
       />
+
+      {narrowed ? null : (
+        <GroupsStrip rows={groupRows} currency={defaultCurrency} locale={defaultLocale} today={today} />
+      )}
 
       <SpendingFilters
         filters={filters}
@@ -496,6 +538,7 @@ export function VariableListView({
                           start: initialFilterStart,
                           end: initialFilterEnd,
                           categoryIds: [],
+                          groupId: null,
                           text: "",
                           minAmountPaise: null,
                           maxAmountPaise: null,
@@ -614,6 +657,26 @@ export function VariableListView({
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
+              {groups.length > 0 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="sm" disabled={selectedIds.size === 0} aria-label="Group">
+                      <Layers className="h-3.5 w-3.5" aria-hidden />
+                      <span className="hidden sm:inline">Group</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[12rem]">
+                    {pickableGroups(groups, null).map((g) => (
+                      <DropdownMenuItem key={g.id} onSelect={() => void runBulkSetGroup(g.id, g.name)}>
+                        <Layers className="h-4 w-4 text-(--muted)" aria-hidden />
+                        {g.name}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void runBulkSetGroup(null)}>No group</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"

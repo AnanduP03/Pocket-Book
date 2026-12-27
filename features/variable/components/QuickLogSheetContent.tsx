@@ -11,6 +11,8 @@ import {
 import { useLocalStorageRaw } from "@/lib/hooks/use-local-storage";
 import { DEFAULT_TIME_ZONE, todayInTimeZone } from "@/lib/format/date";
 import { ExpenseEditor, type ExpenseDraft } from "./ExpenseEditor";
+import { useGroups } from "@/features/groups/components/GroupsContext";
+import { groupForDay } from "@/features/groups/lib/options";
 import { useLogExpense } from "../hooks/use-log-expense";
 import { useRecentCategories } from "../lib/use-recent-categories";
 import type { PlainCategory } from "@/db/repositories/categories";
@@ -48,6 +50,7 @@ export default function QuickLogSheetContent({
   onLogged,
 }: QuickLogSheetContentProps) {
   const logExpense = useLogExpense(timeZone);
+  const groups = useGroups();
   const { recent, recordUse } = useRecentCategories();
   const savedCategory = useLocalStorageRaw(LAST_CATEGORY_KEY);
   const cardMemory = parseCardMemory(useLocalStorageRaw(CARD_BY_CATEGORY_KEY));
@@ -65,6 +68,7 @@ export default function QuickLogSheetContent({
       date: d.date,
       tags: d.tags,
       cardId: d.cardId,
+      groupId: d.groupId,
     });
     try {
       window.localStorage.setItem(LAST_CATEGORY_KEY, d.categoryId);
@@ -105,6 +109,7 @@ export default function QuickLogSheetContent({
         defaultCategoryIds={[savedCategory, ...recent]}
         presets={presets}
         cards={cards}
+        groups={groups}
         onPreset={(p) =>
           log({
             amountPaise: p.amountPaise,
@@ -114,6 +119,7 @@ export default function QuickLogSheetContent({
             date: todayInTimeZone(timeZone),
             // A preset is paid the way its category usually is.
             cardId: rememberedCard(cardMemory, p.categoryId, cards.map((c) => c.id)),
+            groupId: groupForDay(groups, todayInTimeZone(timeZone)),
           })
         }
         submitLabel="Log expense"

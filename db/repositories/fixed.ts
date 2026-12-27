@@ -27,6 +27,8 @@ export type PlainFixedExpense = {
   note: string | null;
   /** Charged to this card; null = paid from the bank. */
   cardId?: string | null;
+  /** Its payments count towards this group; null = none. */
+  groupId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -54,6 +56,7 @@ function toPlain(d: Lean): PlainFixedExpense {
     missedFrom: d.missedFrom ?? null,
     note: d.note,
     cardId: d.cardId ? d.cardId.toString() : null,
+    groupId: d.groupId ? d.groupId.toString() : null,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -86,9 +89,10 @@ export async function getFixedById(
 
 export type NewFixedInput = Omit<
   PlainFixedExpense,
-  "id" | "createdAt" | "updatedAt" | "lastPaidDate" | "skippedCycles" | "cardId"
+  "id" | "createdAt" | "updatedAt" | "lastPaidDate" | "skippedCycles" | "cardId" | "groupId"
 > & {
   cardId?: string | null;
+  groupId?: string | null;
   lastPaidDate?: Date | null;
   skippedCycles?: Date[];
 };

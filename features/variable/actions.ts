@@ -13,6 +13,7 @@ import { decodeVariableCursor } from "./lib/cursor";
 import {
   bulkDeleteVariable,
   bulkSetCategory,
+  bulkSetGroup,
   createVariable,
   deleteVariable,
   getVariableById,
@@ -27,6 +28,7 @@ import {
   type VariableRangeSummary,
 } from "@/db/repositories/variable";
 import { isActiveCard, isOwnCard } from "@/db/repositories/cards";
+import { isOwnGroup, ownGroupOrNull } from "@/db/repositories/groups";
 import { requireUser } from "@/lib/auth/server";
 import { refreshDashboard } from "@/lib/revalidate";
 import {
@@ -49,6 +51,7 @@ export type VariableFiltersInput = {
   start?: string | null;
   end?: string | null;
   categoryIds?: string[];
+  groupId?: string;
   text?: string;
   page?: number;
   pageSize?: number;
@@ -78,6 +81,7 @@ const variableFiltersSchema = z.object({
   start: dateLike.optional().nullable(),
   end: dateLike.optional().nullable(),
   categoryIds: z.array(objectIdSchema).max(50).optional(),
+  groupId: objectIdSchema.optional(),
   text: z.string().max(200).optional(),
   page: z.number().int().min(1).max(10_000).optional(),
   pageSize: z.number().int().min(1).max(200).optional(),
@@ -90,6 +94,7 @@ const variableFiltersSchema = z.object({
 /** Spread only the optional list filters that are set. */
 function listExtras(safe: z.infer<typeof variableFiltersSchema>) {
   return {
+    ...(safe.groupId ? { groupId: safe.groupId } : {}),
     ...(safe.sort ? { sort: safe.sort } : {}),
     ...(safe.minAmountPaise != null ? { minAmountPaise: safe.minAmountPaise } : {}),
     ...(safe.maxAmountPaise != null ? { maxAmountPaise: safe.maxAmountPaise } : {}),
@@ -154,6 +159,7 @@ export async function createVariableAction(
       ...parsed.data,
       tags: parsed.data.tags ?? [],
       cardId: parsed.data.cardId ?? null,
+      groupId: await ownGroupOrNull(user.id, parsed.data.groupId),
     });
     refreshDashboard();
     // Advisory only: a failure here must not turn a saved expense into an
@@ -194,6 +200,9 @@ export async function updateVariableAction(
       ...fields,
       tags: fields.tags ?? [],
       cardId: fields.cardId ?? null,
+      // Absent (a page loaded before groups existed) leaves it alone.
+      groupId:
+        fields.groupId === undefined ? undefined : await ownGroupOrNull(user.id, fields.groupId),
     });
     if (!updated) return missingOrLinked(user.id, id);
     refreshDashboard();
@@ -268,6 +277,27 @@ export async function bulkSetCategoryAction(
     const bad = await checkCategory(user.id, categoryId, "Variable");
     if (bad) return bad;
     const updated = await bulkSetCategory(user.id, parsed.data, categoryId);
+    refreshDashboard();
+    return ok({ updated });
+  } catch (err) {
+    return fromUnknown(err);
+  }
+}
+
+/** Put expenses in a group, or take them out of theirs (null). */
+export async function bulkSetGroupAction(
+  ids: string[],
+  groupId: string | null,
+): Promise<ActionResult<{ updated: number }>> {
+  const user = await requireUser();
+  const parsed = bulkIdsSchema.safeParse(ids);
+  if (!parsed.success) return fail("VALIDATION", `Select at most ${MAX_BULK_IDS} items`);
+  if (parsed.data.length === 0) return ok({ updated: 0 });
+  try {
+    if (groupId !== null && !(await isOwnGroup(user.id, groupId))) {
+      return fail("NOT_FOUND", "That group doesn't exist any more");
+    }
+    const updated = await bulkSetGroup(user.id, parsed.data, groupId);
     refreshDashboard();
     return ok({ updated });
   } catch (err) {

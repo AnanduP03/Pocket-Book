@@ -16,6 +16,7 @@ const PAGES: { title: string; href: string; keywords: string }[] = [
   { title: "Home", href: "/dashboard", keywords: "dashboard overview free cash" },
   { title: "Bills", href: "/fixed", keywords: "fixed subscriptions recurring" },
   { title: "Spending", href: "/variable", keywords: "variable expenses transactions" },
+  { title: "Groups", href: "/groups", keywords: "trip project event spending" },
   { title: "Money", href: "/money", keywords: "hub" },
   { title: "Budgets", href: "/budgets", keywords: "limits plan" },
   { title: "Cards", href: "/cards", keywords: "credit card statement bill due" },

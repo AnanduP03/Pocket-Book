@@ -12,6 +12,8 @@ import { CategoryIcon } from "@/features/categories/components/CategoryIcon";
 import { useLocalStorageRaw, useMediaQuery, writeLocal } from "@/lib/hooks/use-local-storage";
 import { bestCardToday } from "@/features/cards/lib/statement";
 import type { CardOption } from "@/features/cards/lib/view";
+import { GroupPills } from "@/features/groups/components/GroupPills";
+import { groupForDay, pickableGroups, type GroupOption } from "@/features/groups/lib/options";
 import { addUtcDays, todayInTimeZone } from "@/lib/format/date";
 import { currencySymbol, formatCurrency, fractionDigitsFor } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
@@ -33,6 +35,8 @@ export type ExpenseDraft = {
   tags: string[];
   /** Paid with this card; null = UPI, cash or bank. */
   cardId: string | null;
+  /** What it was for (a trip, the bike); null = no group. */
+  groupId: string | null;
 };
 
 type Props = {
@@ -51,6 +55,8 @@ type Props = {
   tagSuggestions?: string[] | undefined;
   /** Cards for "Paid with"; the row shows only when there's one. */
   cards?: CardOption[] | undefined;
+  /** The user's groups; the row shows only when there's one to pick. */
+  groups?: GroupOption[] | undefined;
   submitLabel: string;
   pending?: boolean | undefined;
   error?: string | undefined;
@@ -88,6 +94,7 @@ export function ExpenseEditor({
   onPreset,
   tagSuggestions = [],
   cards = [],
+  groups = [],
   submitLabel,
   pending = false,
   error,
@@ -114,6 +121,8 @@ export function ExpenseEditor({
   const [showAll, setShowAll] = useState(false);
   /** undefined until the user taps a "Paid with" pill. */
   const [pickedCard, setPickedCard] = useState<string | null | undefined>(undefined);
+  /** undefined until the user taps a group. */
+  const [pickedGroup, setPickedGroup] = useState<string | null | undefined>(undefined);
   const cardMemoryRaw = useLocalStorageRaw(CARD_BY_CATEGORY_KEY);
 
   // An explicit pick wins, then the category this log starts on. With no
@@ -136,7 +145,14 @@ export function ExpenseEditor({
     wantedCard && (cards.some((c) => c.id === wantedCard) || wantedCard === initial?.cardId) ? wantedCard : null;
   const best = bestCardToday(cards, date);
 
-  const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags, cardId };
+  // Group: a tap wins; when editing, what it was; when logging, the one
+  // whose dates cover the expense's day.
+  const wantedGroup =
+    pickedGroup !== undefined ? pickedGroup : editing ? (initial?.groupId ?? null) : groupForDay(groups, date);
+  const groupId = groups.some((g) => g.id === wantedGroup) ? (wantedGroup ?? null) : null;
+  const groupChoices = pickableGroups(groups, groupId);
+
+  const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags, cardId, groupId };
   const [start] = useState(() => JSON.stringify({ ...draft }));
   const dirty = JSON.stringify(draft) !== start && !pending;
   useEffect(() => {
@@ -371,6 +387,10 @@ export function ExpenseEditor({
               </p>
             ) : null}
           </div>
+        ) : null}
+
+        {groupChoices.length > 0 ? (
+          <GroupPills groups={groupChoices} value={groupId} onChange={setPickedGroup} />
         ) : null}
 
         <Input

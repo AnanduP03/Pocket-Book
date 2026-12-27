@@ -23,7 +23,7 @@ const LEFT: Tab[] = [
 ];
 
 const RIGHT: Tab[] = [
-  { href: "/variable", label: "Spending", icon: ListChecks },
+  { href: "/variable", label: "Spending", icon: ListChecks, also: ["/groups"] },
   {
     href: "/money",
     label: "Money",

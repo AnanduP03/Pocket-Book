@@ -18,6 +18,7 @@ import {
 } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
 import { listCardPayments, listCards, type PlainCard, type PlainCardPayment } from "@/db/repositories/cards";
+import { listGroups, type PlainGroup } from "@/db/repositories/groups";
 import { listBudgets, type PlainBudget } from "@/db/repositories/budgets";
 import { listReceivables, type PlainReceivable } from "@/db/repositories/receivables";
 import { listAllRecoveries, type PlainRecovery } from "@/db/repositories/recoveries";
@@ -37,7 +38,7 @@ function fromUnknown(err: unknown) {
 
 type AllUserData = {
   exportedAt: string;
-  schema: "1.2";
+  schema: "1.3";
   range: { start: string | null; end: string | null } | null;
   /** Money that came in: regular payments recorded as received or
    *  skipped, and one-offs. */
@@ -53,6 +54,8 @@ type AllUserData = {
   /** Credit cards (names and statement days only) and statement-paid marks. */
   cards: PlainCard[];
   cardPayments: PlainCardPayment[];
+  /** Trips and other groups expenses and bills can be in. */
+  groups: PlainGroup[];
   budgets: PlainBudget[];
   /** Owed to you, and the money that came back. */
   receivables: PlainReceivable[];
@@ -89,7 +92,7 @@ async function gather(
 
   const wideStart = new Date(Date.UTC(2000, 0, 1));
   const wideEnd = new Date(Date.UTC(2200, 0, 1));
-  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings, cards, cardPayments, budgets, receivables, recoveries] =
+  const [sources, receipts, legacy, fixed, variable, payments, savings, categories, settings, cards, cardPayments, budgets, receivables, recoveries, groups] =
     await Promise.all([
       listIncomeSources(userId),
       listIncomeReceipts(userId, "2000-01", "2200-12"),
@@ -109,6 +112,7 @@ async function gather(
       listBudgets(userId),
       listReceivables(userId),
       listAllRecoveries(userId),
+      listGroups(userId),
     ]);
   const sourceName = new Map(sources.map((s) => [s.id, s.name] as const));
   const income: IncomeExportRow[] = receipts.map((r) => ({
@@ -127,7 +131,7 @@ async function gather(
     (!start || p >= start.toISOString().slice(0, 7)) && (!end || p <= end.toISOString().slice(0, 7));
   const data: AllUserData = {
     exportedAt: new Date().toISOString(),
-    schema: "1.2",
+    schema: "1.3",
     range: hasRange
       ? { start: range?.start ?? null, end: range?.end ?? null }
       : null,
@@ -147,6 +151,7 @@ async function gather(
     categories,
     cards,
     cardPayments: hasRange ? cardPayments.filter((p) => inRange(p.closesOn, start, end)) : cardPayments,
+    groups,
     budgets,
     receivables,
     recoveries: hasRange
@@ -172,10 +177,10 @@ export type ExportResult = {
 
 /** What each kind is called in the JSON file, with the lists its ids point to. */
 const JSON_KEYS: Record<ExportKind, (keyof AllUserData)[]> = {
-  spending: ["variable", "categories", "cards"],
+  spending: ["variable", "categories", "cards", "groups"],
   income: ["income", "incomeSources", "incomeLegacy"],
-  bills: ["fixed", "categories", "cards"],
-  billPayments: ["payments", "fixed", "cards"],
+  bills: ["fixed", "categories", "cards", "groups"],
+  billPayments: ["payments", "fixed", "cards", "groups"],
   savings: ["savings"],
   budgets: ["budgets", "categories"],
   owed: ["receivables", "recoveries"],
@@ -230,6 +235,7 @@ export async function exportSelectedAction(input: {
         cardPayments: data.cardPayments,
         categories: data.categories,
         cards: data.cards,
+        groups: data.groups,
         goals: data.settings.savingsGoals,
       }).filter((t) => t.rowCount > 0),
     }));

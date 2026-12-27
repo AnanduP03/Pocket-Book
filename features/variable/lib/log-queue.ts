@@ -112,6 +112,7 @@ function post(p: LogPayload) {
     note: p.note,
     tags: p.tags ?? [],
     cardId: p.cardId ?? null,
+    groupId: p.groupId ?? null,
     clientId: p.clientId,
   });
 }

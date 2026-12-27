@@ -8,6 +8,7 @@ export type VariableFiltersState = {
   start: Date | null;
   end: Date | null;
   categoryIds: string[];
+  groupId: string | null;
   text: string;
   sort: VariableSort;
   /** Inclusive amount bounds in paise; null = unbounded. */
@@ -122,6 +123,7 @@ export const AMOUNT_BANDS: { id: string; min: number | null; max: number | null 
 export function activeFilterCount(f: VariableFiltersState): number {
   return (
     f.categoryIds.length +
+    (f.groupId ? 1 : 0) +
     (f.minAmountPaise !== null || f.maxAmountPaise !== null ? 1 : 0) +
     (f.sort !== DEFAULT_SORT ? 1 : 0)
   );

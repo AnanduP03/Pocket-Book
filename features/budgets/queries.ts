@@ -2,7 +2,7 @@ import "server-only";
 import { listBudgets } from "@/db/repositories/budgets";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
-import { variableTotalsByMonthCategory } from "@/db/repositories/variable";
+import { budgetedTotalsByMonthCategory } from "@/db/repositories/variable";
 import { requireUser } from "@/lib/auth/server";
 import { todayInTimeZone } from "@/lib/format/date";
 import type { BudgetEntry } from "./lib/budget";
@@ -33,7 +33,7 @@ export async function fetchBudgets(userId?: string): Promise<BudgetsPageData> {
   const [budgets, categories, totals] = await Promise.all([
     listBudgets(uid),
     listCategories(uid, { type: "Variable" }),
-    variableTotalsByMonthCategory(uid, from, lastDay),
+    budgetedTotalsByMonthCategory(uid, from, lastDay),
   ]);
 
   const known = new Set(categories.map((c) => c.id));

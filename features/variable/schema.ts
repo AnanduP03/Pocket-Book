@@ -5,6 +5,7 @@ import {
   calendarDateStringSchema,
 } from "@/features/shared/date-schema";
 import { paidWithSchema } from "@/features/cards/schema";
+import { inGroupSchema } from "@/features/groups/schema";
 
 /** Max ids accepted by the bulk actions (delete / re-categorise). */
 export const MAX_BULK_IDS = 500;
@@ -34,6 +35,8 @@ export const variableInputSchema = z.object({
     .optional(),
   /** The card it was paid with; null or absent = UPI, cash or bank. */
   cardId: paidWithSchema,
+  /** What it was for (a trip, the bike); null = no group. */
+  groupId: inGroupSchema,
   /** Idempotency key for retried / offline-queued logs. */
   clientId: z
     .string()

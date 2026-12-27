@@ -18,12 +18,15 @@ export type PlainPayment = {
   usedThisCycle: boolean | null;
   /** The card it was charged to when recorded; null = the bank. */
   cardId?: string | null;
+  /** The group its bill was in when recorded. */
+  groupId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
 
-type Lean = Omit<ExpensePaymentDoc, "_id" | "fixedExpenseId" | "cardId"> & {
+type Lean = Omit<ExpensePaymentDoc, "_id" | "fixedExpenseId" | "cardId" | "groupId"> & {
   cardId?: { toString(): string } | null;
+  groupId?: { toString(): string } | null;
   _id: { toString(): string };
   fixedExpenseId: { toString(): string };
 };
@@ -38,6 +41,7 @@ function toPlain(p: Lean): PlainPayment {
     note: p.note,
     usedThisCycle: p.usedThisCycle ?? null,
     cardId: p.cardId ? p.cardId.toString() : null,
+    groupId: p.groupId ? p.groupId.toString() : null,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };
@@ -166,7 +170,7 @@ export async function recordPayment(
         { $max: { lastPaidDate: input.paidDate } },
         { session, returnDocument: "after" },
       )
-        .select({ _id: 1, cardId: 1 })
+        .select({ _id: 1, cardId: 1, groupId: 1 })
         .lean()
         .exec();
       if (!parent) return null;
@@ -187,6 +191,7 @@ export async function recordPayment(
             ...input,
             usedThisCycle: input.usedThisCycle ?? null,
             cardId: parent.cardId ?? null,
+            groupId: parent.groupId ?? null,
             userId,
           },
         ],
@@ -368,11 +373,11 @@ export async function bulkRecordPayments(
       );
       if (fresh.length === 0) return 0;
       const bills = await FixedExpense.find({ userId, _id: { $in: fresh.map((it) => it.fixedExpenseId) } })
-        .select({ cardId: 1 })
+        .select({ cardId: 1, groupId: 1 })
         .session(session)
         .lean()
         .exec();
-      const cardOf = new Map(bills.map((b) => [b._id.toString(), b.cardId ?? null]));
+      const billOf = new Map(bills.map((b) => [b._id.toString(), b]));
       await ExpensePayment.insertMany(
         fresh.map((it) => ({
           userId,
@@ -382,7 +387,8 @@ export async function bulkRecordPayments(
           amountPaise: it.amountPaise,
           note: it.note,
           usedThisCycle: null,
-          cardId: cardOf.get(it.fixedExpenseId) ?? null,
+          cardId: billOf.get(it.fixedExpenseId)?.cardId ?? null,
+          groupId: billOf.get(it.fixedExpenseId)?.groupId ?? null,
         })),
         { session },
       );

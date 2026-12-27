@@ -21,6 +21,8 @@ export type LogArgs = {
   tags?: string[] | undefined;
   /** Paid with this card; null or absent = UPI, cash or bank. */
   cardId?: string | null | undefined;
+  /** In this group; null or absent = none. */
+  groupId?: string | null | undefined;
 };
 
 function reconcile(queryClient: QueryClient): Promise<void> {
@@ -107,6 +109,7 @@ export function useLogExpense(timeZone: string = DEFAULT_TIME_ZONE) {
           note: args.note,
           ...(args.tags && args.tags.length > 0 ? { tags: args.tags } : {}),
           ...(args.cardId ? { cardId: args.cardId } : {}),
+          ...(args.groupId ? { groupId: args.groupId } : {}),
         }),
       );
     },

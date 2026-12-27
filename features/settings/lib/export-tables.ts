@@ -37,6 +37,7 @@ export type ExportTablesInput = {
   categories: PlainCategory[];
   cards: PlainCard[];
   goals: { id: string; name: string }[];
+  groups: { id: string; name: string }[];
 };
 
 export type ExportTable = { slug: string; csv: string; rowCount: number };
@@ -69,6 +70,7 @@ export function buildExportTables(kind: ExportKind, data: ExportTablesInput): Ex
   };
   const category = names(data.categories, "Deleted category");
   const card = names(data.cards, "Deleted card");
+  const group = names(data.groups, "Deleted group");
 
   switch (kind) {
     case "spending":
@@ -79,6 +81,7 @@ export function buildExportTables(kind: ExportKind, data: ExportTablesInput): Ex
           ["Amount", (r) => r.amountPaise, "money"],
           ["Currency", (r) => r.currency],
           ["Card", (r) => card(r.cardId)],
+          ["Group", (r) => group(r.groupId)],
           ["Tags", (r) => r.tags.join(", ")],
           ["Note", (r) => r.note],
         ]),
@@ -106,6 +109,7 @@ export function buildExportTables(kind: ExportKind, data: ExportTablesInput): Ex
           ["Last paid", (r) => day(r.lastPaidDate)],
           ["Auto-debit", (r) => yesNo(r.isAutoDebit)],
           ["Card", (r) => card(r.cardId)],
+          ["Group", (r) => group(r.groupId)],
           ["Paused", (r) => yesNo(!r.isActive)],
           ["Note", (r) => r.note],
         ]),
@@ -119,6 +123,7 @@ export function buildExportTables(kind: ExportKind, data: ExportTablesInput): Ex
           ["Amount", (r) => r.amountPaise, "money"],
           ["Due date", (r) => day(r.cycleStart)],
           ["Card", (r) => card(r.cardId)],
+          ["Group", (r) => group(r.groupId)],
           ["Note", (r) => r.note],
         ]),
       ];

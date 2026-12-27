@@ -18,6 +18,7 @@ import type { PlainCategory } from "@/db/repositories/categories";
 import type { PlainVariable } from "@/db/repositories/variable";
 import { DEFAULT_TIME_ZONE } from "@/lib/format/date";
 import { useCards } from "@/features/cards/components/CardsContext";
+import { useGroups } from "@/features/groups/components/GroupsContext";
 
 type Props = {
   open: boolean;
@@ -49,6 +50,7 @@ export function VariableForm({
 }: Props) {
   const queryClient = useQueryClient();
   const cards = useCards();
+  const groups = useGroups();
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | undefined>();
   // Keep showing the expense while the sheet animates closed.
@@ -77,6 +79,7 @@ export function VariableForm({
         note: d.note,
         tags: d.tags,
         cardId: d.cardId,
+        groupId: d.groupId,
       }),
     onSuccess: async (res) => {
       if (!res.ok) {
@@ -118,8 +121,10 @@ export function VariableForm({
               note: shown.note,
               tags: [...(shown.tags ?? [])],
               cardId: shown.cardId ?? null,
+              groupId: shown.groupId ?? null,
             }}
             cards={cards}
+            groups={groups}
             tagSuggestions={tagSuggestions}
             submitLabel="Save changes"
             pending={mutation.isPending}

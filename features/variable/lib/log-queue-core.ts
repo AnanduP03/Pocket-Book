@@ -16,6 +16,8 @@ export type LogPayload = {
   tags?: string[] | undefined;
   /** Paid with this card; absent = UPI, cash or bank. */
   cardId?: string | undefined;
+  /** In this group; absent = none. */
+  groupId?: string | undefined;
   /**
    * Owner of the log. Items are only ever replayed for this user; a log
    * parked before this field existed has none and is adopted by whoever

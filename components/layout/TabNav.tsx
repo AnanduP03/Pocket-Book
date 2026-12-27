@@ -25,7 +25,7 @@ const ITEMS: {
   { href: "/dashboard/insights", label: "Insights", icon: ChartColumn },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/fixed", label: "Bills", icon: Receipt },
-  { href: "/variable", label: "Spending", icon: ListChecks },
+  { href: "/variable", label: "Spending", icon: ListChecks, also: ["/groups"] },
   {
     href: "/money",
     label: "Money",

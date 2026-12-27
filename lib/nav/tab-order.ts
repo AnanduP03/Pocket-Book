@@ -4,7 +4,7 @@
 // Tabs visible in the bottom bar (Add sits between 1 and 2):  index
 //   /dashboard  (Home)                                         0
 //   /fixed      (Bills)                                        1
-//   /variable   (Spending)                                     2
+//   /variable   (Spending) + groups                            2
 //   /money + income / savings / receivables / budgets / cards  3
 //   categories / settings (reached from the profile menu)      4
 //
@@ -16,6 +16,7 @@ export const TAB_ORDER: { prefix: string; index: number }[] = [
   { prefix: "/reports", index: 0 },
   { prefix: "/fixed", index: 1 },
   { prefix: "/variable", index: 2 },
+  { prefix: "/groups", index: 2 },
   { prefix: "/money", index: 3 },
   { prefix: "/income", index: 3 },
   { prefix: "/savings", index: 3 },

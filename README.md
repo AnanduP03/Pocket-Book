@@ -388,6 +388,14 @@ Pocketbook — Complete App Audit (Mobile UI Focus)
   - Changing the statement day moves the paid marks to the nearest new closing date. Bill payments remember the card they were charged to (ExpensePayment.cardId), so moving a bill to another card doesn't move past charges. Statements already past due when a card was added aren't shown.
   - Removing a card archives it: old expenses keep the label, and it stays listed until what's on it is paid. Pure logic: features/cards/lib/statement.ts, view.ts (tested).
 
+  9.5 /groups — trips and projects (GroupsView, GroupDetailView)
+
+  One total for anything that cuts across categories: a trip, the bike. An expense or bill is in at most one group (groupId). Only the name is required; first and last day and a planned amount are optional.
+  - Quick log and Edit expense: while a group's dates cover the expense's day it starts selected, and one tap removes it. Open-ended groups are never assumed. Spending can add selected rows to a group, and an import can go into one.
+  - Bills: payments recorded while a bill is in a group count towards it. Earlier payments aren't changed.
+  - "Count in budgets" off keeps the group's spending out of category budgets, past months included; it still lowers free cash.
+  - Finishing a group stops it being offered. Deleting one keeps its expenses and payments, without a group.
+
   ---
   10. /settings — preferences + data (SettingsForm + panels)                                                                                                                                        
 

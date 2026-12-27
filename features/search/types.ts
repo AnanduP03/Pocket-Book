@@ -5,7 +5,8 @@ export type SearchKind =
   | "category"
   | "budget"
   | "owed"
-  | "goal";
+  | "goal"
+  | "group";
 
 export type SearchItem = {
   id: string;
