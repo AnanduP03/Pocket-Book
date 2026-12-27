@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import mongoose from "mongoose";
 import { Budget, type BudgetDoc, type BudgetPeriod } from "@/db/models/Budget";
 import { connectDb } from "@/db/client";
@@ -30,15 +31,16 @@ function toPlain(d: Lean): PlainBudget {
   };
 }
 
-/** Every budget row for the user, oldest first (small: a few per category). */
-export async function listBudgets(userId: string): Promise<PlainBudget[]> {
+/** Every budget row for the user, oldest first (small: a few per category).
+ *  Read once per page render. */
+export const listBudgets = cache(async (userId: string): Promise<PlainBudget[]> => {
   await connectDb();
   const docs = await Budget.find({ userId: oid(userId) })
     .sort({ effectiveFrom: 1 })
     .lean<Lean[]>()
     .exec();
   return docs.map(toPlain);
-}
+});
 
 /**
  * Set a category's budget from `monthStart` on. Earlier months are never

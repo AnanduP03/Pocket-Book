@@ -1,7 +1,7 @@
 import { incomeForMonth, type IncomeLedger } from "@/features/income/lib/ledger";
 import "server-only";
 import { cache } from "react";
-import { listFixed, type PlainFixedExpense } from "@/db/repositories/fixed";
+import { listFixedShared, type PlainFixedExpense } from "@/db/repositories/fixed";
 import {
   listPaymentsAttributedToRange,
   type PlainPayment,
@@ -93,7 +93,7 @@ export async function loadMonths(
   const first = windows[0]!;
   const last = windows[windows.length - 1]!;
   const [fixedItems, payments, variableRows] = await Promise.all([
-    listFixed(userId),
+    listFixedShared(userId),
     listPaymentsAttributedToRange(userId, first.start, last.nextStart),
     variableTotalsByMonthCategory(userId, first.start, last.lastDay),
   ]);

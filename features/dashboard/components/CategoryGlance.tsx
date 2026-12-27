@@ -1,36 +1,16 @@
-"use client";
-
 import Link from "next/link";
 import { ChartColumn, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { InlineError } from "@/components/ui/inline-error";
 import { formatCurrency } from "@/lib/format/money";
-import { useDashboardBreakdowns } from "../hooks/useDashboardCharts";
+import type { MonthlyBreakdown } from "../queries";
 import { isCategoryAboveUsual, MIN_FULL_MONTHS } from "../lib/insights";
 
-type Props = { currency: string; locale: string };
+type Props = { month: MonthlyBreakdown; currency: string; locale: string };
 
 /** Top three variable categories this month, with a quiet "above usual"
  *  note. The full breakdown, trend and heatmap live on the Insights screen. */
-export function CategoryGlance({ currency, locale }: Props) {
-  const { data, isLoading, isError, refetch, isFetching } =
-    useDashboardBreakdowns();
-
-  if (isLoading) return <Skeleton className="h-[188px] w-full" />;
-  if (isError && !data) {
-    return (
-      <InlineError
-        message="Couldn’t load where your money went."
-        onRetry={() => void refetch()}
-        retrying={isFetching}
-      />
-    );
-  }
-
-  const months = data?.monthlyBreakdowns ?? [];
-  const current = months[months.length - 1];
-  const rows = (current?.variable ?? []).slice(0, 3);
+export function CategoryGlance({ month, currency, locale }: Props) {
+  const rows = month.variable.slice(0, 3);
 
   // Insights stays reachable even before there is anything to break down.
   if (rows.length === 0) {
@@ -63,7 +43,7 @@ export function CategoryGlance({ currency, locale }: Props) {
   const max = rows[0]?.paise || 1;
   // Same rule and history requirement as the Insights list.
   const above =
-    current !== undefined && current.trailingCount >= MIN_FULL_MONTHS
+    month.trailingCount >= MIN_FULL_MONTHS
       ? rows.find((r) => isCategoryAboveUsual(r.paise, r.avgPaise))
       : undefined;
 

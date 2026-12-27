@@ -110,7 +110,7 @@
     var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
   --font-display:
-    var(--font-display), ui-serif, "Iowan Old Style", "Apple Garamond",
+    var(--font-display-latin), var(--font-display-ext), ui-serif, "Iowan Old Style", "Apple Garamond",
     "Baskerville", "Times New Roman", serif;
 }
 
@@ -269,11 +269,8 @@ body::before {
 
 .font-display {
   font-family: var(--font-display);
-  /* Fraunces was rendering thin — lift weight 400 -> 560 so headings have
-     presence without going full bold. opsz 144 + SOFT 25 stay (display
-     optical size with rounded terminals). */
+  /* The one weight in app/fonts (560, so headings don't render thin). */
   font-weight: 560;
-  font-variation-settings: "opsz" 144, "SOFT" 25;
   letter-spacing: -0.02em;
 }
 

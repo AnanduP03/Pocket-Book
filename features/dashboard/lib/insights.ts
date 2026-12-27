@@ -290,28 +290,55 @@ function unusualSpendInsights({
   format,
 }: InsightInput): Insight[] {
   if (spends.length === 0) return [];
-  const byCat = new Map<string, number[]>();
+  const history = new Map<string, number[]>();
   for (const s of spends) {
-    const xs = byCat.get(s.categoryId);
+    const xs = history.get(s.categoryId);
     if (xs) xs.push(s.amountPaise);
-    else byCat.set(s.categoryId, [s.amountPaise]);
+    else history.set(s.categoryId, [s.amountPaise]);
   }
   const latest = spends.reduce((d, s) => (s.date > d ? s.date : d), spends[0]!.date);
   const currentMonth = `${latest.getUTCFullYear()}-${latest.getUTCMonth()}`;
+  return unusualSpends({
+    recent: spends.filter(
+      (s) => `${s.date.getUTCFullYear()}-${s.date.getUTCMonth()}` === currentMonth,
+    ),
+    history,
+    categoryName,
+    format,
+  });
+}
+
+/** Smaller spends than this are never called unusual. */
+export const UNUSUAL_MIN_PAISE = 1_000_00;
+
+/**
+ * The "large for this category" rule, shared by the Insights list and the
+ * bell: three times a typical spend, once a category has six to go by.
+ */
+export function unusualSpends({
+  recent,
+  history,
+  categoryName,
+  format,
+}: Pick<InsightInput, "categoryName" | "format"> & {
+  /** The latest month's spends. */
+  recent: InsightSpend[];
+  /** Every amount per category over six months, `recent` included. */
+  history: ReadonlyMap<string, number[]>;
+}): Insight[] {
   const out: Insight[] = [];
-  for (const s of spends) {
-    if (`${s.date.getUTCFullYear()}-${s.date.getUTCMonth()}` !== currentMonth) continue;
-    const history = byCat.get(s.categoryId) ?? [];
-    if (history.length < 6) continue;
-    const typical = median(history);
-    if (s.amountPaise < typical * 3 || s.amountPaise < 1_000_00) continue;
+  for (const s of recent) {
+    const amounts = history.get(s.categoryId) ?? [];
+    if (amounts.length < 6) continue;
+    const typical = median(amounts);
+    if (s.amountPaise < typical * 3 || s.amountPaise < UNUSUAL_MIN_PAISE) continue;
     const name = categoryName(s.categoryId) ?? "this category";
     out.push({
       id: `unusual:${s.id}`,
       kind: "unusual",
       tone: "neutral",
       title: `${format(s.amountPaise)}${s.note ? ` on “${s.note.trim()}”` : ""} is large for ${name}`,
-      why: `A typical ${name} spend is ${format(Math.round(typical))} (median of ${history.length}). Worth a look if it wasn't planned.`,
+      why: `A typical ${name} spend is ${format(Math.round(typical))} (median of ${amounts.length}). Worth a look if it wasn't planned.`,
       href: "/variable",
       weightPaise: s.amountPaise - typical,
     });

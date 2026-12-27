@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import {
   FixedExpense,
   type FixedExpenseDoc,
@@ -77,6 +78,13 @@ export async function listFixed(
     .exec();
   return docs.map(toPlain);
 }
+
+/**
+ * Every bill, read once per page render. Only for code that runs after due
+ * auto-debits are recorded (settleDueAutoDebits); before that it would keep
+ * the list from before those payments.
+ */
+export const listFixedShared = cache((userId: string) => listFixed(userId));
 
 export async function getFixedById(
   userId: string,
