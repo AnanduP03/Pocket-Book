@@ -1,8 +1,8 @@
 import "server-only";
-import { listFixed } from "@/db/repositories/fixed";
+import { listFixedShared } from "@/db/repositories/fixed";
 import { getSettings } from "@/db/repositories/settings";
 import { fetchBudgets } from "@/features/budgets/queries";
-import { fetchInsights } from "@/features/dashboard/insights-queries";
+import { fetchUnusualSpends } from "@/features/dashboard/insights-queries";
 import { upcomingBills } from "@/features/dashboard/lib/upcoming-bills";
 import { cycleBoundsAt, deriveStatus, ruleOf } from "@/features/fixed/lib/billing";
 import { requireUser } from "@/lib/auth/server";
@@ -24,13 +24,14 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
   const today = todayInTimeZone(settings.timeZone);
   const wantBills = prefs.billDaysBefore > 0;
 
-  const [fixed, budgets, insights, cards] = await Promise.all([
-    wantBills ? listFixed(user.id, { activeOnly: true }) : Promise.resolve([]),
+  const [bills, budgets, unusual, cards] = await Promise.all([
+    wantBills ? listFixedShared(user.id) : Promise.resolve([]),
     prefs.budgets ? fetchBudgets(user.id) : Promise.resolve(null),
-    prefs.unusual ? fetchInsights(user.id) : Promise.resolve(null),
+    prefs.unusual ? fetchUnusualSpends(user.id) : Promise.resolve([]),
     wantBills ? fetchCards(user.id) : Promise.resolve(null),
   ]);
 
+  const fixed = bills.filter((f) => f.isActive);
   const dueNow = fixed.flatMap((f) => {
     const status = deriveStatus(ruleOf(f), f.lastPaidDate ? new Date(f.lastPaidDate) : null, today, f.isActive, f.skippedCycles ?? null);
     const cycle = status === "overdue" ? cycleBoundsAt(ruleOf(f), today) : null;
@@ -56,12 +57,7 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
       remainingPaise: r.status.remainingPaise,
       period: r.status.period,
     })),
-    unusual:
-      insights?.result.status === "ok"
-        ? insights.result.insights
-            .filter((i) => i.kind === "unusual")
-            .map((i) => ({ id: i.id, title: i.title, why: i.why }))
-        : [],
+    unusual: unusual.map((i) => ({ id: i.id, title: i.title, why: i.why })),
     cardStatements: (cards?.cards ?? []).flatMap((v) =>
       v.statements
         .filter(

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { listBudgets } from "@/db/repositories/budgets";
 import { listCategories, type PlainCategory } from "@/db/repositories/categories";
 import { getSettings } from "@/db/repositories/settings";
@@ -21,7 +22,11 @@ export type BudgetsPageData = BudgetOverview & {
 };
 
 export async function fetchBudgets(userId?: string): Promise<BudgetsPageData> {
-  const uid = userId ?? (await requireUser()).id;
+  return loadBudgets(userId ?? (await requireUser()).id);
+}
+
+/** Once per page render: Home's card, its bell and Insights all ask. */
+const loadBudgets = cache(async (uid: string): Promise<BudgetsPageData> => {
   const settings = await getSettings(uid);
   const today = todayInTimeZone(settings.timeZone);
   const y = today.getUTCFullYear();
@@ -30,12 +35,13 @@ export async function fetchBudgets(userId?: string): Promise<BudgetsPageData> {
   // last year to date (which also covers six months of monthly history).
   const from = new Date(Date.UTC(y - 1, 0, 1));
   const lastDay = new Date(Date.UTC(y, m + 1, 0));
-  const [budgets, categories, totals] = await Promise.all([
+  const [budgets, allCategories, totals] = await Promise.all([
     listBudgets(uid),
-    listCategories(uid, { type: "Variable" }),
+    listCategories(uid),
     budgetedTotalsByMonthCategory(uid, from, lastDay),
   ]);
 
+  const categories = allCategories.filter((c) => c.type === "Variable");
   const known = new Set(categories.map((c) => c.id));
   const entriesByCategory = new Map<string, BudgetEntry[]>();
   for (const b of budgets) {
@@ -61,4 +67,4 @@ export async function fetchBudgets(userId?: string): Promise<BudgetsPageData> {
     current,
     unbudgetedSpend,
   };
-}
+});

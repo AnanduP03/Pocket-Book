@@ -358,6 +358,22 @@ async function totalsByMonthCategory(
   }));
 }
 
+/** Every amount spent per category in [start, end], without the rows. */
+export async function variableAmountsByCategory(
+  userId: string,
+  start: Date,
+  end: Date,
+  categoryIds: string[],
+): Promise<Map<string, number[]>> {
+  if (categoryIds.length === 0) return new Map();
+  await connectDb();
+  const rows = await VariableExpense.aggregate<{ _id: { toString(): string }; amounts: number[] }>([
+    { $match: buildFilter(userId, { start, end, categoryIds }) },
+    { $group: { _id: "$categoryId", amounts: { $push: "$amountPaise" } } },
+  ]).exec();
+  return new Map(rows.map((r) => [r._id.toString(), r.amounts]));
+}
+
 /**
  * Total variable spend for the calendar days [start, end] (half-open
  * internally, so an end-of-day instant or a UTC-midnight `end` both cover

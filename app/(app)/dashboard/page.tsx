@@ -135,7 +135,7 @@ export default async function DashboardPage() {
             </Suspense>
           </div>
           <div>
-            <CategoryGlance currency={data.currency} locale={data.locale} />
+            <CategoryGlance month={data.breakdown} currency={data.currency} locale={data.locale} />
           </div>
         </div>
         <div className="flex flex-col gap-5">

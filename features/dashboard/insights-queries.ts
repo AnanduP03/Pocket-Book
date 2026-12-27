@@ -3,11 +3,19 @@ import { fetchBudgets } from "@/features/budgets/queries";
 import { listCategories } from "@/db/repositories/categories";
 import { loadIncomeLedger } from "@/db/repositories/income";
 import { listSavings } from "@/db/repositories/savings";
-import { listVariable, variableTotalsByMonthCategory } from "@/db/repositories/variable";
-import { daysElapsedIn } from "@/features/savings/lib/month-surplus";
+import { listVariable, variableAmountsByCategory, variableTotalsByMonthCategory } from "@/db/repositories/variable";
+import { daysElapsedIn, monthWindowUtc } from "@/features/savings/lib/month-surplus";
 import { requireUser } from "@/lib/auth/server";
 import { formatCurrency } from "@/lib/format/money";
-import { generateInsights, type InsightsResult } from "./lib/insights";
+import { activeMonths } from "./lib/category-trend";
+import {
+  generateInsights,
+  MIN_FULL_MONTHS,
+  UNUSUAL_MIN_PAISE,
+  unusualSpends,
+  type Insight,
+  type InsightsResult,
+} from "./lib/insights";
 import { savingsBalanceByMonth, yearOverYear, type SavingsPoint } from "./lib/long-view";
 import {
   buildBuckets,
@@ -24,13 +32,12 @@ const INSIGHT_ROW_CAP = 5_000;
  * Rule-based insights (features/dashboard/lib/insights.ts) over the same
  * six-month buckets Home and the charts use, so their numbers agree.
  */
-/** Pass `userId` only from trusted server code (the push job); pages omit it. */
-export async function fetchInsights(userId?: string): Promise<{
+export async function fetchInsights(): Promise<{
   currency: string;
   locale: string;
   result: InsightsResult;
 }> {
-  const user = { id: userId ?? (await requireUser()).id };
+  const user = await requireUser();
   const { settings, today } = await userToday(user.id);
   const windows = sixMonthWindows(today);
   const first = windows[0]!;
@@ -80,6 +87,42 @@ export async function fetchInsights(userId?: string): Promise<{
     locale: settings.locale,
     result,
   };
+}
+
+/**
+ * Just the unusual spends, for the bell on Home. Same rule and history as
+ * the Insights list, but it reads only the month's large spends and the
+ * amounts in their categories, not six months of expenses.
+ */
+export async function fetchUnusualSpends(userId: string): Promise<Insight[]> {
+  const { settings, today } = await userToday(userId);
+  const windows = sixMonthWindows(today);
+  const start = windows[0]!.start;
+  const end = windows[windows.length - 1]!.lastDay;
+  const [data, categories, [latest]] = await Promise.all([
+    loadSixMonths(userId, settings, today),
+    listCategories(userId),
+    listVariable(userId, { start, end, limit: 1 }),
+  ]);
+  if (!latest || activeMonths(buildBuckets(data).slice(0, -1)).length < MIN_FULL_MONTHS) return [];
+
+  const month = monthWindowUtc(latest.date);
+  const recent = await listVariable(userId, {
+    start: month.start,
+    end: month.lastDay,
+    minAmountPaise: UNUSUAL_MIN_PAISE,
+    limit: INSIGHT_ROW_CAP,
+  });
+  const history = await variableAmountsByCategory(userId, start, end, [
+    ...new Set(recent.map((s) => s.categoryId)),
+  ]);
+  const names = new Map(categories.map((c) => [c.id, c.name] as const));
+  return unusualSpends({
+    recent,
+    history,
+    categoryName: (id) => names.get(id),
+    format: (p) => formatCurrency(p, settings.defaultCurrency, settings.locale),
+  });
 }
 
 /** Insights' long view: twelve months of savings balance and this year's

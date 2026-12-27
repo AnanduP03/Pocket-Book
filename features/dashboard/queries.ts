@@ -26,7 +26,6 @@ import {
   type PlainVariable,
 } from "@/db/repositories/variable";
 import {
-  getSavingsBalance,
   getSavingsBalanceByGoal,
   hasMonthCover,
   hasMonthSurplus,
@@ -176,6 +175,8 @@ export type HomeSummaryData = Omit<
   autoSettled: number;
   /** Six months, oldest first; the last one is the current month so far. */
   monthlyTotals: MonthlyTotal[];
+  /** This month by category, against a usual month ("Where it went"). */
+  breakdown: MonthlyBreakdown;
   /** End-of-month free cash if variable spend keeps today's pace. */
   projectedFreeCashPaise: number;
   /** The latest few spends, newest first ("Recent spending"). */
@@ -355,7 +356,6 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   const [
     data,
     incomes,
-    savingsBalance,
     monthSurplusAlreadySwept,
     monthCoverAlreadyRecorded,
     savingsThisMonthDeltaPaise,
@@ -368,7 +368,6 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
     sixMonths,
     // All six months: the cash-flow card shows each month's free cash.
     loadIncomeLedger(user.id, first.start, current.nextStart),
-    getSavingsBalance(user.id),
     hasMonthSurplus(user.id, previous),
     hasMonthCover(user.id, current),
     sumSavingsInRange(user.id, current.start, current.nextStart),
@@ -380,7 +379,9 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
   ]);
 
   const savingsBalanceByGoal: Record<string, number> = {};
+  let savingsBalance = 0;
   for (const [k, v] of savingsBalanceByGoalMap) {
+    savingsBalance += v;
     savingsBalanceByGoal[k ?? ""] = v;
   }
 
@@ -488,6 +489,7 @@ export async function fetchHomeSummary(): Promise<HomeSummaryData> {
       totalPaise: missed.reduce((s, m) => s + m.amountPaise, 0),
     },
     monthlyTotals: toMonthlyTotals(buckets, incomes),
+    breakdown: monthBreakdown(buckets, buckets.length - 1, categories),
     projectedFreeCashPaise: projectedEndOfMonthFreeCashPaise,
     recentSpends,
     today,
@@ -535,6 +537,37 @@ export async function fetchInsightsCore(): Promise<InsightsCoreData> {
   };
 }
 
+/** One month by category, against the months before it. */
+function monthBreakdown(
+  buckets: MonthBucket[],
+  index: number,
+  categories: PlainCategory[],
+): MonthlyBreakdown {
+  const bucket = buckets[index]!;
+  const categoryById = new Map(categories.map((c) => [c.id, c] as const));
+  // Only months with any activity form "usual": empty months from before
+  // the account had data would drag every average down.
+  const trailing = activeMonths(buckets.slice(0, index));
+  return {
+    label: bucket.label,
+    year: bucket.year,
+    month: bucket.month,
+    trailingCount: trailing.length,
+    variable: computeBreakdown(
+      bucket.variableByCategory,
+      trailing.map((b) => b.variableByCategory),
+      categoryById,
+      "Variable",
+    ),
+    fixed: computeBreakdown(
+      bucket.fixedByCategory,
+      trailing.map((b) => b.fixedByCategory),
+      categoryById,
+      "Fixed",
+    ),
+  };
+}
+
 /** Per-category breakdowns. Aggregation-only: no expense rows are loaded. */
 export async function fetchDashboardBreakdowns(): Promise<DashboardBreakdownsData> {
   const user = await requireUser();
@@ -544,34 +577,8 @@ export async function fetchDashboardBreakdowns(): Promise<DashboardBreakdownsDat
     listCategories(user.id),
   ]);
 
-  const categoryById = new Map(categories.map((c) => [c.id, c] as const));
   const buckets = buildBuckets(data);
-
-  const monthlyBreakdowns: MonthlyBreakdown[] = buckets.map((bucket, i) => {
-    // Only months with any activity form "usual": empty months from before
-    // the account had data would drag every average down.
-    const trailing = activeMonths(buckets.slice(0, i));
-    return {
-      label: bucket.label,
-      year: bucket.year,
-      month: bucket.month,
-      trailingCount: trailing.length,
-      variable: computeBreakdown(
-        bucket.variableByCategory,
-        trailing.map((b) => b.variableByCategory),
-        categoryById,
-        "Variable",
-      ),
-      fixed: computeBreakdown(
-        bucket.fixedByCategory,
-        trailing.map((b) => b.fixedByCategory),
-        categoryById,
-        "Fixed",
-      ),
-    };
-  });
-
-  return { monthlyBreakdowns };
+  return { monthlyBreakdowns: buckets.map((_, i) => monthBreakdown(buckets, i, categories)) };
 }
 
 /** Max variable rows the heatmap loads (row-level: it shows notes). */
