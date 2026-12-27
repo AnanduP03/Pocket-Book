@@ -157,7 +157,7 @@ export function ExpenseEditor({
   const wantedGroup = pickedGroup !== undefined ? pickedGroup : startGroup;
   const groupId = groups.some((g) => g.id === wantedGroup) ? (wantedGroup ?? null) : null;
   const recentGroups = useRecentGroups();
-  const groupChoices = groupsForExpense(groups, { day: date, first: startGroup, keep: [groupId], recent: recentGroups });
+  const groupChoices = groupsForExpense(groups, { day: date, first: startGroup ?? groupForDay(groups, date), keep: [groupId], recent: recentGroups });
   const groupName = groups.find((g) => g.id === groupId)?.name;
 
   const draft: ExpenseDraft = { amountPaise, date, categoryId, note: normalizeNote(label), tags, cardId, groupId };
@@ -399,7 +399,7 @@ export function ExpenseEditor({
             </button>
           )}
         </div>
-        {showTags ? <TagInput id="expense-tags" value={tags} onChange={setTags} suggestions={tagSuggestions} /> : null}
+        {showTags ? <TagInput id="expense-tags" autoFocus={!initial?.tags.length} value={tags} onChange={setTags} suggestions={tagSuggestions} /> : null}
 
         {/* Last, so nothing above moves when typing an amount hides them. */}
         {validPresets.length > 0 && onPreset && amountPaise === 0 ? (

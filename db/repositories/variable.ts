@@ -606,21 +606,32 @@ export async function bulkSetCategory(
   return res.modifiedCount ?? 0;
 }
 
-/** Puts up to MAX_BULK_IDS rows in a group (null takes them out). */
+/**
+ * Puts up to MAX_BULK_IDS rows in a group (null takes them out). With `from`,
+ * only rows in that group now (null = in none) change: a list on screen can be
+ * out of date, and must not take an expense out of another group. Returns the
+ * ids it applied to.
+ */
 export async function bulkSetGroup(
   userId: string,
   ids: string[],
   groupId: string | null,
-): Promise<number> {
+  from?: string | null,
+): Promise<string[]> {
   const oids = cleanIds(ids);
   const group = groupId === null ? null : toObjectId(groupId);
-  if (oids.length === 0 || (groupId !== null && !group)) return 0;
+  const only = from ? toObjectId(from) : null;
+  if (oids.length === 0 || (groupId !== null && !group) || (from && !only)) return [];
   await connectDb();
-  const res = await VariableExpense.updateMany(
-    { userId: userObjectId(userId), _id: { $in: oids }, ...NOT_LINKED },
-    { $set: { groupId: group } },
-  ).exec();
-  return res.matchedCount ?? 0;
+  const where = {
+    userId: userObjectId(userId),
+    _id: { $in: oids },
+    ...NOT_LINKED,
+    ...(from === undefined ? {} : { groupId: only }),
+  };
+  const rows = await VariableExpense.find(where).select({ _id: 1 }).lean<{ _id: { toString(): string } }[]>().exec();
+  await VariableExpense.updateMany(where, { $set: { groupId: group } }).exec();
+  return rows.map((r) => r._id.toString());
 }
 
 export type VariableSummary = {

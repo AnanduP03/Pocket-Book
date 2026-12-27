@@ -93,13 +93,17 @@ export default function QuickLogSheetContent({
         {/* Clear of the close button on the right. */}
         <div className="flex items-center justify-between gap-3 pr-8">
           <SheetTitle>Quick log</SheetTitle>
-          <Link
-            href="/income?add=oneoff"
-            onClick={() => onLogged()}
-            className="-my-3 inline-flex min-h-11 items-center px-2 text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-          >
-            Log income
-          </Link>
+          {/* Gone once something is typed: it sits by the close button and
+              would throw the expense away without asking. */}
+          {dirty ? null : (
+            <Link
+              href="/income?add=oneoff"
+              onClick={() => onLogged()}
+              className="-my-3 inline-flex min-h-11 items-center px-2 text-sm font-medium text-(--accent-text) underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+            >
+              Log income
+            </Link>
+          )}
         </div>
         {/* A keyboard shortcut means nothing on a phone. */}
         <SheetDescription id="quick-log-desc" className="hidden lg:block">

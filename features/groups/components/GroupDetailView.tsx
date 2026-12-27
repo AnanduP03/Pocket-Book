@@ -142,12 +142,18 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
         <EmptyState
           icon={<Receipt />}
           title="Nothing in it yet"
-          description="Pick this group when you log an expense. Or add ones you logged earlier."
+          description={
+            group.finished
+              ? "It's finished, so new expenses don't go in it. You can still add ones you logged earlier."
+              : "Pick this group when you log an expense. Or add ones you logged earlier."
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" onClick={() => emitAppEvent("pocketbook:open-quick-log")}>
-                Log an expense
-              </Button>
+              {group.finished ? null : (
+                <Button type="button" onClick={() => emitAppEvent("pocketbook:open-quick-log")}>
+                  Log an expense
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => setAdding(true)}>
                 Add earlier expenses
               </Button>
@@ -209,7 +215,7 @@ export function GroupDetailView({ data }: { data: GroupPageData }) {
                       <button
                         type="button"
                         onClick={() => openEntry(e)}
-                        aria-label={`Edit ${e.title || name} ${money(e.amountPaise)}`}
+                        aria-label={`${e.expense.linked ? "Open in Owed to you" : "Edit"} ${e.title || name} ${money(e.amountPaise)}`}
                         className={entryRow}
                       >
                         {row}

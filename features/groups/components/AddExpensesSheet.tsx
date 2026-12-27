@@ -62,6 +62,8 @@ export function AddExpensesSheet({ onClose, group, categories, currency, locale,
           `/api/internal/variable${toQuery({ ...params, pageSize: PAGE_SIZE, before: pageParam })}`,
           { signal, dateKeys: DATE_KEYS },
         ),
+      // Never show an old list: a row in it may be in a group by now.
+      gcTime: 0,
       initialPageParam: null,
       getNextPageParam: (last) => last.nextCursor ?? undefined,
     });
@@ -89,20 +91,26 @@ export function AddExpensesSheet({ onClose, group, categories, currency, locale,
     if (ids.length === 0 || saving) return;
     setSaving(true);
     setError(null);
-    const res = await bulkSetGroupAction(ids, group.id).catch(() => null);
+    const res = await bulkSetGroupAction(ids, group.id, null).catch(() => null);
     setSaving(false);
     if (!res?.ok) {
       setError(res ? res.error.message : "Couldn't reach the server. Check your connection and try again.");
       return;
     }
     noteGroupUse(group.id);
-    const n = res.data.updated;
+    const { updated: n, ids: added } = res.data;
+    if (n === 0) {
+      setPicked(new Map());
+      setError("Those are already in a group.");
+      void refetch();
+      return;
+    }
     toast.success(`Added ${n} ${n === 1 ? "expense" : "expenses"} to ${group.name}`, {
       action: {
         label: "Undo",
-        // None of them had a group, so taking them out puts things back.
+        // Only the ones just added, and only if they are still here.
         onClick: async () => {
-          const undone = await bulkSetGroupAction(ids, null).catch(() => null);
+          const undone = await bulkSetGroupAction(added, null, group.id).catch(() => null);
           if (undone?.ok) toast.success(`Took them out of ${group.name}`);
           else toast.error(undone ? undone.error.message : "Couldn't reach the server. Try again.");
           await invalidateFor(queryClient, "variable");
@@ -115,7 +123,7 @@ export function AddExpensesSheet({ onClose, group, categories, currency, locale,
 
   return (
     <Sheet open onOpenChange={(open) => (open ? null : onClose())}>
-      <SheetContent className="h-[92dvh] max-h-[92dvh] gap-3 overflow-hidden sm:h-[80dvh]">
+      <SheetContent dirty={picked.size > 0 && !saving} className="h-[92dvh] max-h-[92dvh] gap-3 overflow-hidden sm:h-[80dvh]">
         <SheetHeader>
           <SheetTitle>Add expenses to {group.name}</SheetTitle>
           <SheetDescription>Ones that aren&apos;t in a group yet, newest first.</SheetDescription>
@@ -157,8 +165,8 @@ export function AddExpensesSheet({ onClose, group, categories, currency, locale,
                 {query
                   ? "Nothing matches that search."
                   : inDates
-                    ? "Every expense on these days is already in a group."
-                    : "Every expense is already in a group."}
+                    ? "Nothing to add on these days."
+                    : "Nothing to add: every expense is already in a group."}
               </p>
               {inDates ? (
                 <Button type="button" variant="outline" onClick={() => setRange("all")}>

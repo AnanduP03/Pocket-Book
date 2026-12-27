@@ -288,18 +288,21 @@ export async function bulkSetCategoryAction(
 export async function bulkSetGroupAction(
   ids: string[],
   groupId: string | null,
-): Promise<ActionResult<{ updated: number }>> {
+  /** Only change expenses in this group now (null = in none). */
+  from?: string | null,
+): Promise<ActionResult<{ updated: number; ids: string[] }>> {
   const user = await requireUser();
   const parsed = bulkIdsSchema.safeParse(ids);
   if (!parsed.success) return fail("VALIDATION", `Select at most ${MAX_BULK_IDS} items`);
-  if (parsed.data.length === 0) return ok({ updated: 0 });
+  if (from !== undefined && from !== null && !isObjectId(from)) return fail("NOT_FOUND", "Group not found");
+  if (parsed.data.length === 0) return ok({ updated: 0, ids: [] });
   try {
     if (groupId !== null && !(await isOwnGroup(user.id, groupId))) {
       return fail("NOT_FOUND", "That group doesn't exist any more");
     }
-    const updated = await bulkSetGroup(user.id, parsed.data, groupId);
+    const changed = await bulkSetGroup(user.id, parsed.data, groupId, from);
     refreshDashboard();
-    return ok({ updated });
+    return ok({ updated: changed.length, ids: changed });
   } catch (err) {
     return fromUnknown(err);
   }

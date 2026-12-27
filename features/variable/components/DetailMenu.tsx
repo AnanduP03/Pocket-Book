@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -25,9 +25,20 @@ type Props = {
 
 /** One expense detail as a small button showing its value; tap for the choices. */
 export function DetailMenu({ name, value, text, options, onChange, empty = false, hint, className }: Props) {
+  const [open, setOpen] = useState(false);
+  const mouse = useRef(false);
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
+        // Radix opens on press. On touch wait for the tap, so a scroll that
+        // starts on the button doesn't open the menu.
+        onPointerDown={(e) => {
+          mouse.current = e.pointerType === "mouse";
+          if (!mouse.current) e.preventDefault();
+        }}
+        onClick={() => {
+          if (!mouse.current) setOpen(true);
+        }}
         aria-label={`${name}: ${text}. Change`}
         className={cn(
           "inline-flex min-h-11 min-w-0 items-center gap-1 rounded-full border border-(--border) bg-(--surface-2)/40 pr-2 pl-3 text-sm font-medium transition-colors active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring) data-[state=open]:bg-(--surface-2)",
