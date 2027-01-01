@@ -169,7 +169,7 @@ export const variableItemSchema = z.object({
 
 export const logReadResult = z.object({
   question: z.string(),
-  amount: z.string(),
+  amount: z.string().describe("Rupees; \"0\" when the screen didn't show one"),
   payee: z.string(),
   date: z.string().meta({ format: "date" }),
   categories: z.array(z.string()),
