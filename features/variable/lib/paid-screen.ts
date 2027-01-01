@@ -67,6 +67,14 @@ function batteryLine(lines: readonly string[]): number {
   return lines.findIndex((l, i) => i > clock && i < end && /^\d{1,4}$/.test(l));
 }
 
+/**
+ * What the Shortcut's number box opens with. It fails on empty text, so an
+ * unread amount is "0", which saving refuses until it's changed.
+ */
+export function startingAmount(paise: number | null): string {
+  return paiseToRupees(paise) || "0";
+}
+
 function readAmount(lines: readonly string[]): number | null {
   const battery = batteryLine(lines);
   for (let i = 0; i < lines.length; i++) {
@@ -240,5 +248,6 @@ export function amountQuestion(screen: PaidScreen, today: Date, logged: boolean)
     screen.date === today.toISOString().slice(0, 10)
       ? ""
       : ` on ${new Date(`${screen.date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
-  return screen.payee || day ? `Paid${who}${day}. Is the amount right?` : "How much did you pay?";
+  if (!screen.payee && !day) return "How much did you pay?";
+  return `Paid${who}${day}. ${screen.amountPaise === null ? "How much was it?" : "Is the amount right?"}`;
 }

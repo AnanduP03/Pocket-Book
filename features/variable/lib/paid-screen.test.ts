@@ -7,6 +7,7 @@ import {
   paiseToRupees,
   readPaidScreen,
   rupeesToPaise,
+  startingAmount,
   suggestCategory,
 } from "./paid-screen";
 
@@ -88,6 +89,20 @@ describe("amounts", () => {
     expect(paiseToRupees(25000)).toBe("250");
     expect(paiseToRupees(8050)).toBe("80.50");
     expect(paiseToRupees(null)).toBe("");
+  });
+});
+
+describe("startingAmount", () => {
+  it("is always a number, and an unread one can't be saved as it is", () => {
+    expect(startingAmount(8050)).toBe("80.50");
+    expect(startingAmount(null)).toBe("0");
+    expect(rupeesToPaise(startingAmount(null))).toBeNull();
+    expect(rupeesToPaise("0250")).toBe(25000);
+  });
+
+  it("asks for the amount when it wasn't read", () => {
+    const screen = read("Paid to Ravi");
+    expect(amountQuestion(screen, today, false)).toBe("Paid to Ravi. How much was it?");
   });
 });
 

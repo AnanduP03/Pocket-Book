@@ -5,7 +5,7 @@ import {
   alreadyLogged,
   amountQuestion,
   categoryChoices,
-  paiseToRupees,
+  startingAmount,
   readPaidScreen,
   suggestCategory,
 } from "@/features/variable/lib/paid-screen";
@@ -46,7 +46,7 @@ export const POST = withApi("log", async (request, { userId }) => {
   const suggestedId = suggestCategory(screen.payee, history, new Set(categories.map((c) => c.id)));
   return apiOk({
     question: amountQuestion(screen, today, logged),
-    amount: paiseToRupees(screen.amountPaise),
+    amount: startingAmount(screen.amountPaise),
     payee: screen.payee ?? "",
     date: screen.date,
     categories: categoryChoices(categories, suggestedId, history),
