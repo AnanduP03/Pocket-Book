@@ -28,7 +28,8 @@ export function ShortcutSetup({ onMakeToken }: { onMakeToken: () => void }) {
         </li>
         <li>
           <div className="flex flex-col items-start gap-2">
-            Add the Shortcut, and paste the token when it asks.
+            Add the Shortcut. Then, in the Shortcuts app, tap the three dots on Log payment and
+            replace “PASTE YOUR TOKEN HERE” with your token.
             <Button asChild variant="outline" size="sm">
               <a href={SHORTCUT_FILE} download>
                 <Download className="h-3.5 w-3.5" aria-hidden /> Get the Shortcut

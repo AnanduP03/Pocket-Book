@@ -6,7 +6,9 @@
  *     --output public/shortcuts/log-payment.shortcut
  *
  * iPhones only open signed files; signing sends the file to Apple. It holds
- * no token: the Shortcut asks for one when it's added.
+ * no token: you paste yours into the Text box at the top after adding it. An
+ * import question would ask for it, but "Add Shortcut" did nothing on a real
+ * iPhone with one in the file.
  *
  * Flow: screenshot → text (on the phone) → POST /api/v1/log/read → amount,
  * category and label prompts → POST /api/v1/log.
@@ -66,16 +68,26 @@ const post = (path, body, name) =>
   );
 const get = (from, key, name) =>
   add("getvalueforkey", { WFInput: attach(from), WFDictionaryKey: key }, name);
-/** Show the server's message and stop when it refused (expired token…). */
+/**
+ * Show the server's message and stop when it refused (expired token…). Reading
+ * a key that isn't there stops the Shortcut, so look at the key names first.
+ */
 function stopOnError(reply) {
-  const message = get(reply, "error.message", "Problem");
+  const keys = add(
+    "getvalueforkey",
+    { WFInput: attach(reply), WFGetDictionaryValueType: "All Keys" },
+    "Reply keys",
+  );
+  const names = add("gettext", { WFTextActionText: text`${keys}` }, "Reply key names");
   const group = randomUUID().toUpperCase();
   add("conditional", {
     GroupingIdentifier: group,
     WFControlFlowMode: 0,
-    WFCondition: 100, // has any value
-    WFInput: { Type: "Variable", Variable: attach(message) },
+    WFCondition: 99, // contains
+    WFConditionalActionString: "error",
+    WFInput: { Type: "Variable", Variable: attach(names) },
   });
+  const message = get(reply, "error.message", "Problem");
   add("alert", {
     WFAlertActionTitle: "Not logged",
     WFAlertActionMessage: text`${message}`,
@@ -85,7 +97,8 @@ function stopOnError(reply) {
   add("conditional", { GroupingIdentifier: group, WFControlFlowMode: 2 });
 }
 
-const token = add("gettext", { WFTextActionText: "" }, "Token");
+add("comment", { WFCommentActionText: "Replace the text in the box below with your Pocketbook token." });
+const token = add("gettext", { WFTextActionText: "PASTE YOUR TOKEN HERE" }, "Token");
 const shot = add("takescreenshot", {}, "Screenshot");
 const words = add("extracttextfromimage", { WFImage: attach(shot) }, "Screen text");
 
@@ -148,15 +161,7 @@ const workflow = {
   WFWorkflowInputContentItemClasses: [],
   WFWorkflowOutputContentItemClasses: [],
   WFWorkflowHasShortcutInputVariables: false,
-  WFWorkflowImportQuestions: [
-    {
-      ActionIndex: 0,
-      Category: "Parameter",
-      ParameterKey: "WFTextActionText",
-      Text: "Paste your Pocketbook token",
-      DefaultValue: "",
-    },
-  ],
+  WFWorkflowImportQuestions: [],
   WFWorkflowActions: actions,
 };
 
