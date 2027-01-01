@@ -116,7 +116,7 @@ function touchIfStale(tokenId: string): void {
 
 /**
  * Resolve the caller for `resource`, requiring the scope implied by the
- * request method (GET → read, everything else → write).
+ * request method (see `actionForMethod`).
  */
 export async function requireToken(
   request: Request,

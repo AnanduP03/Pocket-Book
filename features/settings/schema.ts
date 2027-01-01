@@ -103,6 +103,7 @@ export const TOKEN_EXPIRY_PRESETS = [
   "30d",
   "60d",
   "90d",
+  "1y",
   "custom",
   "never",
 ] as const;

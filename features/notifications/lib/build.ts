@@ -49,12 +49,16 @@ export type NotificationInput = {
     /** Days to the due date; negative once past. */
     daysToDue: number;
   }[];
+  /** API tokens with an expiry date (optional: absent = none). */
+  tokens?: { id: string; name: string; daysLeft: number }[];
   /** "YYYY-MM" of the user's current month (budget ids). */
   monthKey: string;
   format: (paise: number) => string;
 };
 
 export const MAX_NOTIFICATIONS = 8;
+/** Warn this long before a token expires, and for as long after. */
+const TOKEN_WARN_DAYS = 7;
 
 export function buildNotifications(input: NotificationInput): AppNotification[] {
   const { prefs, format } = input;
@@ -125,6 +129,21 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
         });
       }
     }
+  }
+
+  // Otherwise a Shortcut using the token just stops working one day.
+  for (const t of input.tokens ?? []) {
+    if (t.daysLeft > TOKEN_WARN_DAYS || t.daysLeft < -TOKEN_WARN_DAYS) continue;
+    const expired = t.daysLeft < 0;
+    out.push({
+      id: `token-${t.id}-${expired ? "expired" : "soon"}`,
+      tone: "warning",
+      title: expired
+        ? `${t.name} has stopped working`
+        : `${t.name} stops working ${t.daysLeft === 0 ? "today" : t.daysLeft === 1 ? "tomorrow" : `in ${t.daysLeft} days`}`,
+      detail: `Its token ${expired ? "has expired" : "is about to expire"}. Make a new one in Settings.`,
+      href: "/settings/developer",
+    });
   }
 
   if (prefs.budgets) {

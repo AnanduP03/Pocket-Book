@@ -43,6 +43,8 @@ function resolveExpiry(
       return new Date(now + 60 * DAY_MS);
     case "90d":
       return new Date(now + 90 * DAY_MS);
+    case "1y":
+      return new Date(now + 365 * DAY_MS);
   }
 }
 

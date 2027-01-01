@@ -14,6 +14,7 @@ import { refreshDashboard } from "@/lib/revalidate";
 import { fromUnknown, fromValidation, isObjectId, ok, type ActionResult } from "@/lib/action-result";
 import { checkCategory } from "@/features/shared/server/category-guard";
 import { calendarDateSchema } from "@/features/shared/date-schema";
+import { historyText } from "./lib/paid-screen";
 import { objectIdSchema } from "./schema";
 
 /** Screenshots cover weeks; refuse silly ranges instead of scanning years. */
@@ -60,7 +61,7 @@ export async function fetchImportContext(
         ...e,
         date: e.date.toISOString().slice(0, 10),
       })),
-      history,
+      history: history.map(historyText),
     });
   } catch (err) {
     return fromUnknown(err);

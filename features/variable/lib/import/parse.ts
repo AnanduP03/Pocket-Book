@@ -293,8 +293,8 @@ export type ParsedRow = {
 
 const CREDIT_WORDS = /\b(received|credited|refund(ed)?|cashback|reversed)\b/i;
 const DEBIT_WORDS = /\b(paid|sent|debited|transferred)\b/i;
-const FAILED_WORDS = /\b(failed|declined|cancel(l)?ed|unsuccessful|expired)\b/i;
-const PENDING_WORDS = /\b(pending|processing|in progress)\b/i;
+export const FAILED_WORDS = /\b(failed|declined|cancel(l)?ed|unsuccessful|expired)\b/i;
+export const PENDING_WORDS = /\b(pending|processing|in progress)\b/i;
 const PREFIXES =
   /^(paid to|received from|sent to|payment to|payment from|money sent to|money received from|to|from)\s+/i;
 

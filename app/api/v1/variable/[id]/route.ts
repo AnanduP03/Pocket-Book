@@ -20,8 +20,8 @@ import { refreshDashboard } from "@/lib/revalidate";
 
 /**
  *   GET    /api/v1/variable/{id}  → variable:read
- *   PATCH  /api/v1/variable/{id}  → variable:write
- *   DELETE /api/v1/variable/{id}  → variable:write (204)
+ *   PATCH  /api/v1/variable/{id}  → variable:change
+ *   DELETE /api/v1/variable/{id}  → variable:change (204)
  *
  * Malformed, missing and other users' ids all answer the same 404, so ids
  * can't be probed for existence.

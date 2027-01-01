@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ShortcutSetup } from "@/features/settings/components/ShortcutSetup";
 import { ConfirmDialog } from "@/features/shared/components/ConfirmDialog";
 import {
   Dialog,
@@ -37,8 +38,10 @@ import { FormError } from "@/components/ui/form-field";
 import {
   API_RESOURCES,
   API_RESOURCE_KEYS,
+  actionForMethod,
   availableActions,
   scopeFor,
+  type ApiField,
   type ScopeAction,
 } from "@/lib/api-tokens/registry";
 import {
@@ -56,6 +59,7 @@ const EXPIRY_LABELS: Record<TokenExpiryPreset, string> = {
   "30d": "30 days",
   "60d": "60 days",
   "90d": "90 days",
+  "1y": "1 year",
   custom: "Custom date…",
   never: "No expiration",
 };
@@ -71,53 +75,38 @@ function fmtDate(d: Date | string | null): string {
 
 /** Build the developer-style docs block for one token's granted scopes. */
 function docLines(token: PlainApiToken, baseUrl: string): string {
-  const out: string[] = [];
-  for (const [key, res] of Object.entries(API_RESOURCES)) {
-    const url = `${baseUrl}${res.path}`;
-    if (res.methods.read && token.scopes.includes(scopeFor(key, "read"))) {
-      out.push(
-        `${res.methods.read}  ${url}`,
-        `scope: ${scopeFor(key, "read")}`,
-      );
-      if (res.query?.length) {
-        out.push(
-          `query: ${res.query
-            .map((q) => `${q.name}${q.optional ? "?" : ""}=${q.type}`)
-            .join(", ")}`,
-        );
-      }
-      if (res.returns) out.push(`returns: ${res.returns}`);
-      out.push("");
-    }
-    if (
-      res.methods.write &&
-      res.body &&
-      token.scopes.includes(scopeFor(key, "write"))
-    ) {
-      const body = res.body
-        .map((f) => `  ${f.name}${f.optional ? "?" : ""}: ${f.type}`)
-        .join(",\n");
-      out.push(
-        `${res.methods.write} ${url}`,
-        `scope: ${scopeFor(key, "write")}`,
-        `body: {\n${body}\n}`,
-        "",
-      );
-    }
-  }
-  return out.join("\n").trim();
+  const list = (fields: ApiField[]) =>
+    fields.map((f) => `  ${f.name}${f.optional ? "?" : ""}: ${f.type}`).join("\n");
+  return API_RESOURCE_KEYS.flatMap((key) =>
+    API_RESOURCES[key].endpoints
+      .filter((e) => token.scopes.includes(scopeFor(key, actionForMethod(e.method))))
+      .map((e) =>
+        [
+          `${e.method} ${baseUrl}${e.path}`,
+          e.summary,
+          ...(e.headers?.length ? [`headers:\n${list(e.headers)}`] : []),
+          ...(e.query?.length ? [`query:\n${list(e.query)}`] : []),
+          ...(e.body?.length ? [`body:\n${list(e.body)}`] : []),
+          ...(e.returns ? [`returns: ${e.returns}`] : []),
+        ].join("\n"),
+      ),
+  ).join("\n\n");
 }
 
-const ACTION_LABEL: Record<ScopeAction, string> = { read: "Read", write: "Add" };
+const ACTION_LABEL: Record<ScopeAction, string> = {
+  read: "Read",
+  write: "Add",
+  change: "Edit and delete",
+};
 
-/** "Spending: read and add. Categories: read." in the user's words. */
+/** "Spending: read, add. Categories: read." in the user's words. */
 function scopeSummary(token: PlainApiToken): string {
   const parts: string[] = [];
   for (const key of API_RESOURCE_KEYS) {
     const res = API_RESOURCES[key]!;
     const acts = availableActions(res).filter((a) => token.scopes.includes(scopeFor(key, a)));
     if (acts.length === 0) continue;
-    parts.push(`${res.label}: ${acts.map((a) => ACTION_LABEL[a].toLowerCase()).join(" and ")}`);
+    parts.push(`${res.label}: ${acts.map((a) => ACTION_LABEL[a].toLowerCase()).join(", ")}`);
   }
   return parts.length ? `${parts.join(". ")}.` : "No access";
 }
@@ -203,6 +192,14 @@ export function ApiTokensPanel({
     setGenOpen(true);
   }
 
+  /** The New token form, filled in for the iPhone Shortcut. */
+  function openForShortcut() {
+    openGenerate();
+    setName("iPhone Shortcut");
+    setSelectedScopes([scopeFor("log", "write")]);
+    setExpiry("1y");
+  }
+
   async function copySecret(secret: string) {
     try {
       await navigator.clipboard.writeText(secret);
@@ -214,11 +211,12 @@ export function ApiTokensPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      <ShortcutSetup onMakeToken={openForShortcut} />
       {tokens.length === 0 ? (
         <EmptyState
           icon={<KeyRound />}
           title="No tokens yet"
-          description="Make one when you connect an app, like an iPhone Shortcut that logs a spend for you."
+          description="Each app or Shortcut you connect gets its own, so you can revoke one without the others."
           action={
             <Button type="button" onClick={openGenerate}>
               <Plus className="h-4 w-4" aria-hidden /> New token
