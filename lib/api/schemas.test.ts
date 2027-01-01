@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_AMOUNT_PAISE,
   apiDateSchema,
+  idempotencyKeyHeader,
+  logBody,
   variableCreateBody,
   variableListQuery,
   variablePatchBody,
@@ -82,6 +84,26 @@ describe("variableListQuery", () => {
   });
 });
 
+describe("logBody", () => {
+  it("takes rupees as text or a number, and empty optional fields", () => {
+    expect(logBody.parse({ amount: "1,250", category: "Food", label: "", payee: "", date: "" })).toEqual({
+      amount: 125000, category: "Food", label: null, payee: null, date: undefined,
+    });
+    expect(logBody.parse({ amount: 99.5, category: "✓ Food" }).amount).toBe(9950);
+  });
+  it("refuses an empty amount or category", () => {
+    expect(logBody.safeParse({ amount: "", category: "Food" }).success).toBe(false);
+    expect(logBody.safeParse({ amount: "5", category: " " }).success).toBe(false);
+  });
+});
+
+describe("idempotencyKeyHeader", () => {
+  it("keeps the prefix used by Lent entries to itself", () => {
+    expect(idempotencyKeyHeader.safeParse("rcv:12345678").success).toBe(false);
+    expect(idempotencyKeyHeader.safeParse("abcdefgh").success).toBe(true);
+  });
+});
+
 describe("registry", () => {
   it("derives Allow from endpoints", () => {
     expect(allowedMethods("/api/v1/variable")).toEqual(["GET", "POST"]);
@@ -90,8 +112,17 @@ describe("registry", () => {
   });
 
   it("keeps the scope list stable", () => {
-    expect(ALL_SCOPES).toEqual(["variable:read", "variable:write", "categories:read"]);
-    expect(actionForMethod("DELETE")).toBe("write");
+    expect(ALL_SCOPES).toEqual([
+      "log:write",
+      "variable:read",
+      "variable:write",
+      "variable:change",
+      "categories:read",
+    ]);
+    expect(actionForMethod("POST")).toBe("write");
+    // An "Add" token must not be able to edit or delete.
+    expect(actionForMethod("PATCH")).toBe("change");
+    expect(actionForMethod("DELETE")).toBe("change");
     expect(actionForMethod("head")).toBe("read");
   });
 
@@ -99,6 +130,8 @@ describe("registry", () => {
     const doc = buildOpenApi() as { paths: Record<string, Record<string, unknown>> };
     expect(Object.keys(doc.paths).sort()).toEqual([
       "/api/v1/categories",
+      "/api/v1/log",
+      "/api/v1/log/read",
       "/api/v1/variable",
       "/api/v1/variable/{id}",
     ]);

@@ -104,4 +104,14 @@ describe("card statement reminders", () => {
     );
     expect(n).toHaveLength(0);
   });
+
+  it("warns in the week before a token expires and just after", () => {
+    const t = (daysLeft: number) =>
+      buildNotifications(base({ tokens: [{ id: "t", name: "iPhone Shortcut", daysLeft }] })).map((n) => n.title);
+    expect(t(8)).toEqual([]);
+    expect(t(5)).toEqual(["iPhone Shortcut stops working in 5 days"]);
+    expect(t(0)).toEqual(["iPhone Shortcut stops working today"]);
+    expect(t(-1)).toEqual(["iPhone Shortcut has stopped working"]);
+    expect(t(-8)).toEqual([]);
+  });
 });

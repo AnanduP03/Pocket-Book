@@ -15,13 +15,18 @@ import type { ZodType } from "zod";
 import {
   categoriesListQuery,
   categoryItemSchema,
+  logBody,
+  logReadBody,
+  logReadResult,
+  logResult,
   variableCreateBody,
   variableItemSchema,
   variableListQuery,
   variablePatchBody,
 } from "@/lib/api/schemas";
 
-export type ScopeAction = "read" | "write";
+/** write = add new entries; change = edit and delete existing ones. */
+export type ScopeAction = "read" | "write" | "change";
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 export type ApiField = {
@@ -55,16 +60,6 @@ export type ApiResource<K extends string = string> = {
   key: K;
   /** Human label for the settings UI. */
   label: string;
-  /** Collection path under the app origin, e.g. "/api/v1/variable". */
-  path: string;
-  /** Primary HTTP method per action — what the settings docs view shows. */
-  methods: Partial<Record<ScopeAction, HttpMethod>>;
-  /** Query params of the primary read endpoint (settings docs view). */
-  query?: ApiField[];
-  /** Body of the primary write endpoint (settings docs view). */
-  body?: ApiField[];
-  /** Response hint of the primary read endpoint (settings docs view). */
-  returns?: string;
   /** Every endpoint of this resource. */
   endpoints: ApiEndpoint[];
 };
@@ -98,17 +93,44 @@ const idempotencyHeader: ApiField = {
     "Retry-safe create: a repeat returns the original row with 200 and Idempotent-Replay: true",
 };
 
-export type ApiResourceKey = "variable" | "categories";
+export type ApiResourceKey = "log" | "variable" | "categories";
 
 export const API_RESOURCES: { [K in ApiResourceKey]: ApiResource<K> } = {
+  log: {
+    key: "log",
+    label: "Log from a Shortcut",
+    endpoints: [
+      {
+        method: "POST",
+        path: "/api/v1/log/read",
+        summary: "Read a payment screen's text and suggest a category; saves nothing",
+        status: 200,
+        body: [{ name: "text", type: "string ≤8000" }],
+        returns: "{ question, amount, payee, date, categories: string[], suggested, alreadyLogged }",
+        bodySchema: logReadBody,
+        responseSchema: logReadResult,
+      },
+      {
+        method: "POST",
+        path: "/api/v1/log",
+        summary: "Log an expense by rupees and category name",
+        status: 201,
+        body: [
+          { name: "amount", type: "rupees, like 250" },
+          { name: "category", type: "category name" },
+          { name: "label", type: "string ≤280", optional: true },
+          { name: "payee", type: "string ≤80", optional: true },
+          { name: "date", type: "YYYY-MM-DD (default today)", optional: true },
+        ],
+        returns: "{ id, message, amountPaise, date, category, label, group }",
+        bodySchema: logBody,
+        responseSchema: logResult,
+      },
+    ],
+  },
   variable: {
     key: "variable",
     label: "Spending",
-    path: "/api/v1/variable",
-    methods: { read: "GET", write: "POST" },
-    query: variableQuery,
-    body: variableBody,
-    returns: `{ data: [${variableReturns}], page: { limit, nextCursor } }`,
     endpoints: [
       {
         method: "GET",
@@ -163,10 +185,6 @@ export const API_RESOURCES: { [K in ApiResourceKey]: ApiResource<K> } = {
   categories: {
     key: "categories",
     label: "Categories",
-    path: "/api/v1/categories",
-    methods: { read: "GET" },
-    query: [{ name: "type", type: '"Fixed" | "Variable"', optional: true }],
-    returns: "[{ id, name, type, icon, color }]",
     endpoints: [
       {
         method: "GET",
@@ -193,15 +211,15 @@ export function scopeFor(
   return `${resource}:${action}`;
 }
 
-/** GET/HEAD read; every other verb writes. */
+/** GET/HEAD read, POST adds, every other verb changes what's there. */
 export function actionForMethod(method: string): ScopeAction {
   const m = method.toUpperCase();
-  return m === "GET" || m === "HEAD" ? "read" : "write";
+  return m === "GET" || m === "HEAD" ? "read" : m === "POST" ? "write" : "change";
 }
 
 /** Actions a resource actually supports (has an endpoint for). */
 export function availableActions(resource: ApiResource): ScopeAction[] {
-  return (["read", "write"] as ScopeAction[]).filter((a) =>
+  return (["read", "write", "change"] as ScopeAction[]).filter((a) =>
     resource.endpoints.some((e) => actionForMethod(e.method) === a),
   );
 }

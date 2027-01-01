@@ -8,6 +8,9 @@ export interface VariableExpenseDoc {
   currency: string;
   categoryId: Types.ObjectId;
   note: string | null;
+  /** Who was paid, when a Shortcut read it off the payment screen. Teaches
+   *  category suggestions; `note` stays what the user typed. */
+  payee?: string | null;
   /** Lightweight free-form tags ("guilt", "gift", "late-night", "needed").
    *  Used by the monthly reflection card to surface patterns. */
   tags: string[];
@@ -37,6 +40,7 @@ const variableSchema = new Schema<VariableExpenseDoc>(
     currency: { type: String, required: true, trim: true, minlength: 3, maxlength: 3 },
     categoryId: { type: Schema.Types.ObjectId, ref: "Category", required: true },
     note: { type: String, default: null, maxlength: 280 },
+    payee: { type: String, maxlength: 80 },
     clientId: { type: String, maxlength: 64 },
     cardId: { type: Schema.Types.ObjectId, ref: "Card", default: null },
     groupId: { type: Schema.Types.ObjectId, ref: "Group", default: null },

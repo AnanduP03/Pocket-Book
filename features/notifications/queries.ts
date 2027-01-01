@@ -1,4 +1,5 @@
 import "server-only";
+import { listApiTokens } from "@/db/repositories/api-tokens";
 import { listFixedShared } from "@/db/repositories/fixed";
 import { getSettings } from "@/db/repositories/settings";
 import { fetchBudgets } from "@/features/budgets/queries";
@@ -24,11 +25,12 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
   const today = todayInTimeZone(settings.timeZone);
   const wantBills = prefs.billDaysBefore > 0;
 
-  const [bills, budgets, unusual, cards] = await Promise.all([
+  const [bills, budgets, unusual, cards, tokens] = await Promise.all([
     wantBills ? listFixedShared(user.id) : Promise.resolve([]),
     prefs.budgets ? fetchBudgets(user.id) : Promise.resolve(null),
     prefs.unusual ? fetchUnusualSpends(user.id) : Promise.resolve([]),
     wantBills ? fetchCards(user.id) : Promise.resolve(null),
+    listApiTokens(user.id),
   ]);
 
   const fixed = bills.filter((f) => f.isActive);
@@ -73,6 +75,11 @@ export async function fetchNotifications(userId?: string): Promise<AppNotificati
           amountPaise: s.status === "unknown" ? null : s.totalPaise,
           daysToDue: s.daysToDue,
         })),
+    ),
+    tokens: tokens.flatMap((t) =>
+      t.expiresAt
+        ? [{ id: t.id, name: t.name, daysLeft: Math.floor((t.expiresAt.getTime() - Date.now()) / 86_400_000) }]
+        : [],
     ),
     monthKey: `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`,
     format: (p) => formatCurrency(p, settings.defaultCurrency, settings.locale),

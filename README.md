@@ -22,6 +22,7 @@ pnpm dev                            # http://localhost:3000
 - `pnpm db:seed` seeds demo data into the database named in `.env.local`. It writes to that database, so don't point it at real data.
 - The offline shell lives in `public/sw.js` (production only). Bump `VERSION` there to invalidate caches.
 - Login, sign-up and the `/api/v1` REST API are rate limited via the `rate_limits` collection (`lib/rate-limit.ts`).
+- Logging from an iPhone: `scripts/build-shortcut.mjs` builds the "Log payment" Shortcut (GPay/BHIM paid screen → `POST /api/v1/log/read` → amount, category, label → `POST /api/v1/log`). Setup steps are in Settings → API tokens; the reading and suggestion rules are in `features/variable/lib/paid-screen.ts`.
 - A code knowledge graph is built with [graphify](https://pypi.org/project/graphifyy/): `graphify update .` refreshes `graphify-out/` (AST only, no API cost).
 
 ---

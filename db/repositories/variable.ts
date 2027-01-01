@@ -420,6 +420,7 @@ export type NewVariableInput = Omit<
   "id" | "createdAt" | "updatedAt" | "linked" | "cardId" | "groupId"
 > & {
   clientId?: string | undefined;
+  payee?: string | null | undefined;
   cardId?: string | null | undefined;
   groupId?: string | null | undefined;
 };
@@ -446,6 +447,7 @@ function pickFields(input: Partial<NewVariableInput>): Record<string, unknown> {
     out.categoryId = cat;
   }
   if (input.note !== undefined) out.note = input.note;
+  if (input.payee) out.payee = input.payee;
   if (input.tags !== undefined) out.tags = input.tags;
   if (input.cardId !== undefined) {
     if (input.cardId === null) out.cardId = null;
@@ -1000,22 +1002,26 @@ export async function listVariableForImport(
   }));
 }
 
-/** Recent notes with their categories, newest first. */
+/** Recent notes and payees with their categories, newest first. */
 export async function recentVariableNotes(
   userId: string,
   limit = 600,
-): Promise<{ note: string; categoryId: string }[]> {
+): Promise<{ note: string | null; payee: string | null; categoryId: string }[]> {
   await connectDb();
   const docs = await VariableExpense.find({
     userId: userObjectId(userId),
-    note: { $type: "string", $ne: "" },
+    $or: [{ note: { $type: "string", $ne: "" } }, { payee: { $type: "string" } }],
   })
     .sort({ date: -1, _id: -1 })
     .limit(limit)
-    .select({ note: 1, categoryId: 1 })
-    .lean<{ note: string; categoryId: { toString(): string } }[]>()
+    .select({ note: 1, payee: 1, categoryId: 1 })
+    .lean<{ note?: string | null; payee?: string | null; categoryId: { toString(): string } }[]>()
     .exec();
-  return docs.map((d) => ({ note: d.note, categoryId: d.categoryId.toString() }));
+  return docs.map((d) => ({
+    note: d.note ?? null,
+    payee: d.payee ?? null,
+    categoryId: d.categoryId.toString(),
+  }));
 }
 
 export type ImportRow = {
