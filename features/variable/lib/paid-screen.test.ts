@@ -27,6 +27,29 @@ describe("readPaidScreen", () => {
     });
   });
 
+  // As an iPhone read a real BHIM screen while charging; name, amount and id changed.
+  const bhim = (battery: string, amount: string, when = "1st Jan 27, 12:06") =>
+    read("9:54", battery, "BHIM - Bharat's Own Payments App", "• Paid", amount, "Banking Name", "LunchPoint", "Transaction ID", "120600001111", "Date & Time", when, "pm", "More details", "Split this", "expense", "Share", "screenshot", "UPI Help", "BHIM", "POWERED BY", "UPI", "UNIFIED PAYMENTS INTERFACE", "Home");
+
+  it("reads a BHIM receipt when the ₹ is misread and the battery is charging", () => {
+    expect(bhim("484", "₴145.00")).toEqual({
+      isPayment: true, amountPaise: 14500, payee: "LunchPoint", date: "2027-01-01", status: "ok", moneyIn: false,
+    });
+    expect(bhim("1004", "₹145.00").amountPaise).toBe(14500);
+  });
+
+  it("never takes a charging battery for the amount, even with no ₹ at all", () => {
+    expect(bhim("484", "145.00").amountPaise).toBe(14500);
+    expect(bhim("484", "unreadable").amountPaise).toBeNull();
+    expect(read("484", "Paid to Ravi").amountPaise).toBeNull();
+    expect(read("9:54", "484", "250", "Paid to Ravi").amountPaise).toBe(25000);
+  });
+
+  it("reads BHIM's two digit year", () => {
+    expect(bhim("48", "₹145.00", "30th Dec 26, 12:06").date).toBe("2026-12-30");
+    expect(bhim("48", "₹145.00", "5th Mar 26, 12:06").date).toBe("2026-03-05");
+  });
+
   it("copes with a ₹ on its own line or lost", () => {
     expect(read("₹", "250", "Paid to Ravi").amountPaise).toBe(25000);
     expect(read("9:41", "87", "Paid to Ravi", "250", "Completed").amountPaise).toBe(25000);

@@ -31,7 +31,10 @@ const PAYMENT_WORDS =
 const MONEY_IN = /\b(received from|money received|credited to you)\b/i;
 const MONEY_OUT = /\b(paid to|paid|sent to|debited)\b/i;
 const NOT_THE_AMOUNT = /\b(cashback|balance|rewards?|won|earned|offers?|off|save|limit|loan|fee)\b/i;
-const MARKED = /(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/i;
+/** Any currency sign: iPhones read ₹ as ₴ and the like. */
+const MARKED = /(?:\p{Sc}|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/iu;
+const MARK_ALONE = /^(\p{Sc}|Rs\.?|INR)$/iu;
+const CLOCK = /^\d{1,2}[:.]\d\d(\s*[ap]m)?$/i;
 /** A line that is only a number, perhaps with a ₹ misread as a letter. */
 const BARE = /^[%&FRXxzt]?\s?(\d[\d,]*(?:\.\d{1,2})?)$/;
 const TO_LINE =
@@ -54,21 +57,32 @@ export function paiseToRupees(paise: number | null): string {
   return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
 }
 
+/**
+ * Where the status bar's battery level is, or -1. Charging, its bolt reads as
+ * another digit ("48⚡" becomes 484), so go by place and not by size.
+ */
+function batteryLine(lines: readonly string[]): number {
+  const clock = lines.slice(0, 3).findIndex((l) => CLOCK.test(l));
+  const end = clock < 0 ? 1 : clock + 4;
+  return lines.findIndex((l, i) => i > clock && i < end && /^\d{1,4}$/.test(l));
+}
+
 function readAmount(lines: readonly string[]): number | null {
+  const battery = batteryLine(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (NOT_THE_AMOUNT.test(line)) continue;
     // The ₹ sometimes lands on a line of its own.
-    const text = /^(₹|Rs\.?|INR)$/i.test(line) ? `${line} ${lines[i + 1] ?? ""}` : line;
+    const text = MARK_ALONE.test(line) ? `${line} ${lines[i + 1] ?? ""}` : line;
     const m = MARKED.exec(text);
     const paise = m ? rupeesToPaise(m[1]!) : null;
     if (paise !== null) return paise;
   }
   for (let i = 0; i < lines.length; i++) {
     const digits = BARE.exec(lines[i]!)?.[1];
-    if (!digits) continue;
+    if (!digits || i === battery) continue;
     const plain = !/[.,]/.test(digits);
-    // Years, ids, and the battery level in the status bar.
+    // Years, ids, and other small numbers in the status bar.
     if (plain && (digits.length > 6 || /^(19|20)\d\d$/.test(digits))) continue;
     if (plain && i < 3 && Number(digits) <= 100) continue;
     const paise = rupeesToPaise(digits);
@@ -96,9 +110,10 @@ function readPayee(lines: readonly string[]): string | null {
       }
     }
   }
-  for (const line of lines) {
-    const m = /^banking name\s*:?\s*(.+)$/i.exec(line);
-    const name = m ? asName(m[1]!) : null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^banking name\s*:?\s*(.*)$/i.exec(lines[i]!);
+    // GPay has the name on the same line, BHIM on the next one.
+    const name = m ? asName(m[1] || (lines[i + 1] ?? "")) : null;
     if (name) return name;
   }
   return null;
@@ -109,7 +124,9 @@ function readDate(lines: readonly string[], today: Date): string {
   for (const line of lines) {
     // A year or a time next to it, so "24 Mart" isn't the 24th of March.
     if (!/\b(19|20)\d\d\b|\d:\d\d|\btoday\b|\byesterday\b/i.test(line)) continue;
-    const date = parseDate(line, { today });
+    // BHIM writes "1st Jan 27, 12:06".
+    const full = line.replace(/(\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9})\s+(\d\d),/i, "$1 20$2,");
+    const date = parseDate(full, { today });
     if (!date) continue;
     const age = today.getTime() - Date.parse(`${date}T00:00:00Z`);
     return age >= 0 && age <= 365 * DAY_MS ? date : fallback;
